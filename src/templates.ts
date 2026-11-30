@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { generateTokens } from "./designTokens.js";
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec } from "./rivWriter.js";
+import { buildMascotIdle } from "./mascotTemplate.js";
 
 export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse"] as const;
 export type TemplateId = typeof templateIds[number];
@@ -20,7 +21,7 @@ export const templateRegistry = [
   { id: "toggle-switch", category: "ui", color: "#6366F1", input: "isOn" },
   { id: "loading-spinner", category: "loading", color: "#3B82F6", input: null },
   { id: "progress-ring", category: "loading", color: "#14B8A6", input: "progress" },
-  { id: "mascot-idle", category: "character", color: "#EC4899", input: null },
+  { id: "mascot-idle", category: "character", color: "#F59A62", input: null },
   { id: "checkbox", category: "ui", color: "#6366F1", input: "checked" },
   { id: "radio-button", category: "ui", color: "#3B82F6", input: "selected" },
   { id: "loading-dots", category: "loading", color: "#3B82F6", input: null },
@@ -154,15 +155,7 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     shape("bang-dot","ellipse",0,21,9,9,"#FFFFFF");
     anim("pulse",120,[track("pulse","scaleX",[[0,0.92],[60,1.15],[120,0.92]]),track("pulse","scaleY",[[0,0.92],[60,1.15],[120,0.92]]),track("halo","opacity",[[0,0.65],[60,0.18],[120,0.65]])],"loop");
   } else if(id==="mascot-idle"){
-    group("mascot");
-    shape("body","ellipse",0,10,86,76,primary,{parent:"mascot"});
-    shape("earL","ellipse",-28,-30,24,40,primaryStrong,{parent:"mascot",rotation:-18});
-    shape("earR","ellipse",28,-30,24,40,primaryStrong,{parent:"mascot",rotation:18});
-    shape("eyeL","ellipse",-16,0,9,13,bg,{parent:"mascot"});
-    shape("eyeR","ellipse",16,0,9,13,bg,{parent:"mascot"});
-    shape("nose","ellipse",0,13,9,7,accent,{parent:"mascot"});
-    shape("belly","ellipse",0,30,32,16,primarySoft,{parent:"mascot"});
-    anim("idle",120,[track("mascot","y",[[0,0],[60,-8],[120,0]]),track("mascot","scaleY",[[0,1],[60,1.06],[120,1]]),track("eyeL","scaleY",[[0,1],[84,1],[90,0.1],[96,1],[120,1]]),track("eyeR","scaleY",[[0,1],[84,1],[90,0.1],[96,1],[120,1]])],"loop");
+    buildMascotIdle(scene,palette,p.speed,p.theme);
   } else { const unreachable:never=id; throw new Error("Unsupported template: "+unreachable); }
   return {scene, meta, parameters:p, tokens, probe};
 }

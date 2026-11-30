@@ -31,6 +31,10 @@ try {
       console.log("PASS "+template+" "+JSON.stringify(options));
     }
   }
+  const mascot=buildTemplate("mascot-idle").scene;
+  assert.ok(mascot.shapes.length>=30,"mascot authored detail");
+  assert.ok(mascot.animations[0].tracks.length>=10,"secondary motion tracks");
+  for(const track of mascot.animations[0].tracks)assert.equal(track.keyframes[0].value,track.keyframes.at(-1).value,"loop closure: "+track.target+"."+track.property);
   const strict=await quickCreate(host,{template:"loading-spinner",quality:"strict",previewOnly:true});
   assert.equal(strict.report.quality.lintErrors,0);
   assert.equal(strict.report.quality.lintWarnings,0);
