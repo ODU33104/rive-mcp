@@ -2,7 +2,7 @@
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec, StateMachineSpec, ListenerSpec } from "./rivWriter.js";
 import type { BehaviorProbe } from "./templates.js";
 import { buildMascotIdle } from "./mascotTemplate.js";
-export const moreTemplateIds=["button-press","favorite-heart","skeleton-shimmer","modal-pop","notification-bell","confetti-celebration","weather-sun","battery-indicator","chart-bars","logo-reveal","progress-bar","fade-slide","card-flip","accordion-expand","tab-indicator","weather-rain","speedometer","mascot-happy","mascot-blink","floating-particles"] as const;
+export const moreTemplateIds=["button-press","favorite-heart","skeleton-shimmer","modal-pop","notification-bell","confetti-celebration","weather-sun","battery-indicator","chart-bars","logo-reveal","progress-bar","fade-slide","card-flip","accordion-expand","tab-indicator","weather-rain","speedometer","mascot-happy","mascot-blink","floating-particles","play-pause","menu-close","lock-unlock","chat-typing","audio-equalizer","radar-scan","download-complete","upload-launch","shopping-cart","toast-notification"] as const;
 type Id=typeof moreTemplateIds[number];
 type Point=NonNullable<ShapeSpec["points"]>[number];
 export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,speed:number,theme:"light"|"dark"):BehaviorProbe|undefined{
@@ -255,6 +255,110 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
       tracks.push(track(key,"x",[[0,x],[90,x+dx],[180,x],[270,x-dx],[360,x]]),track(key,"y",[[0,y],[90,y+dy],[180,y],[270,y-dy],[360,y]]),track(key,"opacity",[[0,.65],[90,.3+(i%3)*.2],[180,.85],[270,.4],[360,.65]]));
     }
     anim("idle",360,tracks,"loop");return;
+  }
+  if(id==="play-pause"){
+    oval("button-shadow",0,7,108,108,outline,{opacity:.58});
+    oval("button-face",0,0,108,108,primary,{fill:grad(primary,strong,108,108)});
+    group("play");group("pause",0,0,"root",{opacity:0,scaleX:.55,scaleY:.55});
+    path("triangle","play",3,0,[pt(-18,-27,5),pt(26,0,5),pt(-18,27,5)],"#FFFFFF");
+    for(const x of [-12,12])rect("pause"+x,x,0,12,45,5,"#FFFFFF",{parent:"pause"});
+    return boolean("isPlaying",[fixed("play","opacity",1),fixed("play","scaleX",1),fixed("pause","opacity",0),fixed("pause","scaleX",.55),fixed("pause","scaleY",.55)],[fixed("play","opacity",0),fixed("play","scaleX",.55),fixed("pause","opacity",1),fixed("pause","scaleX",1),fixed("pause","scaleY",1)],"pause","scaleX",.55,1,[{target:"button-face",type:"click",actions:[{input:"isPlaying",value:"toggle"}]}]);
+  }
+  if(id==="menu-close"){
+    rect("face",0,0,110,110,26,bg,{stroke:{color:outline,thickness:2}});
+    group("top",0,-20);group("bottom",0,20);
+    rect("upper",0,0,64,7,3.5,strong,{parent:"top"});
+    rect("middle",0,0,64,7,3.5,primary);
+    rect("lower",0,0,64,7,3.5,strong,{parent:"bottom"});
+    return boolean("isOpen",[fixed("top","y",-20),fixed("bottom","y",20),fixed("top","rotation",0),fixed("bottom","rotation",0),fixed("middle","scaleX",1),fixed("middle","opacity",1)],[fixed("top","y",0),fixed("bottom","y",0),fixed("top","rotation",45),fixed("bottom","rotation",-45),fixed("middle","scaleX",.05),fixed("middle","opacity",0)],"top","y",-20,0,[{target:"face",type:"click",actions:[{input:"isOpen",value:"toggle"}]}]);
+  }
+  if(id==="lock-unlock"){
+    group("shackle",0,-17);
+    line("shackle-outline","shackle",0,0,[pt(-24,20),pt(-24,-17,15),pt(-13,-30,9),pt(13,-30,9),pt(24,-17,15),pt(24,20)],strong,9);
+    rect("case",0,18,96,72,17,primary,{fill:grad(primary,strong,96,72)});
+    oval("keyhole",0,10,15,15,"#FFFFFF");rect("keyslot",0,23,8,18,3,"#FFFFFF");
+    return boolean("isLocked",[fixed("shackle","x",16),fixed("shackle","y",-29)],[fixed("shackle","x",0),fixed("shackle","y",-17)],"shackle","x",16,0,[{target:"case",type:"click",actions:[{input:"isLocked",value:"toggle"}]}]);
+  }
+  if(id==="chat-typing"){
+    rect("bubble-shadow",0,7,154,83,29,outline,{opacity:.5});
+    path("tail","root",-45,30,[pt(-16,0,3),pt(-23,20,3),pt(15,8,7)],strong);
+    rect("bubble",0,0,154,83,29,primary,{fill:grad(primary,strong,154,83)});
+    const tracks:TrackSpec[]=[];
+    for(let i=0;i<3;i++){
+      const key="dot"+i,a=12+i*15;
+      oval(key,-32+i*32,0,14,14,"#FFFFFF",{opacity:.58});
+      tracks.push(track(key,"y",[[0,0],[a,0],[a+12,-11],[a+24,0],[120,0]]),track(key,"opacity",[[0,.58],[a,.58],[a+12,1],[a+24,.58],[120,.58]]));
+    }
+    anim("idle",120,tracks,"loop");return;
+  }
+  if(id==="audio-equalizer"){
+    rect("panel",0,0,176,112,21,bg,{stroke:{color:outline,thickness:2}});
+    const tracks:TrackSpec[]=[];
+    for(let i=0;i<9;i++){
+      const key="band"+i,base=.22+(i%3)*.1,peak=.65+(i%4)*.1,mid=.32+(i%4)*.12;
+      group(key,-64+i*16,0);
+      rect(key+"rail",0,0,10,76,5,outline,{parent:key,opacity:.42});
+      group(key+"signal",0,0,key);
+      rect(key+"bar",0,0,10,76,5,i%3===0?accent:primary,{parent:key+"signal",fill:grad(soft,strong,10,76)});
+      tracks.push(track(key+"signal","scaleY",[[0,base],[24+i*3,peak],[72,mid],[105+i*3,.78],[156,base]]));
+    }
+    anim("idle",156,tracks,"loop");return;
+  }
+  if(id==="radar-scan"){
+    oval("dial",0,0,164,164,bg,{stroke:{color:outline,thickness:2}});
+    for(const size of [48,92,136])shapes.push({id:"range"+size,type:"ellipse",parent:"root",x:0,y:0,width:size,height:size,stroke:{color:outline,thickness:1.5}});
+    line("vertical","root",0,0,[pt(0,-69),pt(0,69)],outline,1.2);
+    line("horizontal","root",0,0,[pt(-69,0),pt(69,0)],outline,1.2);
+    group("sweep");
+    path("sector","sweep",0,0,[pt(0,0),...Array.from({length:13},(_,i)=>{const a=(-132+i*3.5)*Math.PI/180;return pt(Math.cos(a)*67,Math.sin(a)*67);})],primary,{opacity:.24});
+    line("beam","sweep",0,0,[pt(0,0),pt(0,-67)],primary,2.5);
+    const tracks=[track("sweep","rotation",[[0,0],[240,360]],"linear")];
+    for(const [i,[x,y]] of [[-32,-23],[39,-15],[18,47]].entries()){
+      const key="blip"+i;oval(key,x,y,8,8,accent,{opacity:.4});const a=15+i*65;
+      tracks.push(track(key,"opacity",[[0,.4],[a,.4],[a+15,1],[a+43,.4],[240,.4]]));
+    }
+    oval("hub",0,0,8,8,strong);anim("idle",240,tracks,"loop");return;
+  }
+  if(id==="download-complete"){
+    group("tray",0,25);line("tray-line","tray",0,0,[pt(-52,-12),pt(-52,10,9),pt(52,10,9),pt(52,-12)],strong,8);
+    group("arrow",0,-24);
+    line("stem","arrow",0,0,[pt(0,-30),pt(0,24)],primary,9);
+    line("arrowhead","arrow",0,0,[pt(-21,7),pt(0,28),pt(21,7)],primary,9);
+    group("badge",0,-12,"root",{scaleX:.05,scaleY:.05,opacity:0});
+    oval("disc",0,0,56,56,strong,{parent:"badge",fill:grad(primary,strong,56,56)});
+    line("check","badge",0,0,[pt(-12,0),pt(-3,9),pt(14,-11)],"#FFFFFF",5.5);
+    return trigger("complete",[track("arrow","y",[[0,-24],[18,-5],[30,-5],[60,-5],[90,-24]]),track("arrow","opacity",[[0,1],[18,1],[33,0],[78,0],[90,1]]),track("badge","scaleX",[[0,.05],[30,.05],[46,1.12],[60,1],[78,1],[90,.05]]),track("badge","scaleY",[[0,.05],[30,.05],[46,1.12],[60,1],[78,1],[90,.05]]),track("badge","opacity",[[0,0],[30,0],[46,1],[78,1],[90,0]])],[fixed("arrow","y",-24),fixed("arrow","opacity",1),fixed("badge","scaleX",.05),fixed("badge","scaleY",.05),fixed("badge","opacity",0)],"arrow","y",-5,24);
+  }
+  if(id==="upload-launch"){
+    group("ship",0,5);
+    path("finL","ship",0,0,[pt(-15,8,3),pt(-34,27,5),pt(-31,43,4),pt(-8,30,3)],strong);
+    path("finR","ship",0,0,[pt(15,8,3),pt(34,27,5),pt(31,43,4),pt(8,30,3)],strong);
+    path("rocket","ship",0,0,[pt(0,-49,7),pt(19,-18,15),pt(19,24,8),pt(0,34,7),pt(-19,24,8),pt(-19,-18,15)],primary,{fill:grad(soft,strong,38,83)});
+    oval("window",0,-11,23,23,bg,{parent:"ship",stroke:{color:strong,thickness:3}});oval("glint",-3,-15,6,6,"#FFFFFF",{parent:"ship",opacity:.75});
+    group("flame",0,33,"ship",{scaleY:.08,opacity:0});
+    path("exhaust","flame",0,0,[pt(-10,0,3),pt(10,0,3),pt(0,31,5)],accent);
+    return trigger("launch",[track("ship","y",[[0,5],[12,9],[30,-24],[42,-24],[72,5],[90,5]]),track("flame","scaleY",[[0,.08],[12,.8],[30,1.1],[42,.72],[72,.08],[90,.08]]),track("flame","opacity",[[0,0],[12,1],[42,1],[72,0],[90,0]])],[fixed("ship","y",5),fixed("flame","scaleY",.08),fixed("flame","opacity",0)],"ship","y",-24,36);
+  }
+  if(id==="shopping-cart"){
+    group("cart");
+    line("handle","cart",-39,-27,[pt(-16,-9),pt(0,-9),pt(13,24),pt(66,24)],strong,6);
+    path("basket","cart",0,0,[pt(-31,-24,5),pt(51,-24,5),pt(40,12,5),pt(-19,12,5)],primary,{fill:grad(soft,strong,82,36)});
+    for(const x of [-16,8,31])line("slot"+x,"cart",x,-7,[pt(0,-8),pt(0,8)],bg,3);
+    for(const x of [-17,35])oval("wheel"+x,x,26,15,15,strong,{parent:"cart"});
+    group("parcel",0,-62,"root",{opacity:0});
+    rect("box",0,0,29,26,5,accent,{parent:"parcel"});rect("tape",0,0,6,26,1,soft,{parent:"parcel"});
+    return trigger("add",[track("parcel","y",[[0,-62],[12,-62],[30,-25],[42,-25],[90,-62]]),track("parcel","opacity",[[0,0],[12,1],[32,1],[42,0],[90,0]]),track("cart","scaleY",[[0,1],[30,1],[42,.89],[58,1.04],[90,1]]),track("cart","scaleX",[[0,1],[30,1],[42,1.06],[58,.98],[90,1]])],[fixed("parcel","y",-62),fixed("parcel","opacity",0),fixed("cart","scaleY",1),fixed("cart","scaleX",1)],"parcel","y",-25,36);
+  }
+  if(id==="toast-notification"){
+    rect("screen",0,0,178,151,20,bg,{stroke:{color:outline,thickness:2}});
+    rect("toolbar",0,-48,138,12,6,outline);rect("content1",-11,-19,116,7,3.5,outline,{opacity:.6});rect("content2",-24,-2,90,7,3.5,outline,{opacity:.6});
+    group("toast",0,85);
+    rect("toast-shadow",0,5,158,46,13,outline,{parent:"toast",opacity:.55});
+    rect("toast-card",0,0,158,46,13,strong,{parent:"toast",fill:grad(primary,strong,158,46)});
+    oval("toast-disc",-55,0,24,24,soft,{parent:"toast"});
+    line("toast-check","toast",-55,0,[pt(-5,0),pt(-1,4),pt(6,-5)],strong,2.7);
+    rect("toast-title",2,-6,65,6,3,"#FFFFFF",{parent:"toast"});rect("toast-sub",-3,7,54,4,2,"#FFFFFF",{parent:"toast",opacity:.7});
+    return boolean("isOpen",[fixed("toast","y",85),fixed("toast","opacity",0)],[fixed("toast","y",43),fixed("toast","opacity",1)],"toast","y",85,43);
   }
   const exhaustive:never=id;throw Error("Unknown template: "+exhaustive);
 }

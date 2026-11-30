@@ -7,7 +7,7 @@
 
 ## Créer avec v0.13 (aperçu de développement)
 
-Choisissez parmi 30 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes concernent la branche de développement, non publiée sur npm.
+Choisissez parmi 40 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes concernent la branche de développement, non publiée sur npm.
 
 ```bash
 npm ci

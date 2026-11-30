@@ -7,7 +7,7 @@
 
 ## Crie com v0.13 (prévia de desenvolvimento)
 
-Escolha entre 30 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos são para a branch de desenvolvimento, ainda não publicada no npm.
+Escolha entre 40 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos são para a branch de desenvolvimento, ainda não publicada no npm.
 
 ```bash
 npm ci

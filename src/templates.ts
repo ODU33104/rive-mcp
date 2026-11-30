@@ -48,6 +48,16 @@ export const templateRegistry = [
   { id: "mascot-happy", category: "character", color: "#F59A62", input: "play" },
   { id: "mascot-blink", category: "character", color: "#F59A62", input: "play" },
   { id: "floating-particles", category: "character", color: "#8A80DC", input: null },
+  { id: "play-pause", category: "ui", color: "#7785EC", input: "isPlaying" },
+  { id: "menu-close", category: "ui", color: "#8397DC", input: "isOpen" },
+  { id: "lock-unlock", category: "ui", color: "#51B7A2", input: "isLocked" },
+  { id: "chat-typing", category: "loading", color: "#7796E9", input: null },
+  { id: "audio-equalizer", category: "widgets", color: "#A585E7", input: null },
+  { id: "radar-scan", category: "widgets", color: "#45B6A0", input: null },
+  { id: "download-complete", category: "feedback", color: "#4BBB9B", input: "play" },
+  { id: "upload-launch", category: "feedback", color: "#778CE4", input: "play" },
+  { id: "shopping-cart", category: "feedback", color: "#E4A45C", input: "play" },
+  { id: "toast-notification", category: "transition", color: "#7596E8", input: "isOpen" },
 ] as const;
 export interface BehaviorProbe {
   target: string;
