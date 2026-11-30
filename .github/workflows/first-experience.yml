@@ -4,6 +4,7 @@ on:
     paths:
       - "src/**"
       - "test/**"
+      - "scripts/generate-template-previews.mjs"
       - "package*.json"
       - ".github/workflows/first-experience.yml"
       - "docs/v0.13-first-experience.md"
@@ -26,5 +27,12 @@ jobs:
       - run: npm run build
       - run: npx playwright-core install --with-deps chromium
       - run: npm run test:first-experience
+      - run: npm run templates:preview -- test/tmp/template-gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rive-template-gallery
+          path: test/tmp/template-gallery/
+          if-no-files-found: error
+          retention-days: 30
       - run: npm run check:studio-i18n
       - run: npm run test:e2e

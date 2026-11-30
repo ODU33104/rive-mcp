@@ -11,7 +11,8 @@ import { createRiv } from "../dist/rivWriter.js";
 const host=new RiveHost(PAGE_SCRIPT);
 const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
 try {
-  assert.equal(templateIds.length,5);
+  assert.equal(templateIds.length,10);
+  assert.equal(new Set(templateIds).size,10);
   for(const template of templateIds){
     for(const options of [{},{color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160},{speed:.25,scale:1.2}]){
       const scene=buildTemplate(template,options).scene;
@@ -22,7 +23,7 @@ try {
       assert.equal(result.report.quality.runtime,"passed");
       assert.equal(result.report.quality.visualReview,"not_evaluated");
       assert.ok(result.filmstrip.length>0);
-      if (["success-check","toggle-switch","progress-ring"].includes(template)) {
+      if (["success-check","toggle-switch","progress-ring","checkbox","radio-button","error-cross"].includes(template)) {
         assert.equal(result.report.quality.behavior,"passed");
         assert.ok(result.behaviorFrames.length>0);
         assert.equal(result.report.behaviorEvidence.actual.length,result.report.behaviorEvidence.expected.length);

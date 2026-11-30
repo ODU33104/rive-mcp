@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generateTokens } from "./designTokens.js";
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec } from "./rivWriter.js";
 
-export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle"] as const;
+export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse"] as const;
 export type TemplateId = typeof templateIds[number];
 export const customizationSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -21,6 +21,11 @@ export const templateRegistry = [
   { id: "loading-spinner", category: "loading", color: "#3B82F6", input: null },
   { id: "progress-ring", category: "loading", color: "#14B8A6", input: "progress" },
   { id: "mascot-idle", category: "character", color: "#EC4899", input: null },
+  { id: "checkbox", category: "ui", color: "#6366F1", input: "checked" },
+  { id: "radio-button", category: "ui", color: "#3B82F6", input: "selected" },
+  { id: "loading-dots", category: "loading", color: "#3B82F6", input: null },
+  { id: "error-cross", category: "feedback", color: "#EF4444", input: "play" },
+  { id: "warning-pulse", category: "feedback", color: "#F59E0B", input: null },
 ] as const;
 export interface BehaviorProbe {
   target: string;
@@ -95,7 +100,60 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     }
     scene.stateMachine={name:"Main",inputs:[{name:"progress",type:"number",initial:0}],states,transitions};
     probe={target:"marker",property:"x",steps:[{input:"progress",value:50,advance:0.5},{input:"progress",value:100,advance:0.5},{input:"progress",value:0,advance:0.5},{input:"progress",value:4,advance:0.5},{input:"progress",value:5,advance:0.5},{input:"progress",value:150,advance:0.5},{input:"progress",value:-10,advance:0.5}],expected:[0,52,-52,-52,-41.6,52,-52]};
-  } else {
+  } else if(id==="checkbox" || id==="radio-button"){
+    const checkbox=id==="checkbox";
+    const input=checkbox?"checked":"selected";
+    if(checkbox){
+      shape("control","rect",0,0,92,92,primarySoft,{cornerRadius:19,stroke:{color:primary,thickness:4}});
+    }else{
+      shapes.push({id:"control",parent:"root",type:"ellipse",x:0,y:0,width:92,height:92,fill:{color:primarySoft},stroke:{color:primary,thickness:5}});
+    }
+    scene.groups!.push({id:"mark",parent:"root",x:0,y:0,scaleX:0.05,scaleY:0.05});
+    if(checkbox){
+      shape("selected-disc","rect",0,0,82,82,primaryStrong,{parent:"mark",cornerRadius:15});
+      shapes.push({id:"check",parent:"mark",type:"polygon",x:0,y:0,closed:false,points:[{x:-22,y:0},{x:-7,y:15},{x:23,y:-19}],stroke:{color:"#FFFFFF",thickness:8,cap:"round",join:"round"}});
+    }else shape("selected-disc","ellipse",0,0,50,50,primaryStrong,{parent:"mark"});
+    const markState=(name:string,value:number)=>anim(name,60,[
+      track("mark","scaleX",[[0,value],[60,value]],"linear"),
+      track("mark","scaleY",[[0,value],[60,value]],"linear"),
+      track("mark","opacity",[[0,value===1?1:0],[60,value===1?1:0]],"linear"),
+    ]);
+    markState("off",0.05);markState("on",1);
+    scene.stateMachine={name:"Main",inputs:[{name:input,type:"bool",initial:false}],
+      states:[{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[{from:"entry",to:"off"},{from:"off",to:"on",durationMs:Math.round(180/p.speed),condition:{input,value:true}},{from:"on",to:"off",durationMs:Math.round(180/p.speed),condition:{input,value:false}}],
+      listeners:[{target:"control",type:"click",actions:[{input,value:checkbox?"toggle":true}]}]};
+    probe={target:"mark",property:"scaleX",steps:[{input,value:true,advance:0.4/p.speed},{input,value:false,advance:0.4/p.speed},{input,value:true,advance:0.4/p.speed}],expected:[1,0.05,1]};
+  } else if(id==="loading-dots"){
+    const tracks:TrackSpec[]=[];
+    for(let i=0;i<3;i++){
+      const name="dot"+i;
+      shape(name,"ellipse",(i-1)*36,0,22,22,i===1?accent:primary);
+      const start=8+i*12;
+      tracks.push(track(name,"y",[[0,0],[start,0],[start+12,-17],[start+24,0],[72,0]]));
+      tracks.push(track(name,"scaleY",[[0,1],[start,1],[start+12,1.12],[start+24,1],[72,1]]));
+    }
+    anim("bounce",72,tracks,"loop");
+  } else if(id==="error-cross"){
+    group("error-badge");
+    shape("halo","ellipse",0,0,124,124,primarySoft,{parent:"error-badge"});
+    shape("disc","ellipse",0,0,94,94,primaryStrong,{parent:"error-badge"});
+    for(const [i,sign] of [-1,1].entries()){
+      shapes.push({id:"cross"+i,parent:"error-badge",type:"polygon",x:0,y:0,closed:false,points:[{x:-18,y:-18*sign},{x:18,y:18*sign}],stroke:{color:"#FFFFFF",thickness:9,cap:"round"}});
+    }
+    anim("error",60,[track("error-badge","x",[[0,0],[12,-9],[24,-9],[34,9],[44,-5],[52,2],[60,0]])]);
+    constant("idle","error-badge","x",0);
+    scene.stateMachine={name:"Main",inputs:[{name:"play",type:"trigger"}],states:[{name:"idle",animation:"idle"},{name:"error",animation:"error"}],
+      transitions:[{from:"entry",to:"idle"},{from:"idle",to:"error",condition:{input:"play"}},{from:"error",to:"idle",exitTimeMs:Math.round(frames(60)*1000/60)}]};
+    probe={target:"error-badge",property:"x",steps:[{input:"play",advance:frames(18)/60}],expected:[-9]};
+  } else if(id==="warning-pulse"){
+    group("pulse");
+    shape("halo","ellipse",0,0,106,106,primarySoft,{parent:"pulse",opacity:0.65});
+    shapes.push({id:"sign",parent:"root",type:"polygon",x:0,y:0,points:[{x:0,y:-43,radius:9},{x:48,y:38,radius:9},{x:-48,y:38,radius:9}],fill:{color:primaryStrong}});
+    shape("bang","rect",0,-3,8,32,"#FFFFFF",{cornerRadius:4});
+    shape("bang-dot","ellipse",0,21,9,9,"#FFFFFF");
+    anim("pulse",120,[track("pulse","scaleX",[[0,0.92],[60,1.15],[120,0.92]]),track("pulse","scaleY",[[0,0.92],[60,1.15],[120,0.92]]),track("halo","opacity",[[0,0.65],[60,0.18],[120,0.65]])],"loop");
+  } else if(id==="mascot-idle"){
     group("mascot");
     shape("body","ellipse",0,10,86,76,primary,{parent:"mascot"});
     shape("earL","ellipse",-28,-30,24,40,primaryStrong,{parent:"mascot",rotation:-18});
@@ -105,6 +163,6 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     shape("nose","ellipse",0,13,9,7,accent,{parent:"mascot"});
     shape("belly","ellipse",0,30,32,16,primarySoft,{parent:"mascot"});
     anim("idle",120,[track("mascot","y",[[0,0],[60,-8],[120,0]]),track("mascot","scaleY",[[0,1],[60,1.06],[120,1]]),track("eyeL","scaleY",[[0,1],[84,1],[90,0.1],[96,1],[120,1]]),track("eyeR","scaleY",[[0,1],[84,1],[90,0.1],[96,1],[120,1]])],"loop");
-  }
+  } else { const unreachable:never=id; throw new Error("Unsupported template: "+unreachable); }
   return {scene, meta, parameters:p, tokens, probe};
 }

@@ -2449,7 +2449,7 @@ Craft knowledge for the parts you author by hand:
 // ---- first experience (v0.13 foundation) --------------------------------
 server.registerTool("riv_quick_create", {
   title:"Create and validate a Rive animation from a built-in template",
-  description:"Offline template creation, with structural checks, official runtime preview and observed behavior probes where available. Templates: success-check, toggle-switch, loading-spinner, progress-ring, mascot-idle. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default.",
+  description:"Offline template creation, with structural checks, official runtime preview and observed behavior probes where available. Templates: success-check, toggle-switch, loading-spinner, progress-ring, mascot-idle, checkbox, radio-button, loading-dots, error-cross, warning-pulse. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default.",
   inputSchema:quickCreateSchema.shape,
 }, wrap(async (args) => {
   const result=await quickCreate(host,args);
