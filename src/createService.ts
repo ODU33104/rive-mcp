@@ -49,7 +49,8 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   const animation=ab.animations[0];
   const count=options.strict?6:3;
   const duration=animation?.durationSeconds ?? 1;
-  const render=await host.renderFrames(bytes,{artboard:ab.name,animation:animation?.name,width:200,frameCount:count,fps:(count-1)/Math.max(duration,0.01),format:"rgba"});
+  const previewWidth=Math.max(1,Math.floor(200*Math.min(1,ab.width/ab.height)));
+  const render=await host.renderFrames(bytes,{artboard:ab.name,animation:animation?.name,width:previewWidth,frameCount:count,fps:(count-1)/Math.max(duration,0.01),format:"rgba"});
   const rgba=render.frames.map(f=>Buffer.from(f,"base64"));
   if(render.width<1 || render.height<1 || rgba.length!==count || rgba.some(f=>f.length!==render.width*render.height*4)) throw new Error("Invalid render frames");
   if(!rgba.some(f=>f.some((v,i)=>i%4===3 && v!==0))) throw new Error("All sampled frames are transparent");
@@ -62,7 +63,7 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   if(loopMotion==="failed") throw new Error("Loop animation produced identical sampled frames");
   if(options.probe){
     const p=options.probe;
-    const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],width:200,steps:p.steps.map(step=>({...step,capture:true}))});
+    const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],width:previewWidth,steps:p.steps.map(step=>({...step,capture:true}))});
     const actual=play.report.slice(1).map(r=>(r.properties as Array<{target:string;property:string;value:number}>|undefined)?.find(v=>v.target===p.target&&v.property===p.property)?.value);
     const tolerance=p.tolerance??(p.property==="scaleX"||p.property==="scaleY"?0.17:0.5);
     if(actual.length!==p.expected.length || actual.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||Math.abs(v-p.expected[i])>tolerance)) throw new Error("Behavior probe failed: "+JSON.stringify({expected:p.expected,actual}));

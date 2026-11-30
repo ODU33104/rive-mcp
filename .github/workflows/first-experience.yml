@@ -27,11 +27,15 @@ jobs:
       - run: npm run build
       - run: npx playwright-core install --with-deps chromium
       - run: npm run test:first-experience
+      - run: npm run test:template-visual
+      - run: npm run test:package-smoke
       - run: npm run templates:preview -- test/tmp/template-gallery
       - uses: actions/upload-artifact@v4
         with:
           name: rive-template-gallery
-          path: test/tmp/template-gallery/
+          path: |
+            test/tmp/template-gallery/
+            test/tmp/template-visual/
           if-no-files-found: error
           retention-days: 30
       - run: npm run check:studio-i18n
@@ -39,3 +43,34 @@ jobs:
       - run: npm run test:studio-cli
       - run: node test/studio-security.mjs
       - run: npm run test:e2e
+  portability:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            node: 22
+          - os: macos-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 24
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - if: runner.os == 'Linux'
+        run: npx playwright-core install --with-deps chromium
+      - if: runner.os != 'Linux'
+        run: npx playwright-core install chromium
+      - run: npm run test:first-experience
+        env:
+          RIVE_TEST_MATRIX: smoke
+      - run: npm run test:package-smoke

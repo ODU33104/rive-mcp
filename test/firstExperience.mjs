@@ -13,8 +13,11 @@ const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
 try {
   assert.equal(templateIds.length,30);
   assert.equal(new Set(templateIds).size,30);
+  const configs=[{}, {theme:"light"}, {color:"#6A5ACD"}, {speed:.25}, {speed:3}, {scale:.5}, {scale:2}, {width:64,height:64}, {width:2048,height:2048}, {color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160}];
+  const selected=process.env.RIVE_TEST_MATRIX==="smoke"?[configs[0],configs[3],configs[9]]:configs;
+  let generated=0;
   for(const template of templateIds){
-    for(const options of [{},{color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160},{speed:.25,scale:1.2}]){
+    for(const options of selected){
       const scene=buildTemplate(template,options).scene;
       const a=createRiv(scene).bytes;
       const b=createRiv(buildTemplate(template,options).scene).bytes;
@@ -28,9 +31,12 @@ try {
         assert.ok(result.behaviorFrames.length>0);
         assert.equal(result.report.behaviorEvidence.actual.length,result.report.behaviorEvidence.expected.length);
       } else assert.equal(result.report.quality.loopMotion,"passed");
+      generated++;
       console.log("PASS "+template+" "+JSON.stringify(options));
     }
   }
+  assert.equal(generated,templateIds.length*selected.length);
+  console.log("TEMPLATE_MATRIX_PASS="+generated);
   const mascot=buildTemplate("mascot-idle").scene;
   assert.ok(mascot.shapes.length>=30,"mascot authored detail");
   assert.ok(mascot.animations[0].tracks.length>=10,"secondary motion tracks");

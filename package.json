@@ -57,7 +57,9 @@
     "test:first-experience": "node test/firstExperience.mjs",
     "templates:preview": "node scripts/generate-template-previews.mjs",
     "test:studio-templates": "node test/studioTemplates.mjs",
-    "test:studio-cli": "node test/cliStudio.mjs"
+    "test:studio-cli": "node test/cliStudio.mjs",
+    "test:package-smoke": "node test/packageSmoke.mjs",
+    "test:template-visual": "node test/templateVisual.mjs"
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {

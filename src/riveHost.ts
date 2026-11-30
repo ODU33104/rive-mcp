@@ -131,6 +131,8 @@ async function launchBrowser(): Promise<Browser> {
       chromium.launch({ headless: true, executablePath: process.env.RIVE_MCP_CHROME })
     );
   }
+  // Prefer Playwright’s own platform/revision discovery (including custom cache paths).
+  attempts.push(() => chromium.launch({ headless: true }));
   const found = findPlaywrightChromium();
   if (found) {
     attempts.push(() => chromium.launch({ headless: true, executablePath: found }));
