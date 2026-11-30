@@ -21,6 +21,7 @@ import { editRiv, setKeyframeCurve, type EditOp } from "./rivEdit.js";
 import { extractAssets, replaceAssetBytes } from "./rivAssets.js";
 import { encodeApng } from "./apng.js";
 import { encodeGif } from "./gif.js";
+import { handleTemplateGallery } from "./studioTemplates.js";
 import { I18N, LANG_ORDER, LANG_NAMES } from "./studioI18n.js";
 import {
   askAgent,
@@ -682,6 +683,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
   if (scenePath) watchFile(scenePath);
 
   const guard = createStudioGuard(port);
+  const gallery = handleTemplateGallery();
   currentStudioAuth = { port, header: guard.bearer };
   const server = createServer((req, res) => {
     if (!guard.check(req, res)) return;
@@ -711,6 +713,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
       req.on("end", () => { if (total <= MAX_BODY_BYTES) cb(decodeRequestBody(Buffer.concat(chunks))); });
     };
     try {
+      if (gallery(req,res,url)) return;
       if (url.pathname === "/agent/config") {
         if (req.method === "GET") {
           return send(200, "application/json; charset=utf-8", JSON.stringify({
@@ -1317,7 +1320,7 @@ function getReadOnlyHtml(): string {
 
 const RO_HEAD = String.raw`<style>
 /* 読み取り専用ビュー: 編集・保存・チャット・書き出し(サーバー合成)の入口を隠す */
-body.ro #undoBtn, body.ro #redoBtn, body.ro #addRect, body.ro #addEllipse, body.ro #addText,
+body.ro #templatesBtn, body.ro #undoBtn, body.ro #redoBtn, body.ro #addRect, body.ro #addEllipse, body.ro #addText,
 body.ro #modeSeg, body.ro #helpBtn, body.ro #helpWrap, body.ro #guide,
 body.ro #accAssetsItem, body.ro #rightTabs, body.ro #agentPane, body.ro #assetPickWrap, body.ro #dropOverlay,
 body.ro #inspector, body.ro #timeline, body.ro #boneCv, body.ro #selBox, body.ro #gutterR,
@@ -1784,6 +1787,7 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
     <button id="addRect" class="mini" data-i18n="addRectBtn"></button>
     <button id="addEllipse" class="mini" data-i18n="addEllipseBtn"></button>
     <button id="addText" class="mini" data-i18n="addTextBtn"></button>
+    <button id="templatesBtn" class="mini" data-i18n="templatesBtn" onclick="location.href='/templates'"></button>
   </div>
   <div class="ab-right">
     <span class="badge" id="status">…</span>

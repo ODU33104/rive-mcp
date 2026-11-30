@@ -35,4 +35,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - run: npm run check:studio-i18n
+      - run: npm run test:studio-templates
+      - run: node test/studio-security.mjs
       - run: npm run test:e2e

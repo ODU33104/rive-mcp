@@ -127,4 +127,5 @@ export const dict: Record<string, string> = {
   agentHttpWarning: 'Warning: This HTTP connection is not encrypted. Data may be exposed.',
   agentConfirmData: 'Conversation and .riv structure will be sent.',
   agentConnected: 'Direct connection enabled',
+  templatesBtn: "Modèles",
 };

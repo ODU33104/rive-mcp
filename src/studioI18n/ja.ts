@@ -127,4 +127,5 @@ export const dict: Record<string, string> = {
   agentHttpWarning: '警告：暗号化されていない HTTP 接続です。通信内容が漏れる可能性があります。',
   agentConfirmData: '会話と .riv の構造情報が送信されます。',
   agentConnected: '直接接続を有効化しました',
+  templatesBtn: "テンプレート",
 };

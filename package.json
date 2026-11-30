@@ -55,7 +55,8 @@
     "test:lottie": "node test/lottie.mjs",
     "check:studio-i18n": "node scripts/check-studio-i18n.mjs",
     "test:first-experience": "node test/firstExperience.mjs",
-    "templates:preview": "node scripts/generate-template-previews.mjs"
+    "templates:preview": "node scripts/generate-template-previews.mjs",
+    "test:studio-templates": "node test/studioTemplates.mjs"
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
