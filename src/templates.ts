@@ -3,8 +3,9 @@ import { z } from "zod";
 import { generateTokens } from "./designTokens.js";
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec } from "./rivWriter.js";
 import { buildMascotIdle } from "./mascotTemplate.js";
+import { buildMoreTemplate, moreTemplateIds } from "./moreTemplates.js";
 
-export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse"] as const;
+export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse", ...moreTemplateIds] as const;
 export type TemplateId = typeof templateIds[number];
 export const customizationSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -27,12 +28,23 @@ export const templateRegistry = [
   { id: "loading-dots", category: "loading", color: "#3B82F6", input: null },
   { id: "error-cross", category: "feedback", color: "#EF4444", input: "play" },
   { id: "warning-pulse", category: "feedback", color: "#F59E0B", input: null },
+  { id: "button-press", category: "ui", color: "#6D76E8", input: "pressed" },
+  { id: "favorite-heart", category: "ui", color: "#E9608A", input: "liked" },
+  { id: "skeleton-shimmer", category: "loading", color: "#7285B0", input: null },
+  { id: "modal-pop", category: "transition", color: "#7B82E6", input: "isOpen" },
+  { id: "notification-bell", category: "feedback", color: "#E9AD53", input: "play" },
+  { id: "confetti-celebration", category: "feedback", color: "#9276E9", input: "play" },
+  { id: "weather-sun", category: "widgets", color: "#E9AD53", input: null },
+  { id: "battery-indicator", category: "widgets", color: "#36B98C", input: "progress" },
+  { id: "chart-bars", category: "widgets", color: "#6089E4", input: "play" },
+  { id: "logo-reveal", category: "character", color: "#7B76E9", input: "play" },
 ] as const;
 export interface BehaviorProbe {
   target: string;
-  property: "x" | "scaleX";
+  property: "x" | "scaleX" | "scaleY";
   steps: Array<{ input: string; value?: boolean | number; advance: number }>;
   expected: number[];
+  tolerance?: number;
 }
 export function buildTemplate(id: TemplateId, raw: Customization = {}) {
   const meta = templateRegistry.find(t => t.id === id);
@@ -156,6 +168,6 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     anim("pulse",120,[track("pulse","scaleX",[[0,0.92],[60,1.15],[120,0.92]]),track("pulse","scaleY",[[0,0.92],[60,1.15],[120,0.92]]),track("halo","opacity",[[0,0.65],[60,0.18],[120,0.65]])],"loop");
   } else if(id==="mascot-idle"){
     buildMascotIdle(scene,palette,p.speed,p.theme);
-  } else { const unreachable:never=id; throw new Error("Unsupported template: "+unreachable); }
+  } else { probe=buildMoreTemplate(id,scene,palette,p.speed); }
   return {scene, meta, parameters:p, tokens, probe};
 }

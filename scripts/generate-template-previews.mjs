@@ -35,10 +35,10 @@ try{
         for(let i=0;i<count;i++)steps.push({advance:1/fps,capture:true,...(i===0&&fire?{input,...(value===undefined?{}:{value})}:{})});
       };
       hold(0.25);
-      if(id==="progress-ring"){
+      if(input==="progress"){
         for(const value of [10,20,30,40,50,60,70,80,90,100,0])hold(value===0?0.65:0.25,value,true);
       }else if(input==="play"){
-        hold(1.25,undefined,true);hold(0.35);
+        hold(Math.max(1.25,duration+0.2),undefined,true);hold(0.35);
       }else{
         hold(0.65,true,true);hold(0.65,false,true);hold(0.3);
       }

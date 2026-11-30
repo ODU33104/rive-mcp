@@ -64,7 +64,7 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
     const p=options.probe;
     const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],width:200,steps:p.steps.map(step=>({...step,capture:true}))});
     const actual=play.report.slice(1).map(r=>(r.properties as Array<{target:string;property:string;value:number}>|undefined)?.find(v=>v.target===p.target&&v.property===p.property)?.value);
-    const tolerance=p.property==="scaleX"?0.17:0.5;
+    const tolerance=p.tolerance??(p.property==="scaleX"||p.property==="scaleY"?0.17:0.5);
     if(actual.length!==p.expected.length || actual.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||Math.abs(v-p.expected[i])>tolerance)) throw new Error("Behavior probe failed: "+JSON.stringify({expected:p.expected,actual}));
     behavior="passed";
     behaviorEvidence={target:p.target,property:p.property,expected:p.expected,actual:actual as number[],tolerance};
