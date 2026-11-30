@@ -59,7 +59,8 @@
     "test:studio-templates": "node test/studioTemplates.mjs",
     "test:studio-cli": "node test/cliStudio.mjs",
     "test:package-smoke": "node test/packageSmoke.mjs",
-    "test:template-visual": "node test/templateVisual.mjs"
+    "test:template-visual": "node test/templateVisual.mjs",
+    "demo:studio": "node scripts/record-template-demo.mjs"
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {

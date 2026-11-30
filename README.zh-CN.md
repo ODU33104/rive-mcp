@@ -5,6 +5,25 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | **简体中文** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+## 开始创作 v0.13（开发预览）
+
+从30个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令适用于开发分支，尚未发布到npm。
+
+```bash
+npm ci
+npm run build
+npx playwright-core install chromium
+node dist/index.js doctor --json
+node dist/index.js studio
+```
+
+打开专用Studio URL，选择模板并按照三步指南操作。无需外部AI API，不会覆盖正在编辑的文件。
+
+<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+
+[真实预览与演示](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [质量检查与限制](docs/v0.13-first-experience.md)
+
+
 rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议）服务器，让 Claude（或任何 MCP 客户端）完全控制 `.riv` 文件。与需要运行编辑器的官方 Rive MCP，或收费的第三方服务器不同，它只靠一个 `.riv` 文件就能工作，甚至可以通过直接序列化二进制格式，**从零生成 `.riv` 文件**。
 
 渲染运行在无头 Chromium 中，使用的是 **Rive 官方运行时**（`@rive-app/canvas-advanced` WASM），因此预览结果与运行时的输出一致，但 [局限](#limitations) 中列出的 Canvas2D 差异除外。
@@ -27,10 +46,12 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 - **数据绑定与管线工具**：`riv_inspect` 可解析 ViewModel 定义、实例（含解析后的值）、枚举、转换器以及绑定连线，目前支持数据绑定检查的工具还不多，它是其中之一；`riv_batch_render` 支持通配符，可在一次调用中为 CI 批量导出多个文件、多种格式；`riv_ab_compare` 可将两个文件并排合成一个带标签的 GIF/APNG，便于设计评审
 - **端到端测试**：`test/e2e.mjs` 会启动服务器，并通过 JSON-RPC 在 `samples/vehicles.riv` 上调用其工具；生成的文件在这些测试中由官方运行时加载、渲染，并由状态机驱动
 
-## 工具（35 个）
+## 工具（37 个）
 
 | 工具 | 功能 |
 |---|---|
+| `riv_quick_create` | 生成并验证自定义模板，预览或保存 .riv。 |
+| `riv_doctor` | 诊断Node、浏览器、WASM、端口及渲染。 |
 | `riv_list` | 递归查找 `.riv` 文件（大小、格式版本） |
 | `riv_inspect` | 完整元数据：画板、动画（时长 / fps / 循环）、状态机与输入；若文件使用了数据绑定，还会输出数据绑定结构（ViewModel 定义、含解析值的实例、枚举、转换器、绑定连线） |
 | `riv_lint` | 静态诊断：失效引用、过大的内嵌素材、无法到达的状态机状态、无条件自转换（有死循环风险）、未使用的输入、轨道最后一个关键帧上被静默丢弃的缓动，以及**动效质量规则**（全程线性的“机械感”运动、瞬移物体、缺少错峰、单边缩放） |

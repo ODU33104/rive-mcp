@@ -3,6 +3,25 @@
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+## v0.13で制作を始める（開発プレビュー）
+
+編集可能なベクターテンプレート30種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下は開発ブランチ用の手順で、npm公開版にはまだ反映されていません。
+
+```bash
+npm ci
+npm run build
+npx playwright-core install chromium
+node dist/index.js doctor --json
+node dist/index.js studio
+```
+
+非公開Studio URLを開き「テンプレート」を選び、3ステップのガイドに従ってください。外部AI APIは不要で、編集中のファイルは上書きされません。
+
+<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+
+[実物のプレビュー集とデモ](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [品質検証と制約](docs/v0.13-first-experience.md)
+
+
 エディタ不要・無料・ローカルで動く Rive (`.riv`) MCP サーバー。
 
 ![Studio スクリーンショット](docs/media/studio-overview-v05-ja.jpg)
@@ -78,6 +97,8 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 
 | ツール | 機能 |
 |---|---|
+| `riv_quick_create` | カスタマイズしたテンプレートの生成・検証、プレビューまたは .riv 保存。 |
+| `riv_doctor` | Node・ブラウザ・WASM・ポート・実際の描画を診断。 |
 | `riv_list` | ディレクトリ配下の `.riv` を再帰検索（サイズ・フォーマット版） |
 | `riv_inspect` | アートボード / アニメーション（duration・fps・loop）/ State Machine と入力（型・初期値）の全メタデータ抽出。ViewModel/データバインディングを使うファイルでは、定義・インスタンス（解決済み値付き）・enum・converter・バインド先（対象オブジェクト/プロパティ/flags）を `dataBinding` フィールドとして併せて返す |
 | `riv_lint` | 静的診断: 壊れた参照、巨大な埋め込みアセット、到達不能な state、条件無しの自己遷移（無限ループの恐れ）、未使用input、トラック最終キーフレームで無効化されるeasing、**モーション品質ルール**（全区間linearの機械的な動き・瞬間移動・同時出現のstagger不足・片側だけのscale）を検出 |

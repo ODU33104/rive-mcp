@@ -5,6 +5,25 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | **Français** | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+## Créer avec v0.13 (aperçu de développement)
+
+Choisissez parmi 30 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes concernent la branche de développement, non publiée sur npm.
+
+```bash
+npm ci
+npm run build
+npx playwright-core install chromium
+node dist/index.js doctor --json
+node dist/index.js studio
+```
+
+Ouvrez l’URL privée, choisissez Modèles et suivez le guide en trois étapes. Sans API d’IA externe ni écrasement du projet actif.
+
+<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+
+[Aperçus réels et démo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Contrôles et limites](docs/v0.13-first-experience.md)
+
+
 rive-mcp est un serveur MCP (Model Context Protocol) gratuit qui donne à Claude, ou à tout autre client MCP, le contrôle complet des fichiers `.riv`. Contrairement au MCP officiel de Rive, qui exige que l'éditeur soit lancé, ou aux serveurs tiers payants, il fonctionne avec un simple fichier `.riv` et peut même **créer des fichiers `.riv` depuis zéro** en sérialisant directement le format binaire.
 
 Le rendu exécute le **runtime officiel de Rive** (WASM `@rive-app/canvas-advanced`) dans Chromium headless : les aperçus suivent donc la sortie du runtime, à l'exception des différences Canvas2D listées sous [Limites](#limitations).
@@ -27,10 +46,12 @@ Le rendu exécute le **runtime officiel de Rive** (WASM `@rive-app/canvas-advanc
 - **Data binding et outils de pipeline** : `riv_inspect` décode les définitions de ViewModel, les instances (avec valeurs résolues), les énumérations, les convertisseurs et le câblage des bindings, soit une inspection du data binding que peu d'outils proposent pour l'instant ; `riv_batch_render` exporte de nombreux fichiers × formats en un seul appel compatible avec les globs, pour la CI, et `riv_ab_compare` assemble deux fichiers côte à côte dans un seul GIF ou APNG légendé, pour la revue de design
 - **Testé de bout en bout** : `test/e2e.mjs` lance le serveur et appelle ses outils en JSON-RPC sur `samples/vehicles.riv` ; les fichiers générés sont chargés, rendus et pilotés par machine à états par le runtime officiel dans ces tests
 
-## Outils (35)
+## Outils (37)
 
 | Outil | Rôle |
 |---|---|
+| `riv_quick_create` | Crée et valide un modèle ; aperçu ou enregistrement .riv. |
+| `riv_doctor` | Diagnostique Node, navigateur, WASM, ports et rendu. |
 | `riv_list` | Recherche récursivement les fichiers `.riv` (taille, version du format) |
 | `riv_inspect` | Métadonnées complètes : artboards, animations (durée, fps, boucle), machines à états et entrées, plus la structure du data binding (définitions de ViewModel, instances avec valeurs résolues, énumérations, convertisseurs, câblage des bindings) lorsque le fichier l'utilise |
 | `riv_lint` | Diagnostic statique : références cassées, ressources intégrées trop volumineuses, états de machine à états inatteignables, auto-transitions inconditionnelles (risque de boucle infinie), entrées inutilisées, easing ignoré silencieusement sur la dernière image clé d'une piste, **règles de qualité du mouvement** (mouvement « robotique » entièrement linéaire, objets qui téléportent, échelonnement absent, mise à l'échelle d'un seul côté) |

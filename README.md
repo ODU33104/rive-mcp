@@ -5,6 +5,25 @@
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+## Start creating with v0.13 (development preview)
+
+Choose from 30 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below are for this development checkout, not the released npm package.
+
+```bash
+npm ci
+npm run build
+npx playwright-core install chromium
+node dist/index.js doctor --json
+node dist/index.js studio
+```
+
+Open the private Studio URL, select Templates and follow the three-step guide. No external AI API or active-file overwrite.
+
+<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+
+[Actual preview gallery and demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Quality checks and limitations](docs/v0.13-first-experience.md)
+
+
 rive-mcp is a free MCP (Model Context Protocol) server that gives Claude (or any MCP client) full control over `.riv` files. Unlike the official Rive MCP (which requires the editor running) or paid third-party servers, it works with nothing but a `.riv` file — and it can even **build `.riv` files from scratch** by serializing the binary format directly.
 
 Rendering runs the **official Rive runtime** (`@rive-app/canvas-advanced` WASM) inside headless Chromium, so previews follow the runtime's output, except for the Canvas2D differences listed under [Limitations](#limitations).
@@ -27,10 +46,12 @@ Rendering runs the **official Rive runtime** (`@rive-app/canvas-advanced` WASM) 
 - **Data binding & pipeline tooling** — `riv_inspect` decodes ViewModel definitions, instances (with resolved values), enums, converters and bind wiring — data binding inspection that few tools support yet; `riv_batch_render` exports many files × formats in one glob-aware call for CI, and `riv_ab_compare` composites two files side by side into one labeled GIF/APNG for design review
 - **Tested end to end** — `test/e2e.mjs` starts the server and calls its tools over JSON-RPC on `samples/vehicles.riv`; generated files are loaded, rendered and state-machine-driven by the official runtime in those tests
 
-## Tools (35)
+## Tools (37)
 
 | Tool | What it does |
 |---|---|
+| `riv_quick_create` | Generate and validate a customized template; preview or save .riv. |
+| `riv_doctor` | Diagnose Node, browser, WASM, ports and runtime rendering. |
 | `riv_list` | Recursively find `.riv` files (size, format version) |
 | `riv_inspect` | Full metadata: artboards, animations (duration/fps/loop), state machines and inputs, plus data-binding structure (ViewModel definitions, instances with resolved values, enums, converters, bind wiring) when the file uses it |
 | `riv_lint` | Static diagnostic: broken references, oversized embedded assets, unreachable state-machine states, unconditional self-transitions (infinite-loop risk), unused inputs, easing silently discarded on a track's last keyframe, **motion-quality rules** (all-linear "robotic" movement, teleporting objects, missing stagger, one-sided scale) |

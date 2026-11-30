@@ -5,6 +5,8 @@ on:
       - "src/**"
       - "test/**"
       - "scripts/generate-template-previews.mjs"
+      - "scripts/record-template-demo.mjs"
+      - "README*.md"
       - "package*.json"
       - ".github/workflows/first-experience.yml"
       - "docs/v0.13-first-experience.md"
@@ -43,6 +45,13 @@ jobs:
       - run: npm run test:studio-cli
       - run: node test/studio-security.mjs
       - run: npm run test:e2e
+      - run: npm run demo:studio -- test/tmp/studio-demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rive-studio-demo
+          path: test/tmp/studio-demo/
+          if-no-files-found: error
+          retention-days: 30
   portability:
     strategy:
       fail-fast: false

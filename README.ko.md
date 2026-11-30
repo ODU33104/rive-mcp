@@ -5,6 +5,25 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+## v0.13 제작 시작 (개발 미리보기)
+
+편집 가능한 벡터 템플릿 30종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 아직 npm에 공개되지 않은 개발 브랜치용입니다.
+
+```bash
+npm ci
+npm run build
+npx playwright-core install chromium
+node dist/index.js doctor --json
+node dist/index.js studio
+```
+
+비공개 Studio URL을 열고 템플릿을 선택해 3단계 안내를 따르세요. 외부 AI API 및 편집 중인 파일 덮어쓰기 없이 사용할 수 있습니다.
+
+<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+
+[실제 미리보기와 데모](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [품질 검사 및 제한](docs/v0.13-first-experience.md)
+
+
 rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완전히 제어하도록 해 주는 무료 MCP(Model Context Protocol) 서버입니다. 편집기가 실행 중이어야 하는 공식 Rive MCP나 유료 서드파티 서버와 달리, `.riv` 파일만 있으면 동작합니다. 바이너리 포맷을 직접 직렬화해서 **`.riv` 파일을 처음부터 만들 수도** 있습니다.
 
 렌더링은 헤드리스 Chromium 안에서 **공식 Rive 런타임**(`@rive-app/canvas-advanced` WASM)으로 실행되므로, 미리보기는 런타임의 출력을 따릅니다. 다만 [제한 사항](#limitations)에 나열한 Canvas2D 차이는 예외입니다.
@@ -27,10 +46,12 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 - **데이터 바인딩과 파이프라인 도구**: `riv_inspect`는 ViewModel 정의, 해석된 값을 가진 인스턴스, 열거형, 컨버터, 바인드 연결을 디코딩합니다. 이처럼 데이터 바인딩을 검사하는 도구는 아직 드뭅니다. `riv_batch_render`는 글롭을 지원하는 호출 한 번으로 여러 파일을 여러 형식으로 내보내 CI에 쓰기 좋고, `riv_ab_compare`는 두 파일을 나란히 합쳐 라벨이 붙은 GIF/APNG 하나로 만들어 디자인 검토에 씁니다
 - **처음부터 끝까지 테스트**: `test/e2e.mjs`가 서버를 띄우고 `samples/vehicles.riv`에 대해 JSON-RPC로 도구를 호출합니다. 생성된 파일은 이 테스트에서 공식 런타임으로 로드, 렌더링, 스테이트 머신 구동까지 확인합니다
 
-## 도구 (35)
+## 도구 (37)
 
 | 도구 | 기능 |
 |---|---|
+| `riv_quick_create` | 맞춤 템플릿 생성·검증 및 .riv 저장. |
+| `riv_doctor` | Node, 브라우저, WASM, 포트 및 렌더링 진단. |
 | `riv_list` | 하위 폴더까지 `.riv` 파일을 찾습니다(크기, 포맷 버전) |
 | `riv_inspect` | 전체 메타데이터를 보여 줍니다. 아트보드, 애니메이션(길이/fps/루프), 스테이트 머신과 입력이 포함되며, 파일이 데이터 바인딩을 쓰면 그 구조(ViewModel 정의, 해석된 값을 가진 인스턴스, 열거형, 컨버터, 바인드 연결)도 보여 줍니다 |
 | `riv_lint` | 정적 진단: 깨진 참조, 지나치게 큰 내장 에셋, 도달할 수 없는 스테이트, 조건 없는 자기 전이(무한 루프 위험), 사용되지 않는 입력, 트랙 마지막 키프레임에서 이징이 조용히 무시되는 경우, **모션 품질 규칙**(전부 선형인 '기계적' 움직임, 순간 이동하는 오브젝트, 스태거 누락, 한쪽만 되는 스케일) |
