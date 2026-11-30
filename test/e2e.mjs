@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, statSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { connect as netConnect } from "node:net";
+import { connect as netConnect, createServer as createNetServer } from "node:net";
 import { request as httpRequest } from "node:http";
 import { networkInterfaces } from "node:os";
 import { inflateSync } from "node:zlib";
@@ -1505,11 +1505,11 @@ try {
     );
   }
 
-  // riv_ab_compare: two different real files (vehicles vs. cute_cat), explicit duration -> deterministic frame count
+  // riv_ab_compare: two different files (tracked vehicles vs. generated E2E fixture), explicit duration -> deterministic frame count
   const abOut = join(root, "samples", "test-ab-compare.gif");
   const abCompare = await callTool("riv_ab_compare", {
     pathA: RIV,
-    pathB: join(root, "samples", "cute_cat.riv"),
+    pathB: genPath,
     width: 160,
     duration: 0.5,
     fps: 8,
@@ -1536,7 +1536,7 @@ try {
   // riv_ab_compare: vertical layout + apng, default out path naming (alongside pathA, mentions both basenames)
   const abVertical = await callTool("riv_ab_compare", {
     pathA: RIV,
-    pathB: join(root, "samples", "cute_cat.riv"),
+    pathB: genPath,
     width: 120,
     duration: 0.3,
     fps: 6,
@@ -1546,7 +1546,7 @@ try {
   const abVerticalText = textOf(abVertical);
   check(
     "riv_ab_compare vertical/apng not error and defaults the output path alongside pathA",
-    !abVertical.isError && abVerticalText.includes("vehicles") && abVerticalText.includes("cute_cat") && abVerticalText.includes("vertical, apng"),
+    !abVertical.isError && abVerticalText.includes("vehicles") && abVerticalText.includes("e2e-generated") && abVerticalText.includes("vertical, apng"),
     abVerticalText.slice(0, 300)
   );
   {
@@ -1811,6 +1811,20 @@ try {
 
   const stopped = await callTool("riv_studio", { path: genPath, stop: true });
   check("riv_studio stops", !stopped.isError && textOf(stopped).includes("stopped"));
+
+  // A busy loopback port must fail rather than return a URL that cannot serve Studio.
+  const busyPortServer = createNetServer();
+  await new Promise((resolve, reject) => {
+    busyPortServer.once("error", reject);
+    busyPortServer.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    const busyPort = busyPortServer.address().port;
+    const busy = await callTool("riv_studio", {path:genPath,port:busyPort});
+    check("riv_studio rejects a busy loopback port", busy.isError && /EADDRINUSE|address already in use/i.test(textOf(busy)), textOf(busy).slice(0,160));
+  } finally {
+    await new Promise(resolve => busyPortServer.close(resolve));
+  }
 
   // --- riv_studio share: 読み取り専用のLAN共有 ---
   if (lanIp) {

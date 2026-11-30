@@ -55,6 +55,8 @@ export interface StudioHandle {
   authHeader: string; // 同じプロセスから Studio を叩くための Authorization ヘッダ値
   port: number;
   close: () => void;
+  /** Resolves only after the editable loopback server is listening. */
+  ready: Promise<void>;
   share?: Promise<StudioShareInfo>; // share:true のときだけ。待ち受け開始で解決、失敗で reject
 }
 
@@ -1171,6 +1173,21 @@ export function startStudio(opts: StudioOptions): StudioHandle {
   server.on("error", (e) => console.error(`[studio] server error: ${e instanceof Error ? e.message : String(e)}`));
   server.headersTimeout = 15_000;
   server.requestTimeout = 120_000; // 受信側のみ。SSE など応答側の長時間接続には効かない
+  const ready = new Promise<void>((resolveReady, rejectReady) => {
+    const cleanup = () => {
+      server.off("listening", onListening);
+      server.off("error", onError);
+      server.off("close", onClose);
+    };
+    const onListening = () => { cleanup(); resolveReady(); };
+    const onError = (e: Error) => { cleanup(); rejectReady(e); };
+    const onClose = () => { cleanup(); rejectReady(new Error("Studio closed before listening")); };
+    server.once("listening", onListening);
+    server.once("error", onError);
+    server.once("close", onClose);
+  });
+  // Direct callers may not await ready, but MCP must not return a dead URL.
+  void ready.catch(() => { if (current?.server === server) stopStudio(); });
   server.listen(port, "127.0.0.1");
 
   let shareServer: Server | null = null;
@@ -1280,7 +1297,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
   }
 
   current = { server, watchers, port, notes, chat, notify, snapDir, snapshots, shareServer };
-  return { url: guard.entryUrl, authHeader: guard.bearer, port, close: stopStudio, share: sharePromise };
+  return { url: guard.entryUrl, authHeader: guard.bearer, port, close: stopStudio, ready, share: sharePromise };
 }
 
 // 読み取り専用ビュー: 同じ STUDIO_HTML に「編集系UIを隠すCSS」「書き込み系の fetch を拒否するガード」を差し込む。

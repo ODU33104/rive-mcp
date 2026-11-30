@@ -1875,6 +1875,7 @@ server.registerTool(
       return { content: [{ type: "text", text: "Studio stopped." }] };
     }
     const handle = startStudio({ rivPath: resolve(path), scenePath, port, share, sharePort, shareHost });
+    await handle.ready;
     let shareText = "";
     if (handle.share) {
       try {
