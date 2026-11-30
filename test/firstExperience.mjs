@@ -11,8 +11,8 @@ import { createRiv } from "../dist/rivWriter.js";
 const host=new RiveHost(PAGE_SCRIPT);
 const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
 try {
-  assert.equal(templateIds.length,20);
-  assert.equal(new Set(templateIds).size,20);
+  assert.equal(templateIds.length,30);
+  assert.equal(new Set(templateIds).size,30);
   for(const template of templateIds){
     for(const options of [{},{color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160},{speed:.25,scale:1.2}]){
       const scene=buildTemplate(template,options).scene;

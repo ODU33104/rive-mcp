@@ -38,10 +38,20 @@ export const templateRegistry = [
   { id: "battery-indicator", category: "widgets", color: "#36B98C", input: "progress" },
   { id: "chart-bars", category: "widgets", color: "#6089E4", input: "play" },
   { id: "logo-reveal", category: "character", color: "#7B76E9", input: "play" },
+  { id: "progress-bar", category: "loading", color: "#37B6A0", input: "progress" },
+  { id: "fade-slide", category: "transition", color: "#6B80E1", input: "isOpen" },
+  { id: "card-flip", category: "transition", color: "#8D77D9", input: "play" },
+  { id: "accordion-expand", category: "transition", color: "#6C8ED7", input: "isOpen" },
+  { id: "tab-indicator", category: "transition", color: "#6981E5", input: "isSecond" },
+  { id: "weather-rain", category: "widgets", color: "#6794CC", input: null },
+  { id: "speedometer", category: "widgets", color: "#49B7A5", input: "progress" },
+  { id: "mascot-happy", category: "character", color: "#F59A62", input: "play" },
+  { id: "mascot-blink", category: "character", color: "#F59A62", input: "play" },
+  { id: "floating-particles", category: "character", color: "#8A80DC", input: null },
 ] as const;
 export interface BehaviorProbe {
   target: string;
-  property: "x" | "scaleX" | "scaleY";
+  property: "x" | "y" | "rotation" | "scaleX" | "scaleY";
   steps: Array<{ input: string; value?: boolean | number; advance: number }>;
   expected: number[];
   tolerance?: number;
@@ -168,6 +178,6 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     anim("pulse",120,[track("pulse","scaleX",[[0,0.92],[60,1.15],[120,0.92]]),track("pulse","scaleY",[[0,0.92],[60,1.15],[120,0.92]]),track("halo","opacity",[[0,0.65],[60,0.18],[120,0.65]])],"loop");
   } else if(id==="mascot-idle"){
     buildMascotIdle(scene,palette,p.speed,p.theme);
-  } else { probe=buildMoreTemplate(id,scene,palette,p.speed); }
+  } else { probe=buildMoreTemplate(id,scene,palette,p.speed,p.theme); }
   return {scene, meta, parameters:p, tokens, probe};
 }

@@ -1,10 +1,11 @@
 // rive-mcp by ODU33104. Original vector templates; see LICENSE and AGENTS.md.
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec, StateMachineSpec, ListenerSpec } from "./rivWriter.js";
 import type { BehaviorProbe } from "./templates.js";
-export const moreTemplateIds=["button-press","favorite-heart","skeleton-shimmer","modal-pop","notification-bell","confetti-celebration","weather-sun","battery-indicator","chart-bars","logo-reveal"] as const;
+import { buildMascotIdle } from "./mascotTemplate.js";
+export const moreTemplateIds=["button-press","favorite-heart","skeleton-shimmer","modal-pop","notification-bell","confetti-celebration","weather-sun","battery-indicator","chart-bars","logo-reveal","progress-bar","fade-slide","card-flip","accordion-expand","tab-indicator","weather-rain","speedometer","mascot-happy","mascot-blink","floating-particles"] as const;
 type Id=typeof moreTemplateIds[number];
 type Point=NonNullable<ShapeSpec["points"]>[number];
-export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,speed:number):BehaviorProbe|undefined{
+export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,speed:number,theme:"light"|"dark"):BehaviorProbe|undefined{
   const {primary,primaryStrong:strong,primarySoft:soft,accent,outline,bg}=p;
   const shapes=scene.shapes!,groups=scene.groups!,animations=scene.animations!;
   const group=(id:string,x=0,y=0,parent="root",extra:Partial<NonNullable<SceneSpec["groups"]>[number]>={})=>groups.push({id,parent,x,y,...extra});
@@ -140,6 +141,120 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     rect("wordmark",-8,65,70,5,2.5,strong);rect("tagline",0,77,43,3,1.5,outline);
     const tracks=[track("symbol","scaleX",[[0,.3],[24,1.08],[36,1.08],[58,1],[90,1]]),track("symbol","scaleY",[[0,.3],[24,1.08],[36,1.08],[58,1],[90,1]]),track("symbol","rotation",[[0,-24],[30,3],[58,0],[90,0]]),track("symbol","opacity",[[0,.2],[30,1],[90,1]]),track("wordmark","opacity",[[0,0],[30,0],[58,1],[90,1]]),track("tagline","opacity",[[0,0],[45,0],[72,1],[90,1]])];
     return trigger("reveal",tracks,[fixed("symbol","scaleX",.3),fixed("symbol","scaleY",.3),fixed("symbol","rotation",-24),fixed("symbol","opacity",.2),fixed("wordmark","opacity",0),fixed("tagline","opacity",0)],"symbol","scaleX",1.08);
+  }
+  if(id==="progress-bar"||id==="speedometer"){
+    const meter=id==="speedometer";
+    if(meter){
+      oval("dial",0,0,156,156,bg,{stroke:{color:outline,thickness:3}});
+      for(let i=0;i<=10;i++){
+        const a=(-135+i*27)*Math.PI/180;
+        rect("tick"+i,Math.sin(a)*63,-Math.cos(a)*63,3,i%5===0?13:7,1.5,i>=8?accent:outline,{rotation:-135+i*27});
+      }
+      group("needle");
+      path("needle-body","needle",0,0,[pt(-4,9,2),pt(0,-52,2),pt(4,9,2)],strong,{fill:grad(primary,strong,8,61)});
+      oval("hub",0,0,17,17,primary,{stroke:{color:bg,thickness:3}});
+      rect("caption",0,36,35,5,2.5,outline);
+    }else{
+      rect("bar-bg",0,0,172,30,15,bg,{stroke:{color:outline,thickness:2}});
+      rect("track",0,0,160,18,9,outline);
+      group("fill",-80,0);
+      rect("fill-body",80,0,160,18,9,primary,{parent:"fill",fill:grad(primary,strong,160,18)});
+      rect("fill-glint",80,-5,150,2,1,"#FFFFFF",{parent:"fill",opacity:.3});
+      group("cap",-80,0);oval("handle",0,0,13,13,accent,{parent:"cap",stroke:{color:bg,thickness:2}});
+      for(let i=0;i<5;i++)rect("tick"+i,-80+i*40,24,2,5,1,outline);
+    }
+    const levels=Array.from({length:11},(_,i)=>i*10);
+    const transitions:NonNullable<StateMachineSpec["transitions"]>=[{from:"entry",to:"level0"}];
+    for(const [i,n] of levels.entries()){
+      anim("level"+n,60,meter?[fixed("needle","rotation",-135+270*n/100)]:[fixed("fill","scaleX",Math.max(.001,n/100)),fixed("cap","x",-80+160*n/100)]);
+      if(i<10)transitions.push({from:"level"+n,to:"level"+levels[i+1],condition:{input:"progress",op:">=",value:n+5}});
+      if(i>0)transitions.push({from:"level"+n,to:"level"+levels[i-1],condition:{input:"progress",op:"<",value:n-5}});
+    }
+    scene.stateMachine={name:"Main",inputs:[{name:"progress",type:"number",initial:0}],states:levels.map(n=>({name:"level"+n,animation:"level"+n})),transitions};
+    return {target:meter?"needle":"fill",property:meter?"rotation":"scaleX",steps:[{input:"progress",value:50,advance:.5},{input:"progress",value:100,advance:.5},{input:"progress",value:0,advance:.5}],expected:meter?[0,135*Math.PI/180,-135*Math.PI/180]:[.5,1,.001],tolerance:meter?.03:.025};
+  }
+  if(id==="fade-slide"){
+    rect("screen",0,0,164,147,18,bg,{stroke:{color:outline,thickness:2}});
+    rect("toolbar",0,-50,128,12,6,outline);rect("line",0,43,118,5,2.5,outline);
+    group("card");
+    rect("card-shadow",0,5,138,65,14,outline,{parent:"card",opacity:.6});
+    rect("card-face",0,0,138,65,14,primary,{parent:"card",fill:grad(primary,strong,138,65)});
+    oval("icon",-44,0,25,25,soft,{parent:"card"});
+    rect("title",13,-9,56,6,3,"#FFFFFF",{parent:"card"});rect("sub",4,7,37,4,2,"#FFFFFF",{parent:"card",opacity:.65});
+    return boolean("isOpen",[fixed("card","x",-27),fixed("card","opacity",0)],[fixed("card","x",0),fixed("card","opacity",1)],"card","x",-27,0);
+  }
+  if(id==="card-flip"){
+    group("card");
+    rect("shadow",0,7,132,151,19,outline,{parent:"card",opacity:.55});
+    rect("base",0,0,132,151,19,bg,{parent:"card",stroke:{color:outline,thickness:2}});
+    group("front",0,0,"card");group("back",0,0,"card",{opacity:0});
+    rect("front-top",0,-27,110,76,13,primary,{parent:"front",fill:grad(primary,strong,110,76)});
+    oval("front-orb",0,-27,36,36,soft,{parent:"front"});
+    rect("front-title",-20,30,70,7,3.5,strong,{parent:"front"});rect("front-sub",-30,46,49,5,2.5,outline,{parent:"front"});
+    rect("back-top",0,-27,110,76,13,accent,{parent:"back"});
+    line("back-check","back",0,-27,[pt(-16,0),pt(-5,12),pt(18,-14)],"#FFFFFF",6);
+    for(let i=0;i<3;i++)rect("back-line"+i,-8*i,25+i*12,87-i*16,5,2.5,strong,{parent:"back"});
+    const tracks=[track("card","scaleX",[[0,1],[24,.04],[48,1],[66,1],[90,1]]),track("front","opacity",[[0,1],[21,1],[24,0],[90,0]],"linear"),track("back","opacity",[[0,0],[21,0],[24,1],[90,1]],"linear")];
+    return trigger("flip",tracks,[fixed("card","scaleX",1),fixed("front","opacity",1),fixed("back","opacity",0)],"card","scaleX",.04,24);
+  }
+  if(id==="accordion-expand"){
+    rect("base",0,-45,160,35,11,bg,{stroke:{color:outline,thickness:2}});
+    rect("head-line",-28,-45,70,6,3,strong);
+    group("chevron",59,-45);line("chevron-mark","chevron",0,0,[pt(-6,-3),pt(0,3),pt(6,-3)],strong,3);
+    group("content",0,-22);
+    rect("content-bg",0,46,160,92,12,bg,{parent:"content",stroke:{color:outline,thickness:2}});
+    for(let i=0;i<3;i++){oval("bullet"+i,-61,18+i*25,8,8,primary,{parent:"content"});rect("text"+i,-3+i*3,18+i*25,99-i*6,6,3,outline,{parent:"content"});}
+    return boolean("isOpen",[fixed("content","scaleY",.02),fixed("content","opacity",0),fixed("chevron","rotation",0)],[fixed("content","scaleY",1),fixed("content","opacity",1),fixed("chevron","rotation",180)],"content","scaleY",.02,1);
+  }
+  if(id==="tab-indicator"){
+    rect("tabs",0,0,170,52,17,bg,{stroke:{color:outline,thickness:2}});
+    group("indicator",-41,0);
+    rect("selected",0,0,76,40,13,primary,{parent:"indicator",fill:grad(primary,strong,76,40)});
+    line("first-icon","root",-52,0,[pt(-5,-5),pt(5,-5),pt(5,5),pt(-5,5),pt(-5,-5)],soft,2.5);
+    rect("first-label",-30,0,24,5,2.5,soft);
+    oval("second-icon",29,0,12,12,soft);rect("second-label",49,0,24,5,2.5,soft);
+    return boolean("isSecond",[fixed("indicator","x",-41)],[fixed("indicator","x",41)],"indicator","x",-41,41);
+  }
+  if(id==="weather-rain"){
+    group("cloud",0,-24);
+    oval("cloud-left",-37,0,56,47,soft,{parent:"cloud"});
+    oval("cloud-crown",-9,-17,70,70,soft,{parent:"cloud"});
+    oval("cloud-right",34,-3,65,52,primary,{parent:"cloud",fill:grad(soft,primary,65,52)});
+    rect("cloud-base",0,12,128,28,14,primary,{parent:"cloud",fill:grad(soft,primary,128,28)});
+    const tracks:TrackSpec[]=[track("cloud","y",[[0,-24],[90,-28],[180,-24]])];
+    for(let i=0;i<5;i++){
+      const key="drop"+i,x=-48+i*24,offset=6+i*15;
+      rect(key,x,14,5,18,2.5,i%2?accent:primary,{rotation:18,opacity:0});
+      tracks.push(track(key,"y",[[0,14],[offset,14],[offset+48,74],[offset+52,74],[180,14]],"linear"),track(key,"opacity",[[0,0],[offset,0],[offset+9,.9],[offset+39,.9],[offset+52,0],[180,0]]));
+    }
+    anim("idle",180,tracks,"loop");return;
+  }
+  if(id==="mascot-happy"||id==="mascot-blink"){
+    buildMascotIdle(scene,p,speed,theme);
+    // Reuse the designed character, not the same animation. Return to neutral.
+    animations.length=0;
+    const neutral=[fixed("mascot","y",5),fixed("head","scaleX",1),fixed("head","scaleY",1),fixed("head","rotation",0),fixed("tail","rotation",0),fixed("earL","rotation",0),fixed("earR","rotation",0),fixed("eyesL","scaleY",1),fixed("eyesR","scaleY",1)];
+    if(id==="mascot-blink"){
+      const eyes=["eyesL","eyesR"].map(key=>track(key,"scaleY",[[0,1],[12,.075],[24,.075],[36,1],[60,1]]));
+      return trigger("blink",eyes,neutral,"eyesL","scaleY",.075,18,60);
+    }
+    oval("happy-mouth",0,24,14,10,"#503347",{parent:"head",opacity:0});
+    oval("happy-tongue",0,26,8,4,"#F5A0A2",{parent:"head",opacity:0});
+    neutral.push(fixed("happy-mouth","opacity",0),fixed("happy-tongue","opacity",0));
+    const tracks=[track("mascot","y",[[0,5],[12,8],[27,-14],[39,-14],[57,5],[72,5],[108,5]]),track("head","scaleX",[[0,1],[24,1.06],[44,1.06],[72,1],[108,1]]),track("head","scaleY",[[0,1],[24,1.06],[44,1.06],[72,1],[108,1]]),track("tail","rotation",[[0,0],[18,-14],[36,12],[54,-11],[72,8],[108,0]]),track("earL","rotation",[[0,0],[27,-8],[54,4],[108,0]]),track("earR","rotation",[[0,0],[27,8],[54,-4],[108,0]]),...["eyesL","eyesR"].map(key=>track(key,"scaleY",[[0,1],[18,.3],[54,.3],[78,1],[108,1]])),...["happy-mouth","happy-tongue"].map(key=>track(key,"opacity",[[0,0],[18,1],[60,1],[90,0],[108,0]]))];
+    return trigger("happy",tracks,neutral,"mascot","y",-14,33,108);
+  }
+  if(id==="floating-particles"){
+    oval("atmosphere",0,0,152,152,soft,{opacity:.12});
+    const tracks:TrackSpec[]=[];
+    for(let i=0;i<9;i++){
+      const key="particle"+i,a=i*2.39996323,rad=25+(i%3)*22,x=Math.cos(a)*rad,y=Math.sin(a)*rad;
+      const color=[primary,accent,soft][i%3];
+      oval(key,x,y,5+(i%4)*2,5+(i%4)*2,color,{opacity:.65});
+      const dx=Math.cos(a+.8)*13,dy=Math.sin(a+.8)*13;
+      tracks.push(track(key,"x",[[0,x],[90,x+dx],[180,x],[270,x-dx],[360,x]]),track(key,"y",[[0,y],[90,y+dy],[180,y],[270,y-dy],[360,y]]),track(key,"opacity",[[0,.65],[90,.3+(i%3)*.2],[180,.85],[270,.4],[360,.65]]));
+    }
+    anim("idle",360,tracks,"loop");return;
   }
   const exhaustive:never=id;throw Error("Unknown template: "+exhaustive);
 }
