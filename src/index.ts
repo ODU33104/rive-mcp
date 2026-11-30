@@ -2456,6 +2456,7 @@ server.registerTool("riv_quick_create", {
     {type:"text",text:JSON.stringify(result.report,null,2)},
     {type:"image",data:result.filmstrip,mimeType:"image/png"},
     {type:"image",data:result.onion,mimeType:"image/png"},
+    ...result.behaviorFrames.map(data=>({type:"image" as const,data,mimeType:"image/png"})),
   ]};
 }));
 server.registerTool("riv_doctor", {

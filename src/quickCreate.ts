@@ -24,5 +24,5 @@ export async function quickCreate(host:Pick<RiveHost,"inspect"|"renderFrames"|"p
   const built=buildTemplate(template,customization);
   const result=await createValidated(host,built.scene,{strict:quality==="strict",probe:built.probe});
   if(path) commitOutput(path,result.bytes,overwrite,before);
-  return { report:{status:"success",template,parameters:built.parameters,output:{path,bytes:result.bytes.length,sha256:digest(result.bytes)},quality:result.quality,metrics:result.metrics,warnings:result.warnings,elapsedMs:Date.now()-start},filmstrip:result.filmstrip,onion:result.onion };
+  return { report:{status:"success",template,parameters:built.parameters,output:{path,bytes:result.bytes.length,sha256:digest(result.bytes)},quality:result.quality,metrics:result.metrics,contract:result.info,behaviorEvidence:result.behaviorEvidence,sampledAnimation:result.sampledAnimation,motion:result.motion,reviewChecklist:result.reviewChecklist,warnings:result.warnings,elapsedMs:Date.now()-start},filmstrip:result.filmstrip,onion:result.onion,behaviorFrames:result.behaviorFrames };
 }

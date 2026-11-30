@@ -6,8 +6,10 @@ on:
       - "test/**"
       - "package*.json"
       - ".github/workflows/first-experience.yml"
-  push:
-    branches: ["feat/v013-first-experience-foundation"]
+      - "docs/v0.13-first-experience.md"
+concurrency:
+  group: first-experience-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RiveHost } from "../dist/riveHost.js";
@@ -22,9 +22,17 @@ try {
       assert.equal(result.report.quality.runtime,"passed");
       assert.equal(result.report.quality.visualReview,"not_evaluated");
       assert.ok(result.filmstrip.length>0);
+      if (["success-check","toggle-switch","progress-ring"].includes(template)) {
+        assert.equal(result.report.quality.behavior,"passed");
+        assert.ok(result.behaviorFrames.length>0);
+        assert.equal(result.report.behaviorEvidence.actual.length,result.report.behaviorEvidence.expected.length);
+      } else assert.equal(result.report.quality.loopMotion,"passed");
       console.log("PASS "+template+" "+JSON.stringify(options));
     }
   }
+  const strict=await quickCreate(host,{template:"loading-spinner",quality:"strict",previewOnly:true});
+  assert.equal(strict.report.quality.lintErrors,0);
+  assert.equal(strict.report.quality.lintWarnings,0);
   const path=join(dir,"success.riv");
   const first=await quickCreate(host,{template:"loading-spinner",outPath:path});
   assert.equal(first.report.output.path,path);

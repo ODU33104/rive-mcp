@@ -191,6 +191,12 @@ try {
   console.log("tools:", names.join(", "));
   check("tools/list has 37 tools", names.length === 37 && names.includes("riv_quick_create") && names.includes("riv_doctor"), names.join(","));
 
+  // New tool entry points: exercise real stdio registration, schema, and results.
+  const quick = await callTool("riv_quick_create", {template:"loading-spinner",previewOnly:true,quality:"strict"});
+  check("riv_quick_create preview via MCP", !quick.isError && JSON.parse(textOf(quick)).quality.runtime === "passed" && quick.content.some(c=>c.type==="image"));
+  const doctorCall=await callTool("riv_doctor",{mode:"basic",checkStudio:false});
+  check("riv_doctor via MCP", !doctorCall.isError && JSON.parse(textOf(doctorCall)).checks.some(c=>c.id==="node" && c.status==="passed"));
+
   // riv_list
   const list = await callTool("riv_list", { dir: join(root, "samples") });
   check("riv_list finds vehicles.riv", textOf(list).includes("vehicles.riv"), textOf(list).slice(0, 200));

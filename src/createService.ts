@@ -1,9 +1,9 @@
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
-import { existsSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync, linkSync, renameSync, rmSync, lstatSync } from "node:fs";
-import { resolve, join, dirname, extname } from "node:path";
+import { readFileSync, mkdirSync, writeFileSync, mkdtempSync, linkSync, renameSync, rmSync, lstatSync } from "node:fs";
+import { join, dirname, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { createRiv, type SceneSpec } from "./rivWriter.js";
-import { computeMetrics, composeFilmstrip, composeOnionSkin, encodePng } from "./critique.js";
+import { computeMetrics, composeFilmstrip, composeOnionSkin, encodePng, motionReport, CRITIQUE_CHECKLIST } from "./critique.js";
 import type { RiveHost } from "./riveHost.js";
 import type { BehaviorProbe } from "./templates.js";
 
@@ -54,16 +54,24 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   if(render.width<1 || render.height<1 || rgba.length!==count || rgba.some(f=>f.length!==render.width*render.height*4)) throw new Error("Invalid render frames");
   if(!rgba.some(f=>f.some((v,i)=>i%4===3 && v!==0))) throw new Error("All sampled frames are transparent");
   let behavior:"passed"|"skipped"="skipped";
+  let behaviorEvidence: {target:string;property:string;expected:number[];actual:number[];tolerance:number}|null=null;
+  let behaviorFrames:string[]=[];
+  // Looped templates must produce visibly different intermediate samples.
+  // Exact endpoint equality is not asserted across arbitrary runtime versions.
+  const loopMotion=animation?.loop==="loop" ? (rgba.some(f=>!f.equals(rgba[0]))?"passed":"failed") : "skipped";
+  if(loopMotion==="failed") throw new Error("Loop animation produced identical sampled frames");
   if(options.probe){
     const p=options.probe;
-    const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],steps:p.steps});
+    const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],width:200,steps:p.steps.map(step=>({...step,capture:true}))});
     const actual=play.report.slice(1).map(r=>(r.properties as Array<{target:string;property:string;value:number}>|undefined)?.find(v=>v.target===p.target&&v.property===p.property)?.value);
     const tolerance=p.property==="scaleX"?0.17:0.5;
     if(actual.length!==p.expected.length || actual.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||Math.abs(v-p.expected[i])>tolerance)) throw new Error("Behavior probe failed: "+JSON.stringify({expected:p.expected,actual}));
     behavior="passed";
+    behaviorEvidence={target:p.target,property:p.property,expected:p.expected,actual:actual as number[],tolerance};
+    behaviorFrames=play.frames;
   }
   const strip=composeFilmstrip(rgba,render.width,render.height);
   const onion=composeOnionSkin(rgba,render.width,render.height);
   const image=(v:typeof strip)=>Buffer.from(encodePng(v.rgba,v.width,v.height)).toString("base64");
-  return {bytes,info,metrics,warnings:built.warnings,filmstrip:image(strip),onion:image(onion),quality:{runtime:"passed",render:"passed",lintErrors:errors.length,lintWarnings:warnings.length,behavior,visualReview:"not_evaluated"}};
+  return {bytes,info,metrics,warnings:built.warnings,filmstrip:image(strip),onion:image(onion),behaviorFrames,behaviorEvidence,sampledAnimation:animation?.name??null,motion:motionReport(bytes),reviewChecklist:CRITIQUE_CHECKLIST,quality:{runtime:"passed",render:"passed",lintErrors:errors.length,lintWarnings:warnings.length,behavior,loopMotion,visualReview:"not_evaluated"}};
 }
