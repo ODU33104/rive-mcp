@@ -14,7 +14,7 @@ const studio=startStudio({rivPath:starter,port});let browser,context;
 try{
  await studio.ready;browser=await chromium.launch({headless:true});
  context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:join(dir,"recordings"),size:{width:1440,height:900}},acceptDownloads:true,locale:"en-US"});
- const page=await context.newPage();await page.goto(studio.url);await page.waitForURL("http://127.0.0.1:"+port+"/");await page.goto("http://127.0.0.1:"+port+"/templates");
+ const page=await context.newPage();await page.goto(studio.url);await page.locator("#templatesBtn").waitFor({state:"visible"});await page.goto("http://127.0.0.1:"+port+"/templates");
  const ready=()=>page.waitForFunction(()=>!document.querySelector("#download").disabled);
  const choose=async id=>{await page.locator('[data-template="'+id+'"]').click();await ready();};
  const pause=ms=>page.waitForTimeout(ms);
