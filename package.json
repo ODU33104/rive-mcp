@@ -53,7 +53,8 @@
     "test:phase1": "node test/phase1.mjs",
     "test:phase2": "node test/phase2.mjs",
     "test:lottie": "node test/lottie.mjs",
-    "check:studio-i18n": "node scripts/check-studio-i18n.mjs"
+    "check:studio-i18n": "node scripts/check-studio-i18n.mjs",
+    "test:first-experience": "node test/firstExperience.mjs"
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {

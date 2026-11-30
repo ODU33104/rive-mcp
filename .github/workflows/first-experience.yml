@@ -1,0 +1,28 @@
+name: First Experience
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "test/**"
+      - "package*.json"
+      - ".github/workflows/first-experience.yml"
+  push:
+    branches: ["feat/v013-first-experience-foundation"]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:first-experience
+      - run: npm run check:studio-i18n
+      - run: npm run test:e2e

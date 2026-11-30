@@ -40,6 +40,9 @@ import { decompileRiv } from "./rivDecompile.js";
 import { runBatchRender, type BatchJobSpec } from "./batchRender.js";
 import { runAbCompare, type AbCompareOptions } from "./abCompare.js";
 
+import { quickCreate, quickCreateSchema } from "./quickCreate.js";
+import { doctor } from "./doctor.js";
+
 const host = new RiveHost(PAGE_SCRIPT);
 
 // serverInfo.version は package.json を正本にする（dist/ でも src/ でも ../package.json を指す）
@@ -2442,8 +2445,45 @@ Craft knowledge for the parts you author by hand:
   })
 );
 
+// ---- first experience (v0.13 foundation) --------------------------------
+server.registerTool("riv_quick_create", {
+  title:"Create and validate a Rive animation from a built-in template",
+  description:"Offline template creation, with structural checks, official runtime preview and observed behavior probes where available. Templates: success-check, toggle-switch, loading-spinner, progress-ring, mascot-idle. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default.",
+  inputSchema:quickCreateSchema.shape,
+}, wrap(async (args) => {
+  const result=await quickCreate(host,args);
+  return {content:[
+    {type:"text",text:JSON.stringify(result.report,null,2)},
+    {type:"image",data:result.filmstrip,mimeType:"image/png"},
+    {type:"image",data:result.onion,mimeType:"image/png"},
+  ]};
+}));
+server.registerTool("riv_doctor", {
+  title:"Diagnose rive-mcp installation",
+  description:"Read-only local environment diagnostics. full mode serializes templates and attempts a real sample render. No automatic installs or secret output.",
+  inputSchema:{
+    mode:z.enum(["basic","full"]).optional(),
+    checkStudio:z.boolean().optional(),
+    checkRender:z.boolean().optional(),
+    checkNetwork:z.boolean().optional(),
+    studioPort:z.number().int().min(1).max(65535).optional(),
+  },
+}, wrap(async (args) => {
+  const result=await doctor(args);
+  return {content:[{type:"text",text:JSON.stringify(result,null,2)}]};
+}));
+
 // ---- startup -----------------------------------------------------------
 async function main() {
+  if(process.argv[2]==="doctor"){
+    const args=process.argv.slice(3);
+    if(args.some(a=>!["--json","--full","--basic"].includes(a))) throw new Error("Usage: rive-mcp doctor [--full|--basic] [--json]");
+    const result=await doctor({mode:args.includes("--basic")?"basic":"full"});
+    if(args.includes("--json")) console.log(JSON.stringify(result,null,2));
+    else for(const c of result.checks) console.log(c.status.toUpperCase()+" "+c.id+": "+c.message+(c.fix?" — "+c.fix:""));
+    process.exitCode=result.exitCode;
+    return;
+  }
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[rive-mcp] server started (stdio)");
