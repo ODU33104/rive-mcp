@@ -51,6 +51,10 @@ try{
       frames=render.frames.map(f=>Buffer.from(f,"base64"));
       preview={animation:animation.name,fps};
     }
+    if(id==="mascot-idle"){
+      writeFileSync(join(dir,"still.png"),frames[0],{flag:"wx"});
+      if(process.env.CI==="true")console.log("MASCOT_RENDER_PNG_BASE64="+frames[0].toString("base64"));
+    }
     assert.ok(frames.length>=2);
     assert.ok(frames.some(f=>!f.equals(frames[0])),"preview must contain real frame changes: "+id);
     writeFileSync(join(dir,"animation.png"),encodeApng(frames,{delayMs:1000/fps}),{flag:"wx"});

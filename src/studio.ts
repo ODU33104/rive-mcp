@@ -1787,7 +1787,7 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
     <button id="addRect" class="mini" data-i18n="addRectBtn"></button>
     <button id="addEllipse" class="mini" data-i18n="addEllipseBtn"></button>
     <button id="addText" class="mini" data-i18n="addTextBtn"></button>
-    <button id="templatesBtn" class="mini" data-i18n="templatesBtn" onclick="location.href='/templates'"></button>
+    <button id="templatesBtn" class="mini" data-i18n="templatesBtn" onclick="window.open('/templates','_blank','noopener')"></button>
   </div>
   <div class="ab-right">
     <span class="badge" id="status">…</span>

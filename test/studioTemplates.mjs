@@ -36,10 +36,13 @@ try{
   const preview=await post("/api/templates/preview",{template:"mascot-idle",color:"#3A80EF"});
   assert.equal(preview.status,200);assert.equal(preview.headers.get("X-Rive-Validation"),"structural");assert.equal(Buffer.from(await preview.arrayBuffer()).subarray(0,4).toString(),"RIVE");
   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
-  const page=await browser.newPage({acceptDownloads:true});
-  const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(studio.url);await page.waitForURL(origin+"/");
-  await page.locator("#templatesBtn").click();await page.waitForURL(origin+"/templates");
+  const editor=await browser.newPage({acceptDownloads:true});
+  const errors=[];editor.on("pageerror",e=>errors.push(e.message));
+  await editor.goto(studio.url);await editor.waitForURL(origin+"/");
+  const opening=editor.context().waitForEvent("page");
+  await editor.locator("#templatesBtn").click();
+  const page=await opening;page.on("pageerror",e=>errors.push(e.message));await page.waitForURL(origin+"/templates");
+  assert.equal(editor.url(),origin+"/","editor remains open with its in-memory history");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
   await page.locator('[data-template="mascot-idle"]').click();
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
