@@ -128,4 +128,9 @@ export const dict: Record<string, string> = {
   agentConfirmData: 'Conversation and .riv structure will be sent.',
   agentConnected: 'Direct connection enabled',
   templatesBtn: "Vorlagen",
+  tempProjectNotice: "Temporäres Projekt – vor Schließen herunterladen",
+  saveTempProject: ".riv laden",
+  closeTempProject: "Projekt schließen",
+  closeTempConfirm: "Temporäres Projekt schließen? Nicht heruntergeladene Änderungen gehen verloren.",
+  tempProjectClosed: "Temporäres Projekt geschlossen.",
 };

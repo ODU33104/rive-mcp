@@ -3,6 +3,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { buildTemplate, customizationSchema, templateRegistry, templateIds } from "./templates.js";
+import type { SceneSpec } from "./rivWriter.js";
 import { createRiv } from "./rivWriter.js";
 import { lintRiv } from "./rivLint.js";
 import { createValidated } from "./createService.js";
@@ -11,12 +12,12 @@ import { PAGE_SCRIPT } from "./pageScript.js";
 import { GALLERY_HTML } from "./studioGalleryHtml.js";
 import { createThumbnailQueue } from "./templateThumbnails.js";
 const inputSchema=customizationSchema.extend({template:z.enum(templateIds)}).strict();
-export function handleTemplateGallery(){
+export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,bytes:Uint8Array)=>Promise<{url:string;temporary:boolean}>){
   let busy=false;
   const thumbnails=createThumbnailQueue();
   const handle=(req:IncomingMessage,res:ServerResponse,url:URL):boolean=>{
     const path=url.pathname;
-    if(!["/templates","/api/templates","/api/templates/preview","/api/templates/create","/api/templates/thumbnail"].includes(path))return false;
+    if(!["/templates","/api/templates","/api/templates/preview","/api/templates/create","/api/templates/thumbnail","/api/templates/open"].includes(path))return false;
     const send=(status:number,type:string,body:string|Uint8Array)=>{
       if(res.destroyed||res.writableEnded)return;
       res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store"});res.end(body);
@@ -32,7 +33,7 @@ export function handleTemplateGallery(){
     if(path==="/templates"||path==="/api/templates"){
       if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
       if(path==="/templates")send(200,"text/html; charset=utf-8",GALLERY_HTML);
-      else json(200,{templates:templateRegistry.map(row=>({...row,animation:buildTemplate(row.id).scene.animations?.[0]?.name??null,inputStep:row.input==="progress"?(row.id==="battery-indicator"?20:10):null}))});
+      else json(200,{canOpenProject:!!openProject,templates:templateRegistry.map(row=>({...row,animation:buildTemplate(row.id).scene.animations?.[0]?.name??null,inputStep:row.input==="progress"?(row.id==="battery-indicator"?20:10):null}))});
       return true;
     }
     if(req.method!=="POST"){json(405,{error:"method_not_allowed"});return true;}
@@ -61,6 +62,7 @@ export function handleTemplateGallery(){
         }catch{json(422,{error:"preview_failed"});}
         return;
       }
+      if(path.endsWith("/open")&&!openProject){json(403,{error:"project_open_unavailable"});return;}
       if(busy){json(429,{error:"validation_busy"});return;}
       busy=true;
       void(async()=>{
@@ -69,6 +71,10 @@ export function handleTemplateGallery(){
           const built=buildTemplate(template,custom);
           const result=await createValidated(host,built.scene,{probe:built.probe});
           if(res.destroyed||res.writableEnded)return;
+          if(path.endsWith("/open")){
+            const project=await openProject!(template,built.scene,result.bytes);
+            json(200,project);return;
+          }
           res.setHeader("Content-Disposition",'attachment; filename="'+template+'.riv"');
           res.setHeader("X-Rive-Validation","runtime");
           res.setHeader("X-Rive-Behavior",result.quality.behavior);

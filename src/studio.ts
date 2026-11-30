@@ -9,7 +9,7 @@
 // - rivのみモード: /tree で構造展開、/edit（editRiv）で生プロパティ編集
 // - 「AIへの指示」ボックス: UIから指示を積む → MCPツール riv_studio_notes で取得
 import { createServer, type Server } from "node:http";
-import { readFileSync, writeFileSync, existsSync, watch, mkdirSync, rmSync, unlinkSync, type FSWatcher } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, watch, mkdirSync, mkdtempSync, rmSync, unlinkSync, type FSWatcher } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir, networkInterfaces } from "node:os";
@@ -497,21 +497,10 @@ let current: {
   snapDir: string;
   snapshots: StudioSnapshot[];
   shareServer: Server | null;
+  close: () => void;
 } | null = null;
 
-export function stopStudio(): void {
-  if (current) {
-    for (const w of current.watchers) w.close();
-    current.server.close();
-    current.server.closeAllConnections?.();
-    if (current.shareServer) {
-      current.shareServer.close();
-      current.shareServer.closeAllConnections?.();
-    }
-    try { rmSync(current.snapDir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
-    current = null;
-  }
-}
+export function stopStudio(): void { current?.close(); }
 
 // 同一プロセス内のスタジオから未取得の指示を取り出す（MCPツール用フォールバック）
 export function takeStudioNotes(): StudioNote[] | null {
@@ -613,6 +602,11 @@ export function studioAuthHeaders(port: number): Record<string, string> {
 
 export function startStudio(opts: StudioOptions): StudioHandle {
   stopStudio();
+  return startStudioSession(opts);
+}
+
+// Isolated generated project sessions never replace MCP's current Studio.
+function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:()=>void}): StudioHandle {
   const rivPath = resolve(opts.rivPath);
   const scenePath = opts.scenePath ? resolve(opts.scenePath) : undefined;
   const port = opts.port ?? 8787;
@@ -683,8 +677,33 @@ export function startStudio(opts: StudioOptions): StudioHandle {
   if (scenePath) watchFile(scenePath);
 
   const guard = createStudioGuard(port);
-  const gallery = handleTemplateGallery();
-  currentStudioAuth = { port, header: guard.bearer };
+  let closed=false;
+  const children=new Set<StudioHandle>();
+  const gallery=handleTemplateGallery(temporary?undefined:async (id,scene,bytes)=>{
+    if(closed||children.size>=3)throw Error("project_limit");
+    const dir=mkdtempSync(join(tmpdir(),"rive-mcp-project-"));
+    let child:StudioHandle|undefined;
+    try{
+      const output=join(dir,id+".riv"),source=join(dir,id+".scene.json");
+      writeFileSync(output,bytes,{flag:"wx"});writeFileSync(source,JSON.stringify(scene,null,2),{flag:"wx"});
+      const probe=createServer();
+      const childPort=await new Promise<number>((resolveP,rejectP)=>{
+        probe.once("error",rejectP);
+        probe.listen(0,"127.0.0.1",()=>{
+          const address=probe.address();
+          if(!address||typeof address==="string"){probe.close();rejectP(Error("No loopback port"));return;}
+          const p=address.port;probe.close(e=>e?rejectP(e):resolveP(p));
+        });
+      });
+      if(closed)throw Error("session_closed");
+      child=startStudioSession({rivPath:output,scenePath:source,port:childPort},{dir,onClose:()=>{if(child)children.delete(child);}});
+      children.add(child);
+      await child.ready;
+      if(closed)throw Error("session_closed");
+      return {url:child.url,temporary:true};
+    }catch(e){child?.close();rmSync(dir,{recursive:true,force:true});throw e;}
+  });
+  if(!temporary)currentStudioAuth={port,header:guard.bearer};
   const server = createServer((req, res) => {
     if (!guard.check(req, res)) return;
     const url = new URL(req.url ?? "/", `http://localhost:${port}`);
@@ -714,6 +733,10 @@ export function startStudio(opts: StudioOptions): StudioHandle {
     };
     try {
       if (gallery(req,res,url)) return;
+      if (url.pathname === "/api/project/close" && req.method === "POST" && temporary) {
+        res.once("finish",()=>setImmediate(closeSession));
+        return send(200,"application/json",JSON.stringify({ok:true}));
+      }
       if (url.pathname === "/agent/config") {
         if (req.method === "GET") {
           return send(200, "application/json; charset=utf-8", JSON.stringify({
@@ -827,7 +850,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
         return;
       }
       if (url.pathname === "/") {
-        return send(200, "text/html; charset=utf-8", STUDIO_HTML);
+        return send(200, "text/html; charset=utf-8", temporary?STUDIO_HTML.replace('<div class="ab-right">','<div class="ab-right"><span class="badge" data-i18n="tempProjectNotice"></span><button class="mini" id="saveTempProject" data-i18n="saveTempProject" onclick="const a=document.createElement(\'a\');a.href=\'/file.riv\';a.download=\'generated.riv\';a.click()"></button><button class="mini" id="closeTempProject" data-i18n="closeTempProject" onclick="if(confirm(t(\'closeTempConfirm\')))fetch(\'/api/project/close\',{method:\'POST\'}).then(r=>{if(r.ok){document.body.textContent=t(\'tempProjectClosed\')}})"></button>'):STUDIO_HTML);
       }
       if (url.pathname === "/rive.js") {
         return send(200, "text/javascript", readFileSync(join(ASSETS_DIR, "rive-canvas.js")));
@@ -1190,7 +1213,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
     server.once("close", onClose);
   });
   // Direct callers may not await ready, but MCP must not return a dead URL.
-  void ready.catch(() => { if (current?.server === server) stopStudio(); });
+  void ready.catch(() => closeSession());
   server.once("close",gallery.close);
   server.listen(port, "127.0.0.1");
 
@@ -1300,8 +1323,20 @@ export function startStudio(opts: StudioOptions): StudioHandle {
     sharePromise.catch((e) => console.error(`[studio:share] listen failed: ${e instanceof Error ? e.message : String(e)}`));
   }
 
-  current = { server, watchers, port, notes, chat, notify, snapDir, snapshots, shareServer };
-  return { url: guard.entryUrl, authHeader: guard.bearer, port, close: stopStudio, ready, share: sharePromise };
+  function closeSession(){
+    if(closed)return;closed=true;
+    if(current?.server===server){current=null;currentStudioAuth=null;}
+    for(const child of children)child.close();children.clear();
+    gallery.close();
+    for(const w of watchers)w.close();
+    if(debounce)clearTimeout(debounce);
+    server.close();server.closeAllConnections?.();
+    if(shareServer){shareServer.close();shareServer.closeAllConnections?.();}
+    try{rmSync(snapDir,{recursive:true,force:true});}catch{/* best effort */}
+    if(temporary){try{rmSync(temporary.dir,{recursive:true,force:true});}catch{/* best effort */}temporary.onClose();}
+  }
+  if(!temporary)current={server,watchers,port,notes,chat,notify,snapDir,snapshots,shareServer,close:closeSession};
+  return {url:guard.entryUrl,authHeader:guard.bearer,port,close:closeSession,ready,share:sharePromise};
 }
 
 // 読み取り専用ビュー: 同じ STUDIO_HTML に「編集系UIを隠すCSS」「書き込み系の fetch を拒否するガード」を差し込む。
