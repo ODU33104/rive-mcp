@@ -7,7 +7,7 @@
 
 ## Mit v0.13 erstellen (Entwicklungsvorschau)
 
-40 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle gelten für den noch nicht auf npm veröffentlichten Entwicklungszweig.
+50 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle gelten für den noch nicht auf npm veröffentlichten Entwicklungszweig.
 
 ```bash
 npm ci

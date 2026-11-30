@@ -7,7 +7,7 @@
 
 ## Start creating with v0.13 (development preview)
 
-Choose from 40 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below are for this development checkout, not the released npm package.
+Choose from 50 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below are for this development checkout, not the released npm package.
 
 ```bash
 npm ci

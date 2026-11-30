@@ -11,8 +11,8 @@ import { createRiv } from "../dist/rivWriter.js";
 const host=new RiveHost(PAGE_SCRIPT);
 const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
 try {
-  assert.equal(templateIds.length,40);
-  assert.equal(new Set(templateIds).size,40);
+  assert.equal(templateIds.length,50);
+  assert.equal(new Set(templateIds).size,50);
   const configs=[{}, {theme:"light"}, {color:"#6A5ACD"}, {speed:.25}, {speed:3}, {scale:.5}, {scale:2}, {width:64,height:64}, {width:2048,height:2048}, {color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160}];
   const selected=process.env.RIVE_TEST_MATRIX==="smoke"?[configs[0],configs[3],configs[9]]:configs;
   let generated=0;

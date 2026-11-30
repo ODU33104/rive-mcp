@@ -24,7 +24,7 @@ try{
   assert.ok(doctor.status===0||doctor.status===1,doctor.stderr+" "+doctor.stdout);
   const report=JSON.parse(doctor.stdout);
   assert.equal(report.checks.find(c=>c.id==="runtime").status,"passed");
-  assert.equal(report.checks.find(c=>c.id==="templates").message,"40 templates serialized");
+  assert.equal(report.checks.find(c=>c.id==="templates").message,"50 templates serialized");
   const mod=async name=>import(pathToFileURL(join(installed,"dist",name+".js")).href);
   const {RiveHost}=await mod("riveHost");const {PAGE_SCRIPT}=await mod("pageScript");const {quickCreate}=await mod("quickCreate");
   process.env.RIVE_MCP_CHROME=env.RIVE_MCP_CHROME;

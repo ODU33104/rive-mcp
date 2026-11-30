@@ -7,7 +7,7 @@
 
 ## Empieza a crear con v0.13 (desarrollo)
 
-Elige entre 40 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos corresponden a la rama de desarrollo, aún no publicada en npm.
+Elige entre 50 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos corresponden a la rama de desarrollo, aún no publicada en npm.
 
 ```bash
 npm ci

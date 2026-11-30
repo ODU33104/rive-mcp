@@ -4,8 +4,9 @@ import { generateTokens } from "./designTokens.js";
 import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec } from "./rivWriter.js";
 import { buildMascotIdle } from "./mascotTemplate.js";
 import { buildMoreTemplate, moreTemplateIds } from "./moreTemplates.js";
+import { buildAtmosphere, atmosphereIds } from "./atmosphereTemplates.js";
 
-export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse", ...moreTemplateIds] as const;
+export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse", ...moreTemplateIds, ...atmosphereIds] as const;
 export type TemplateId = typeof templateIds[number];
 export const customizationSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -58,6 +59,16 @@ export const templateRegistry = [
   { id: "upload-launch", category: "feedback", color: "#778CE4", input: "play" },
   { id: "shopping-cart", category: "feedback", color: "#E4A45C", input: "play" },
   { id: "toast-notification", category: "transition", color: "#7596E8", input: "isOpen" },
+  { id: "robot-companion", category: "character", color: "#728DE8", input: null },
+  { id: "jellyfish-drift", category: "character", color: "#A78BDE", input: null },
+  { id: "sleeping-cat", category: "character", color: "#D99A6C", input: null },
+  { id: "butterfly-flight", category: "character", color: "#DE90BA", input: null },
+  { id: "moonlit-landscape", category: "background", color: "#657AC5", input: null },
+  { id: "ocean-waves", category: "background", color: "#369DAF", input: null },
+  { id: "aurora-ribbons", category: "background", color: "#4EB6AE", input: null },
+  { id: "orbiting-planets", category: "background", color: "#8B80DB", input: null },
+  { id: "falling-leaves", category: "background", color: "#D1A061", input: null },
+  { id: "bokeh-lights", category: "background", color: "#9B83DB", input: null },
 ] as const;
 export interface BehaviorProbe {
   target: string;
@@ -188,6 +199,6 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     anim("pulse",120,[track("pulse","scaleX",[[0,0.92],[60,1.15],[120,0.92]]),track("pulse","scaleY",[[0,0.92],[60,1.15],[120,0.92]]),track("halo","opacity",[[0,0.65],[60,0.18],[120,0.65]])],"loop");
   } else if(id==="mascot-idle"){
     buildMascotIdle(scene,palette,p.speed,p.theme);
-  } else { probe=buildMoreTemplate(id,scene,palette,p.speed,p.theme); }
+  } else if ((atmosphereIds as readonly string[]).includes(id)) { buildAtmosphere(id as typeof atmosphereIds[number],scene,palette,p.speed); } else { probe=buildMoreTemplate(id as typeof moreTemplateIds[number],scene,palette,p.speed,p.theme); }
   return {scene, meta, parameters:p, tokens, probe};
 }
