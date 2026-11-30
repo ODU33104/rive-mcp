@@ -28,6 +28,12 @@ try{
   assert.equal((await post("/api/templates/preview",{template:"loading-spinner",width:1000000})).status,400);
   assert.equal((await post("/api/templates/preview",{template:"loading-spinner",color:"<script>"})).status,400);
   assert.equal((await post("/api/templates/preview",{template:"loading-spinner",extra:"x".repeat(5000)})).status,413);
+  assert.equal((await req("/api/templates/thumbnail?id=robot-companion")).status,401);
+  assert.equal((await req("/api/templates/thumbnail?id=../../escape",{headers:auth})).status,400);
+  const [thumb1,thumb2]=await Promise.all([req("/api/templates/thumbnail?id=robot-companion",{headers:auth}),req("/api/templates/thumbnail?id=robot-companion",{headers:auth})]);
+  assert.equal(thumb1.status,200);assert.equal(thumb2.status,200);assert.equal(thumb1.headers.get("content-type"),"image/png");
+  const png=Buffer.from(await thumb1.arrayBuffer());assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+  assert.deepEqual(png,Buffer.from(await thumb2.arrayBuffer()));
   const manifest=await (await req("/api/templates",{headers:auth})).json();
   assert.deepEqual(manifest.templates.map(t=>t.id),templateIds);
   assert.equal(Object.keys(galleryLocales).length,8);
@@ -45,6 +51,11 @@ try{
   assert.equal(editor.url(),origin+"/","editor remains open with its in-memory history");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
   assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"0");
+  await page.locator("#filter").selectOption("background");
+  assert.equal(await page.locator("#items [data-template]").count(),6);
+  await page.locator('[data-template="moonlit-landscape"] img').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>{const img=document.querySelector('[data-template="moonlit-landscape"] img');return img&&img.complete&&img.naturalWidth===96;});
+  await page.locator("#filter").selectOption("all");
   await page.locator('[data-template="mascot-idle"]').click();
   assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"1");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);

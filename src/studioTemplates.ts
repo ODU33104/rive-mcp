@@ -9,17 +9,26 @@ import { createValidated } from "./createService.js";
 import { RiveHost } from "./riveHost.js";
 import { PAGE_SCRIPT } from "./pageScript.js";
 import { GALLERY_HTML } from "./studioGalleryHtml.js";
+import { createThumbnailQueue } from "./templateThumbnails.js";
 const inputSchema=customizationSchema.extend({template:z.enum(templateIds)}).strict();
 export function handleTemplateGallery(){
   let busy=false;
-  return (req:IncomingMessage,res:ServerResponse,url:URL):boolean=>{
+  const thumbnails=createThumbnailQueue();
+  const handle=(req:IncomingMessage,res:ServerResponse,url:URL):boolean=>{
     const path=url.pathname;
-    if(!["/templates","/api/templates","/api/templates/preview","/api/templates/create"].includes(path))return false;
+    if(!["/templates","/api/templates","/api/templates/preview","/api/templates/create","/api/templates/thumbnail"].includes(path))return false;
     const send=(status:number,type:string,body:string|Uint8Array)=>{
       if(res.destroyed||res.writableEnded)return;
       res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store"});res.end(body);
     };
     const json=(status:number,body:unknown)=>send(status,"application/json; charset=utf-8",JSON.stringify(body));
+    if(path==="/api/templates/thumbnail"){
+      if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
+      const parsed=z.enum(templateIds).safeParse(url.searchParams.get("id"));
+      if(!parsed.success){json(400,{error:"unknown_template"});return true;}
+      void thumbnails.get(parsed.data).then(png=>send(200,"image/png",png),()=>json(503,{error:"thumbnail_unavailable"}));
+      return true;
+    }
     if(path==="/templates"||path==="/api/templates"){
       if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
       if(path==="/templates")send(200,"text/html; charset=utf-8",GALLERY_HTML);
@@ -71,4 +80,5 @@ export function handleTemplateGallery(){
     });
     return true;
   };
+  return Object.assign(handle,{close:thumbnails.close});
 }

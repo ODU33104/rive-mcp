@@ -1191,6 +1191,7 @@ export function startStudio(opts: StudioOptions): StudioHandle {
   });
   // Direct callers may not await ready, but MCP must not return a dead URL.
   void ready.catch(() => { if (current?.server === server) stopStudio(); });
+  server.once("close",gallery.close);
   server.listen(port, "127.0.0.1");
 
   let shareServer: Server | null = null;
