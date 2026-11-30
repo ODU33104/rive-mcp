@@ -23,7 +23,7 @@ export function handleTemplateGallery(){
     if(path==="/templates"||path==="/api/templates"){
       if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
       if(path==="/templates")send(200,"text/html; charset=utf-8",GALLERY_HTML);
-      else json(200,{templates:templateRegistry});
+      else json(200,{templates:templateRegistry.map(row=>({...row,animation:buildTemplate(row.id).scene.animations?.[0]?.name??null,inputStep:row.input==="progress"?(row.id==="battery-indicator"?20:10):null}))});
       return true;
     }
     if(req.method!=="POST"){json(405,{error:"method_not_allowed"});return true;}
