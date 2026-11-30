@@ -77,13 +77,24 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
   } else if(id==="progress-ring"){
     shapes.push({id:"ring",parent:"root",type:"ellipse",x:0,y:0,width:104,height:104,stroke:{color:outline,thickness:10}});
     shapes.push({id:"progress",parent:"root",type:"ellipse",x:0,y:0,width:104,height:104,rotation:-90,stroke:{color:primary,thickness:10,cap:"round",trim:{start:0,end:0}}});
-    // A moving marker provides a directly observable numeric position, in addition to the arc.
-    group("marker");
-    shape("marker-dot","ellipse",0,52,12,12,accent,{parent:"marker"});
-    anim("empty",60,[track("progress","trimEnd",[[0,0],[60,0]],"linear"),track("marker","x",[[0,-52],[60,-52]],"linear")]);
-    anim("full",60,[track("progress","trimEnd",[[0,1],[60,1]],"linear"),track("marker","x",[[0,52],[60,52]],"linear")]);
-    scene.stateMachine={name:"Main",inputs:[{name:"progress",type:"number",initial:0}],states:[{name:"amount",blend1d:{input:"progress",animations:[{animation:"empty",value:0},{animation:"full",value:100}]}}],transitions:[{from:"entry",to:"amount"}]};
-    probe={target:"marker",property:"x",steps:[{input:"progress",value:50,advance:0.2},{input:"progress",value:100,advance:0.2},{input:"progress",value:0,advance:0.2}],expected:[0,52,-52]};
+    // The runtime's two-animation blend1d does not interpolate the observed
+    // midpoint linearly (50 produced x=17.333 instead of 0). Use explicit
+    // nearest-10% steps, including clamp behavior, until continuous blending
+    // is independently proven. Do not relax the midpoint assertion.
+    group("marker",-52,0);
+    shape("marker-rail","rect",0,72,104,3,outline,{cornerRadius:1.5});
+    shape("marker-dot","ellipse",0,72,10,10,accent,{parent:"marker"});
+    const levels=Array.from({length:11},(_,i)=>i*10);
+    const states=levels.map(n=>({name:"level"+n,animation:"level"+n}));
+    const transitions: NonNullable<import("./rivWriter.js").StateMachineSpec["transitions"]>=[{from:"entry",to:"level0"}];
+    for(const [i,n] of levels.entries()){
+      const x=-52+104*n/100;
+      anim("level"+n,60,[track("progress","trimEnd",[[0,n/100],[60,n/100]],"linear"),track("marker","x",[[0,x],[60,x]],"linear")]);
+      if(i<levels.length-1) transitions.push({from:"level"+n,to:"level"+levels[i+1],condition:{input:"progress",op:">=",value:n+5}});
+      if(i>0) transitions.push({from:"level"+n,to:"level"+levels[i-1],condition:{input:"progress",op:"<",value:n-5}});
+    }
+    scene.stateMachine={name:"Main",inputs:[{name:"progress",type:"number",initial:0}],states,transitions};
+    probe={target:"marker",property:"x",steps:[{input:"progress",value:50,advance:0.5},{input:"progress",value:100,advance:0.5},{input:"progress",value:0,advance:0.5},{input:"progress",value:4,advance:0.5},{input:"progress",value:5,advance:0.5},{input:"progress",value:150,advance:0.5},{input:"progress",value:-10,advance:0.5}],expected:[0,52,-52,-52,-41.6,52,-52]};
   } else {
     group("mascot");
     shape("body","ellipse",0,10,86,76,primary,{parent:"mascot"});
