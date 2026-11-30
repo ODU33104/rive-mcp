@@ -194,6 +194,10 @@ try {
   // New tool entry points: exercise real stdio registration, schema, and results.
   const quick = await callTool("riv_quick_create", {template:"loading-spinner",previewOnly:true,quality:"strict"});
   check("riv_quick_create preview via MCP", !quick.isError && JSON.parse(textOf(quick)).quality.runtime === "passed" && quick.content.some(c=>c.type==="image"));
+  const arbitrary=await callTool("riv_quick_create",{scene:{artboard:{name:"Custom",width:120,height:80},shapes:[{id:"custom",type:"rect",x:60,y:40,width:40,height:20,fill:{color:"#7788CC"}}]},previewOnly:true});
+  check("riv_quick_create custom scene via MCP",!arbitrary.isError&&JSON.parse(textOf(arbitrary)).source==="scene"&&JSON.parse(textOf(arbitrary)).renderEvidence.length===1,textOf(arbitrary).slice(0,200));
+  const both=await callTool("riv_quick_create",{template:"loading-spinner",scene:{},previewOnly:true});
+  check("riv_quick_create rejects ambiguous source",both.isError&&textOf(both).includes("exactly one"));
   const doctorCall=await callTool("riv_doctor",{mode:"basic",checkStudio:false});
   check("riv_doctor via MCP", !doctorCall.isError && JSON.parse(textOf(doctorCall)).checks.some(c=>c.id==="node" && c.status==="passed"));
 

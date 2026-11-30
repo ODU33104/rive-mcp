@@ -40,6 +40,7 @@ import { decompileRiv } from "./rivDecompile.js";
 import { runBatchRender, type BatchJobSpec } from "./batchRender.js";
 import { runAbCompare, type AbCompareOptions } from "./abCompare.js";
 
+import { prepareScene } from "./prepareScene.js";
 import { quickCreate, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
 
@@ -1142,55 +1143,7 @@ Audio: "audio":[{"id":"beep","path":"./beep.wav"}] embeds a WAV/MP3/FLAC file (p
   },
   wrap(
     async ({ outPath, scene, previewTime }: { outPath: string; scene: Record<string, unknown>; previewTime?: number }) => {
-      const spec = scene as unknown as SceneSpec & {
-        imports?: Array<{ spec: string; id?: string; parent?: string; x?: number; y?: number; scale?: number; z?: number }>;
-      };
-      // imports: riv_import_svg / riv_asset_search の scene断片をラッパーグループ付きでマージ
-      if (spec.imports?.length) {
-        spec.groups = spec.groups ?? [];
-        spec.shapes = spec.shapes ?? [];
-        for (const imp of spec.imports) {
-          const p = resolve(imp.spec);
-          if (!existsSync(p)) return err(`import spec not found: ${p}. Create it first with riv_import_svg or riv_asset_search (outSpec), or fix the path.`);
-          const frag = JSON.parse(readFileSync(p, "utf8")) as { shapes: NonNullable<SceneSpec["shapes"]> };
-          const gid = imp.id ?? basename(p).replace(/\.(scene\.)?json$/i, "");
-          spec.groups.push({
-            id: gid, x: imp.x ?? 0, y: imp.y ?? 0, parent: imp.parent,
-            ...(imp.scale !== undefined ? { scaleX: imp.scale, scaleY: imp.scale } : {}),
-          });
-          frag.shapes.forEach((s, i) => {
-            spec.shapes!.push({ ...s, parent: s.parent ?? gid, z: imp.z !== undefined ? imp.z + i * 0.001 : s.z });
-          });
-        }
-        delete spec.imports;
-      }
-      // pngPath/フォントpath/audioPath → bytes 解決（cwd 基準）
-      const imageLists = [spec.images ?? [], ...(spec.artboards ?? []).map((a) => a.images ?? [])];
-      for (const img of imageLists.flat()) {
-        if (!img.bytes && img.pngPath) {
-          const p = resolve(img.pngPath);
-          if (!existsSync(p)) return err(`Image file not found: ${p}. Check the image pngPath (relative paths resolve against the working directory).`);
-          img.bytes = new Uint8Array(readFileSync(p));
-        }
-      }
-      const audioLists = [spec.audio ?? [], ...(spec.artboards ?? []).map((a) => a.audio ?? [])];
-      for (const clip of audioLists.flat()) {
-        if (!clip.bytes && clip.path) {
-          const p = resolve(clip.path);
-          if (!existsSync(p)) return err(`Audio file not found: ${p}. Check the audio path (relative paths resolve against the working directory).`);
-          clip.bytes = new Uint8Array(readFileSync(p));
-        }
-      }
-      for (const font of spec.fonts ?? []) {
-        if (!font.bytes) {
-          // path 省略時は同梱 Inter (OFL) を使用
-          const p = font.path
-            ? resolve(font.path)
-            : join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "inter.ttf");
-          if (!existsSync(p)) return err(`Font file not found: ${p}. Check the font path, or omit path to use the bundled Inter font.`);
-          font.bytes = new Uint8Array(readFileSync(p));
-        }
-      }
+      const spec = prepareScene(scene);
       const { bytes, warnings } = createRiv(spec);
       const out = resolve(outPath);
       writeFileSync(out, bytes);
@@ -2448,8 +2401,8 @@ Craft knowledge for the parts you author by hand:
 
 // ---- first experience (v0.13 foundation) --------------------------------
 server.registerTool("riv_quick_create", {
-  title:"Create and validate a Rive animation from a built-in template",
-  description:"Offline template creation, with structural checks, official runtime preview and observed behavior probes where available. Choose a template from the input schema; all templates are local and editable. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default.",
+  title:"Create and validate a Rive animation from a template or scene",
+  description:"Offline creation from exactly one template or scene (same local scene format as riv_create). Templates support customization; scenes supply their own styling. Scenes validate all artboards and sample all timelines; state-machine behavior is only asserted for built-in templates. Structural checks, official runtime preview and observed behavior probes where available. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default.",
   inputSchema:quickCreateSchema.shape,
 }, wrap(async (args) => {
   const result=await quickCreate(host,args);

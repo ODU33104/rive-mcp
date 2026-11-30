@@ -35,7 +35,7 @@ export function commitOutput(path:string, bytes:Uint8Array, overwrite:boolean, b
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 
-export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames"|"playStateMachine">, scene:SceneSpec, options:{strict?:boolean;probe?:BehaviorProbe}={}){
+export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames"|"playStateMachine">, scene:SceneSpec, options:{strict?:boolean;probe?:BehaviorProbe;allArtboards?:boolean}={}){
   const built=createRiv(scene);
   const bytes=Buffer.from(built.bytes);
   const metrics=computeMetrics(bytes);
@@ -48,19 +48,37 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   if(!ab || !(ab.width>0 && ab.height>0)) throw new Error("Runtime returned no valid artboard");
   const animation=ab.animations[0];
   const count=options.strict?6:3;
-  const duration=animation?.durationSeconds ?? 1;
+  const renderEvidence:Array<{artboard:string;animation:string|null;frameCount:number;visibleFrames:number;distinctFrames:number;loopMotion:string}>=[];
+  const sample=async(board:typeof ab,anim:typeof animation|undefined)=>{
+    if(!(Number.isFinite(board.width)&&Number.isFinite(board.height)&&board.width>0&&board.height>0))throw Error("Invalid runtime artboard "+board.name);
+    const duration=anim?.durationSeconds??1;
+    const width=Math.max(1,Math.floor(200*Math.min(1,board.width/board.height)));
+    const render=await host.renderFrames(bytes,{artboard:board.name,animation:anim?.name,width,frameCount:count,fps:(count-1)/Math.max(duration,0.01),format:"rgba"});
+    const rgba=render.frames.map(f=>Buffer.from(f,"base64"));
+    if(render.width<1||render.height<1||rgba.length!==count||rgba.some(f=>f.length!==render.width*render.height*4))throw Error("Invalid render frames: "+board.name);
+    const visibleFrames=rgba.filter(f=>f.some((v,i)=>i%4===3&&v!==0)).length;
+    if(!visibleFrames)throw Error("All sampled frames are transparent: "+board.name+"/"+(anim?.name??"static"));
+    const distinctFrames=new Set(rgba.map(digest)).size;
+    const loopMotion=anim?.loop==="loop"?(distinctFrames>1?"passed":"failed"):"skipped";
+    if(loopMotion==="failed")throw Error("Loop animation produced identical sampled frames: "+board.name+"/"+anim?.name);
+    renderEvidence.push({artboard:board.name,animation:anim?.name??null,frameCount:count,visibleFrames,distinctFrames,loopMotion});
+    return {render,rgba,loopMotion};
+  };
+  const {render,rgba,loopMotion}=await sample(ab,animation);
+  if(options.allArtboards){
+    if(info.artboards.length>8||info.artboards.reduce((n,b)=>n+b.animations.length,0)>64)throw Error("Runtime scene exceeds sampling limits");
+    if(new Set(info.artboards.map(b=>b.name)).size!==info.artboards.length)throw Error("Artboard names must be unique");
+    for(const [i,board] of info.artboards.entries()){
+      if(new Set(board.animations.map(a=>a.name)).size!==board.animations.length)throw Error("Animation names must be unique in "+board.name);
+      const rest=i===0?board.animations.slice(1):board.animations;
+      if(i>0&&!rest.length)await sample(board,undefined);
+      for(const anim of rest)await sample(board,anim);
+    }
+  }
   const previewWidth=Math.max(1,Math.floor(200*Math.min(1,ab.width/ab.height)));
-  const render=await host.renderFrames(bytes,{artboard:ab.name,animation:animation?.name,width:previewWidth,frameCount:count,fps:(count-1)/Math.max(duration,0.01),format:"rgba"});
-  const rgba=render.frames.map(f=>Buffer.from(f,"base64"));
-  if(render.width<1 || render.height<1 || rgba.length!==count || rgba.some(f=>f.length!==render.width*render.height*4)) throw new Error("Invalid render frames");
-  if(!rgba.some(f=>f.some((v,i)=>i%4===3 && v!==0))) throw new Error("All sampled frames are transparent");
   let behavior:"passed"|"skipped"="skipped";
   let behaviorEvidence: {target:string;property:string;expected:number[];actual:number[];tolerance:number}|null=null;
   let behaviorFrames:string[]=[];
-  // Looped templates must produce visibly different intermediate samples.
-  // Exact endpoint equality is not asserted across arbitrary runtime versions.
-  const loopMotion=animation?.loop==="loop" ? (rgba.some(f=>!f.equals(rgba[0]))?"passed":"failed") : "skipped";
-  if(loopMotion==="failed") throw new Error("Loop animation produced identical sampled frames");
   if(options.probe){
     const p=options.probe;
     const play=await host.playStateMachine(bytes,{artboard:ab.name,stateMachine:"Main",watchProperties:[{target:p.target,property:p.property}],width:previewWidth,steps:p.steps.map(step=>({...step,capture:true}))});
@@ -74,5 +92,5 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   const strip=composeFilmstrip(rgba,render.width,render.height);
   const onion=composeOnionSkin(rgba,render.width,render.height);
   const image=(v:typeof strip)=>Buffer.from(encodePng(v.rgba,v.width,v.height)).toString("base64");
-  return {bytes,info,metrics,warnings:built.warnings,filmstrip:image(strip),onion:image(onion),behaviorFrames,behaviorEvidence,sampledAnimation:animation?.name??null,motion:motionReport(bytes),reviewChecklist:CRITIQUE_CHECKLIST,quality:{runtime:"passed",render:"passed",lintErrors:errors.length,lintWarnings:warnings.length,behavior,loopMotion,visualReview:"not_evaluated"}};
+  return {bytes,info,metrics,warnings:built.warnings,filmstrip:image(strip),onion:image(onion),behaviorFrames,behaviorEvidence,renderEvidence,sampledAnimation:animation?.name??null,motion:motionReport(bytes),reviewChecklist:CRITIQUE_CHECKLIST,quality:{runtime:"passed",render:"passed",lintErrors:errors.length,lintWarnings:warnings.length,behavior,loopMotion,visualReview:"not_evaluated"}};
 }

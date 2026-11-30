@@ -58,6 +58,27 @@ try {
   assert.equal(existsSync(unused),false);
   await assert.rejects(()=>quickCreate(host,{template:"loading-spinner",speed:0,previewOnly:true}));
   await assert.rejects(()=>quickCreate(host,{template:"unknown",previewOnly:true}));
+  const customScene={artboards:[
+    {name:"First",width:96,height:96,shapes:[{id:"dot",type:"ellipse",x:48,y:48,width:22,height:22,fill:{color:"#3288FF"}}],animations:[{name:"move",duration:60,loop:"loop",tracks:[{target:"dot",property:"x",keyframes:[{frame:0,value:48},{frame:30,value:63,easing:"ease-in-out"},{frame:60,value:48,easing:"ease-in-out"}]}]},{name:"grow",duration:60,tracks:[{target:"dot",property:"scaleX",keyframes:[{frame:0,value:1},{frame:60,value:1.3,easing:"ease-out"}]}]}]},
+    {name:"Second",width:128,height:80,shapes:[{id:"box",type:"rect",x:64,y:40,width:54,height:26,fill:{color:"#AA55DD"}}]}
+  ]};
+  const scenePath=join(dir,"custom.riv");
+  const sceneBefore=JSON.stringify(customScene);
+  const custom=await quickCreate(host,{scene:customScene,outPath:scenePath});
+  assert.equal(custom.report.source,"scene");
+  assert.equal(custom.report.renderEvidence.length,3);
+  assert.deepEqual(custom.report.renderEvidence.map(x=>x.animation),["move","grow",null]);
+  assert.equal(custom.report.quality.behavior,"skipped");
+  assert.equal(JSON.stringify(customScene),sceneBefore);
+  const customBytes=readFileSync(scenePath);
+  await assert.rejects(()=>quickCreate(host,{template:"loading-spinner",scene:customScene,previewOnly:true}),/exactly one/);
+  await assert.rejects(()=>quickCreate(host,{previewOnly:true}),/exactly one/);
+  await assert.rejects(()=>quickCreate(host,{scene:customScene,color:"#123456",previewOnly:true}),/own styling/);
+  const bad=structuredClone(customScene);bad.artboards[1].shapes=[];
+  await assert.rejects(()=>quickCreate(host,{scene:bad,outPath:scenePath,overwrite:true}),/transparent|validation/i);
+  assert.deepEqual(readFileSync(scenePath),customBytes);
+  await assert.rejects(()=>quickCreate(host,{scene:{artboard:{name:"X",width:100000,height:100}},previewOnly:true}),/dimensions/);
+  console.log("CUSTOM_SCENE_PASS multi-artboard, all timelines, preview restrictions and no-write on failure");
   const diag=await doctor({mode:"basic",checkStudio:false});
   assert.equal(diag.checks.find(c=>c.id==="runtime").status,"skipped");
   assert.equal(diag.checks.find(c=>c.id==="network").status,"skipped");
