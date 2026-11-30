@@ -44,12 +44,15 @@ try{
   const page=await opening;page.on("pageerror",e=>errors.push(e.message));await page.waitForURL(origin+"/templates");
   assert.equal(editor.url(),origin+"/","editor remains open with its in-memory history");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
+  assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"0");
   await page.locator('[data-template="mascot-idle"]').click();
+  assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"1");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
   const canvas=page.locator("#preview");const first=await canvas.screenshot();
   await page.waitForTimeout(450);const second=await canvas.screenshot();
   assert.ok(!first.equals(second),"mascot canvas must animate");
   await page.locator("#color").fill("#3a80ef");await page.locator("#theme").selectOption("light");
+  assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"2");
   await page.waitForFunction(()=>!document.querySelector("#download").disabled);
   await page.locator("#search").fill("toggle");assert.equal(await page.locator("#items button").count(),1);
   await page.locator('[data-template="toggle-switch"]').click();
@@ -57,6 +60,10 @@ try{
   await page.locator("#inputBox input").check();await page.waitForTimeout(300);
   const downloading=page.waitForEvent("download");await page.locator("#download").click();const download=await downloading;
   assert.equal(download.suggestedFilename(),"toggle-switch.riv");
+  await page.waitForFunction(()=>document.querySelector("#guidePanel").dataset.step==="3");
+  await page.reload();await page.waitForFunction(()=>document.querySelector("#guidePanel").dataset.step==="3");
+  await page.locator("#guideSkip").click();assert.equal(await page.locator("#guidePanel").isVisible(),false);
+  await page.locator("#guideRestart").click();assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"0");
   const downloaded=readFileSync(await download.path());assert.equal(downloaded.subarray(0,4).toString(),"RIVE");
   assert.deepEqual(readFileSync(path),before);assert.deepEqual(readdirSync(dir),["active.riv"]);
   assert.deepEqual(errors,[]);

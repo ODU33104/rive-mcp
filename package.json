@@ -56,7 +56,8 @@
     "check:studio-i18n": "node scripts/check-studio-i18n.mjs",
     "test:first-experience": "node test/firstExperience.mjs",
     "templates:preview": "node scripts/generate-template-previews.mjs",
-    "test:studio-templates": "node test/studioTemplates.mjs"
+    "test:studio-templates": "node test/studioTemplates.mjs",
+    "test:studio-cli": "node test/cliStudio.mjs"
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {

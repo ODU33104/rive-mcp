@@ -6,9 +6,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { readFileSync, writeFileSync, statSync, readdirSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, statSync, readdirSync, existsSync, mkdirSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve, join, basename, dirname, extname } from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { RiveHost } from "./riveHost.js";
 import { PAGE_SCRIPT } from "./pageScript.js";
@@ -2476,7 +2476,36 @@ server.registerTool("riv_doctor", {
 }));
 
 // ---- startup -----------------------------------------------------------
+let cliWorkspace:string|undefined;
+function cleanupCliWorkspace(){
+  if(cliWorkspace){try{rmSync(cliWorkspace,{recursive:true,force:true});}catch{/* best effort */}cliWorkspace=undefined;}
+}
 async function main() {
+  if(process.argv[2]==="studio"){
+    const args=process.argv.slice(3);
+    let port=8787,path:string|undefined;
+    for(let i=0;i<args.length;i++){
+      const flag=args[i];
+      if(flag==="--help"){console.log("Usage: rive-mcp studio [--port 8787] [--path file.riv]");return;}
+      if((flag!=="--port"&&flag!=="--path")||!args[i+1]||args[i+1].startsWith("--"))throw Error("Usage: rive-mcp studio [--port 8787] [--path file.riv]");
+      const value=args[++i];
+      if(flag==="--port")port=Number(value);else path=resolve(value);
+    }
+    if(!Number.isInteger(port)||port<1||port>65535)throw Error("Studio port must be an integer from 1 to 65535");
+    if(path)loadRiv(path);
+    else{
+      // Never let the editor overwrite a packaged sample.
+      cliWorkspace=mkdtempSync(join(tmpdir(),"rive-mcp-cli-"));
+      path=join(cliWorkspace,"starter.riv");
+      copyFileSync(join(dirname(fileURLToPath(import.meta.url)),"..","samples","vehicles.riv"),path);
+    }
+    const handle=startStudio({rivPath:path,port});
+    await handle.ready;
+    console.log("Studio: "+handle.url);
+    console.log("Open this private link, then choose Templates. Ctrl+C to stop.");
+    if(cliWorkspace)console.log("The starter is temporary; download your creations before stopping.");
+    return;
+  }
   if(process.argv[2]==="doctor"){
     const args=process.argv.slice(3);
     if(args.some(a=>!["--json","--full","--basic"].includes(a))) throw new Error("Usage: rive-mcp doctor [--full|--basic] [--json]");
@@ -2493,12 +2522,16 @@ async function main() {
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, async () => {
+    stopStudio();
     await host.close();
+    cleanupCliWorkspace();
     process.exit(0);
   });
 }
 
 main().catch((e) => {
   console.error("[rive-mcp] fatal:", e);
+  stopStudio();
+  cleanupCliWorkspace();
   process.exit(1);
 });
