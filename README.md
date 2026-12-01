@@ -21,6 +21,8 @@ Open the private Studio URL, select Templates and follow the three-step guide. N
 
 To keep your own scene as a template, pass it to `riv_quick_create` with `scene` and `register: {"id": "my-hero-card", "label": "Hero card"}`. Ids must start with `my-`, use lowercase letters, digits and hyphens, and be at most 40 characters; built-in ids cannot be reused, and an existing id is refused unless you set `overwrite: true`. Each template is saved as one JSON file in the folder given by `RIVE_MCP_TEMPLATES_DIR` (default `~/.rive-mcp/templates`), and you can then use it with `template: "my-hero-card"`. Custom templates cannot contain text or images, and registered templates appear in the Studio gallery under the "custom" category.
 
+To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [Actual preview gallery and demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Quality checks and limitations](docs/v0.13-first-experience.md)

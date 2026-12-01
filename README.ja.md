@@ -19,6 +19,8 @@ node dist/index.js studio
 
 自分のシーンをテンプレートとして残すには、`riv_quick_create` に `scene` と `register: {"id": "my-hero-card", "label": "Hero card"}` を渡します。id は `my-` で始まり、小文字・数字・ハイフンのみで、40 文字以内にしてください。組み込みの id は使えず、既存の id は `overwrite: true` を指定しない限り拒否されます。登録したテンプレートは `RIVE_MCP_TEMPLATES_DIR`（既定は `~/.rive-mcp/templates`）のフォルダに 1 件 1 つの JSON ファイルとして保存され、以後 `template: "my-hero-card"` で使えます。カスタムテンプレートにテキストや画像は含められず、登録したものは Studio のギャラリーで "custom" カテゴリに表示されます。
 
+複数の組み込みテンプレートを 1 つの .riv にまとめるには、`riv_quick_create` に `compose` を渡し、2〜4 個のテンプレートを指定します。各項目に個別のカスタマイズと任意の `name` を指定でき、それぞれが同じ .riv 内の別のアートボードになります。`compose` と併用して最上位のカスタマイズは指定できません。Studio のギャラリーでは、お気に入りとプリセットを `rive-mcp-gallery-settings.json` に書き出し、再び読み込めます。不正な値と重複したキーは拒否され、既存の有効なプリセットは残したうえで競合として報告されます。Animate モードでキーフレームを選択しているとき、← / → キーで 1 フレーム、Shift+← / → キーで 10 フレーム移動します。
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [実物のプレビュー集とデモ](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [品質検証と制約](docs/v0.13-first-experience.md)

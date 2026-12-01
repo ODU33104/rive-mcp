@@ -21,6 +21,8 @@ node dist/index.js studio
 
 자체 장면을 템플릿으로 등록하려면 `riv_quick_create`에 `scene`과 `register: {"id": "my-hero-card", "label": "Hero card"}`를 함께 전달하세요. id는 `my-`로 시작해야 하며, 소문자·숫자·하이픈만 사용하고 최대 40자입니다. 내장 id는 사용할 수 없고, 기존 id는 `overwrite: true`를 설정하지 않으면 거부됩니다. 등록한 템플릿은 `RIVE_MCP_TEMPLATES_DIR`로 지정한 폴더(기본값 `~/.rive-mcp/templates`)에 템플릿마다 JSON 파일 하나로 저장되며, 이후 `template: "my-hero-card"`로 사용할 수 있습니다. 맞춤 템플릿에는 텍스트나 이미지를 넣을 수 없고, 등록된 템플릿은 Studio 갤러리의 "custom" 카테고리에 표시됩니다.
 
+내장 템플릿 2~4개를 하나의 .riv 파일로 묶으려면 `riv_quick_create`에 `compose`를 전달하고 템플릿을 지정하세요. 각 항목은 개별 맞춤 설정과 선택 사항인 `name`을 가질 수 있으며, 각 항목은 같은 .riv 안의 별도 아트보드가 됩니다. `compose`와 함께 최상위 맞춤 설정은 사용할 수 없습니다. Studio 갤러리에서는 즐겨찾기와 프리셋을 `rive-mcp-gallery-settings.json`으로 내보내고 다시 가져올 수 있습니다. 잘못된 값과 중복된 키는 거부되며, 기존의 유효한 프리셋은 유지되고 충돌은 보고됩니다. Animate 모드에서 키프레임을 선택한 상태로 ←/→ 키를 누르면 1프레임씩, Shift+←/→ 키를 누르면 10프레임씩 이동합니다.
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [실제 미리보기와 데모](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [품질 검사 및 제한](docs/v0.13-first-experience.md)
