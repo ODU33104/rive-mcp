@@ -3584,6 +3584,41 @@ function deleteSelectedKeyframe() {
   scheduleRebuild(0);
   return true;
 }
+// 選択中キーフレームを矢印キーで ±1 フレーム（Shift で ±10）ずらす。グループは剛体移動（端で潰さない）。
+// 選択が無ければ false を返し、従来どおり矢印キーは選択オブジェクトの移動に使われる
+function nudgeSelectedKeyframes(delta) {
+  if (mode !== 'anim') return false;
+  const entries = multiSel.length ? multiSel : (keySel ? [keySel] : []);
+  if (!entries.length) return false;
+  const isRiv = entries.some((s) => s.riv);
+  const anim = isRiv ? null : (abSpec()?.animations ?? []).find((a) => a.name === scrubAnim);
+  const maxFrame = isRiv ? (rivAnimData?.duration || 1) : (anim?.duration || 1);
+  const usable = isRiv ? entries.filter((s) => s.riv && RIV_EDITABLE_PROPS.has(s.tr.propertyName)) : entries.filter((s) => !s.riv);
+  if (!usable.length) return true;
+  const frames = usable.map((s) => s.k.frame);
+  const d = clampFrame(delta, -Math.min(...frames), maxFrame - Math.max(...frames));
+  if (d === 0) return true;
+  const items = usable.map((s) => ({ tr: s.tr, k: s.k, startFrame: s.k.frame }));
+  if (!isRiv) {
+    pushHistory();
+    applyGroupTransform(items, (f) => f + d, maxFrame);
+    renderTimeline(); renderInspector();
+    scheduleRebuild(0);
+    return true;
+  }
+  const snap = pushRivUndoSnapshot();
+  applyGroupTransform(items, (f) => f + d, maxFrame);
+  renderTimeline(); renderInspector();
+  (async () => {
+    try {
+      await commitRivTrackEdits([...new Set(items.map((it) => it.tr))]);
+      await snap; await commitRivSnapshot();
+      log(t('editOk') + ': nudged ' + items.length + ' keyframe(s) by ' + d + 'f');
+    } catch (e2) { log(t('editNg') + e2, 'error'); toast(t('editNg') + e2, 'err'); }
+    renderTimeline();
+  })();
+  return true;
+}
 window.addEventListener('keydown', (e) => {
   if (isEditableFocus()) return;
   const mod = e.ctrlKey || e.metaKey;
@@ -3596,6 +3631,7 @@ window.addEventListener('keydown', (e) => {
     if (sel && sel.src === 'scene') { e.preventDefault(); deleteSelectedObject(); }
     return;
   }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !mod && nudgeSelectedKeyframes((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1))) { e.preventDefault(); return; }
   if (!sceneSpec || !sel || sel.src !== 'scene' || sel.kind === 'artboard') return;
   const step = e.shiftKey ? 10 : 1;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
