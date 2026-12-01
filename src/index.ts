@@ -2433,6 +2433,25 @@ let cliWorkspace:string|undefined;
 function cleanupCliWorkspace(){
   if(cliWorkspace){try{rmSync(cliWorkspace,{recursive:true,force:true});}catch{/* best effort */}cliWorkspace=undefined;}
 }
+// A hard stop skips signal handlers (on Windows a child's SIGTERM is a hard kill), so the workspace
+// can outlive its process. Each workspace records its owner pid; the next `studio` start removes
+// workspaces whose owner is gone. A workspace with no pid file is removed only after 10 minutes.
+function sweepStaleCliWorkspaces(){
+  const tmp=tmpdir();
+  for(const name of readdirSync(tmp)){
+    if(!name.startsWith("rive-mcp-cli-"))continue;
+    const dir=join(tmp,name);
+    let alive=false;
+    try{
+      const pid=Number(readFileSync(join(dir,"owner.pid"),"utf8"));
+      if(!Number.isInteger(pid)||pid<=0)continue;
+      try{process.kill(pid,0);alive=true;}catch(e){alive=(e as NodeJS.ErrnoException).code==="EPERM";}
+    }catch{
+      try{alive=Date.now()-statSync(dir).mtimeMs<10*60*1000;}catch{continue;}
+    }
+    if(!alive){try{rmSync(dir,{recursive:true,force:true});}catch{/* best effort */}}
+  }
+}
 async function main() {
   if(process.argv[2]==="studio"){
     const args=process.argv.slice(3);
@@ -2448,7 +2467,9 @@ async function main() {
     if(path)loadRiv(path);
     else{
       // Never let the editor overwrite a packaged sample.
+      sweepStaleCliWorkspaces();
       cliWorkspace=mkdtempSync(join(tmpdir(),"rive-mcp-cli-"));
+      writeFileSync(join(cliWorkspace,"owner.pid"),String(process.pid));
       path=join(cliWorkspace,"starter.riv");
       copyFileSync(join(dirname(fileURLToPath(import.meta.url)),"..","samples","vehicles.riv"),path);
     }
@@ -2475,10 +2496,14 @@ async function main() {
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, async () => {
-    stopStudio();
-    await host.close();
-    cleanupCliWorkspace();
-    process.exit(0);
+    // Clean up even when closing the runtime host fails.
+    try {
+      stopStudio();
+      await host.close();
+    } finally {
+      cleanupCliWorkspace();
+      process.exit(0);
+    }
   });
 }
 
