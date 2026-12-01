@@ -8,6 +8,7 @@ import { templateIds, buildTemplate } from "../dist/templates.js";
 import { quickCreate } from "../dist/quickCreate.js";
 import { doctor } from "../dist/doctor.js";
 import { createRiv } from "../dist/rivWriter.js";
+import { readRiv } from "../dist/rivBinary.js";
 const host=new RiveHost(PAGE_SCRIPT);
 const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
 try {
@@ -79,6 +80,19 @@ try {
   assert.deepEqual(readFileSync(scenePath),customBytes);
   await assert.rejects(()=>quickCreate(host,{scene:{artboard:{name:"X",width:100000,height:100}},previewOnly:true}),/dimensions/);
   console.log("CUSTOM_SCENE_PASS multi-artboard, all timelines, preview restrictions and no-write on failure");
+  const composePath=join(dir,"composed.riv");
+  const composed=await quickCreate(host,{compose:[{template:"loading-spinner"},{template:"toggle-switch",width:320,height:160},{template:"loading-spinner",color:"#F97316"}],outPath:composePath});
+  assert.deepEqual(composed.report.artboards,["loading-spinner","toggle-switch","loading-spinner-2"]);
+  const composedDump=readRiv(readFileSync(composePath));
+  assert.equal(composedDump.error,undefined);
+  assert.deepEqual(composedDump.objects.filter(o=>o.typeName==="Artboard").map(o=>o.properties.name),["loading-spinner","toggle-switch","loading-spinner-2"]);
+  assert.deepEqual(composed.report.contract.artboards.map(b=>b.name),composed.report.artboards);
+  assert.equal(composed.report.renderEvidence.filter(e=>e.artboard==="toggle-switch").length>=1,true);
+  await assert.rejects(()=>quickCreate(host,{compose:[{template:"loading-spinner"}],previewOnly:true}));
+  await assert.rejects(()=>quickCreate(host,{template:"loading-spinner",compose:[{template:"loading-spinner"},{template:"checkbox"}],previewOnly:true}),/exactly one/);
+  await assert.rejects(()=>quickCreate(host,{compose:[{template:"loading-spinner"},{template:"checkbox"}],color:"#123456",previewOnly:true}),/own styling/);
+  await assert.rejects(()=>quickCreate(host,{compose:[{template:"loading-spinner"},{template:"checkbox"}],outPath:composePath}),/exists/);
+  console.log("COMPOSE_PASS artboard count and names round-trip via readRiv");
   const diag=await doctor({mode:"basic",checkStudio:false});
   assert.equal(diag.checks.find(c=>c.id==="runtime").status,"skipped");
   assert.equal(diag.checks.find(c=>c.id==="network").status,"skipped");
