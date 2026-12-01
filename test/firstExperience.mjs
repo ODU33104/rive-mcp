@@ -93,6 +93,11 @@ try {
   await assert.rejects(()=>quickCreate(host,{compose:[{template:"loading-spinner"},{template:"checkbox"}],color:"#123456",previewOnly:true}),/own styling/);
   await assert.rejects(()=>quickCreate(host,{compose:[{template:"loading-spinner"},{template:"checkbox"}],outPath:composePath}),/exists/);
   console.log("COMPOSE_PASS artboard count and names round-trip via readRiv");
+  // Behavior of a non-first artboard: the toggle's knob must travel when isOn is set (checked on the .riv itself).
+  const toggleRun=await host.playStateMachine(readFileSync(composePath),{artboard:"toggle-switch",stateMachine:"Main",watchProperties:[{target:"knob",property:"x"}],steps:[{advance:0.1,capture:true},{input:"isOn",value:true,advance:0.6,capture:true}]});
+  const knobX=toggleRun.report.map(r=>r.properties?.find(p=>p.target==="knob"&&p.property==="x")?.value);
+  assert.ok(Math.abs(knobX[0]+27)<0.5&&Math.abs(knobX[knobX.length-1]-27)<0.5,"toggle knob must move on the composed artboard: "+JSON.stringify(knobX));
+  console.log("COMPOSE_STATE_PASS non-first artboard responds to its input");
   const diag=await doctor({mode:"basic",checkStudio:false});
   assert.equal(diag.checks.find(c=>c.id==="runtime").status,"skipped");
   assert.equal(diag.checks.find(c=>c.id==="network").status,"skipped");
