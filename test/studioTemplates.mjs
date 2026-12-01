@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync,copyFileSync,readFileSync,rmSync,readdirSync,existsSync } from "node:fs";
+import { mkdtempSync,copyFileSync,readFileSync,writeFileSync,mkdirSync,rmSync,readdirSync,existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
@@ -93,6 +94,27 @@ try{
   assert.equal(await page.locator("#mood").inputValue(),"elegant");
   await page.locator("#guideSkip").click();assert.equal(await page.locator("#guidePanel").isVisible(),false);
   await page.locator("#guideRestart").click();assert.equal(await page.locator("#guidePanel").getAttribute("data-step"),"0");
+  const exporting=page.waitForEvent("download");await page.locator("#exportSettings").click();const settingsFile=await exporting;
+  assert.equal(settingsFile.suggestedFilename(),"rive-mcp-gallery-settings.json");
+  const exported=JSON.parse(readFileSync(await settingsFile.path(),"utf8"));
+  assert.equal(exported.format,"rive-mcp-gallery-settings");assert.equal(exported.version,1);
+  assert.ok(exported.favorites.includes("mascot-idle"));assert.equal(exported.presets["mascot-idle"].mood,"elegant");
+  const importDir=mkdtempSync(join(tmpdir(),"rive-gallery-io-"));
+  try{
+    const beforeImport=await page.locator("#status").textContent();
+    await page.locator("#importFile").setInputFiles(await settingsFile.path());
+    await page.waitForFunction(text=>document.querySelector("#status").textContent!==text,beforeImport);
+    const conflictText=await page.locator("#status").textContent();
+    assert.match(conflictText,/mascot-idle/,"import must report the kept existing preset");
+    await page.locator('[data-template="mascot-idle"]').click();
+    await page.locator("#restoreSettings").click();assert.equal(await page.locator("#mood").inputValue(),"elegant");
+    const badFile=join(importDir,"bad.json");writeFileSync(badFile,JSON.stringify({format:"other",version:1}));
+    await page.locator("#importFile").setInputFiles(badFile);
+    await page.waitForFunction(text=>document.querySelector("#status").textContent!==text,conflictText);
+    assert.match(await page.locator("#status").textContent(),/Could not import|取り込めませんでした|No se pudo|Import/);
+    const shotDir=fileURLToPath(new URL("../local/",import.meta.url));mkdirSync(shotDir,{recursive:true});
+    await page.locator("#transferRow").screenshot({path:join(shotDir,"gallery-transfer-row.png")});
+  }finally{rmSync(importDir,{recursive:true,force:true});}
   const downloaded=readFileSync(await download.path());assert.equal(downloaded.subarray(0,4).toString(),"RIVE");
   await page.waitForFunction(()=>!document.querySelector("#openProject").disabled);
   await page.locator("#openProject").click();
