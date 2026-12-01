@@ -19,6 +19,8 @@ node dist/index.js studio
 
 Private Studio-URL öffnen, Vorlagen wählen und der dreistufigen Anleitung folgen. Keine externe KI-API; das aktive Projekt wird nicht überschrieben.
 
+Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register: {"id": "my-hero-card", "label": "Hero card"}` über `scene` an `riv_quick_create` übergeben wird. IDs müssen mit `my-` beginnen, dürfen nur Kleinbuchstaben, Ziffern und Bindestriche enthalten und höchstens 40 Zeichen lang sein. Integrierte IDs können nicht verwendet werden; eine bestehende ID wird abgelehnt, sofern nicht `overwrite: true` gesetzt ist. Jede Vorlage wird als eigene JSON-Datei im Ordner gespeichert, der über `RIVE_MCP_TEMPLATES_DIR` angegeben ist (Standard: `~/.rive-mcp/templates`), und lässt sich danach mit `template: "my-hero-card"` verwenden. Eigene Vorlagen dürfen keinen Text und keine Bilder enthalten; registrierte Vorlagen erscheinen in der Studio-Galerie in der Kategorie „custom“.
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [Echte Vorschauen und Demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Qualitätsprüfungen und Grenzen](docs/v0.13-first-experience.md)

@@ -19,6 +19,8 @@ node dist/index.js studio
 
 Abre la URL privada, elige Plantillas y sigue la guía de tres pasos. Sin API de IA externa ni sobrescritura del proyecto activo.
 
+Para guardar tu propia escena como plantilla, pásala a `riv_quick_create` con `scene` y `register: {"id": "my-hero-card", "label": "Hero card"}`. Los ids deben empezar por `my-`, usar solo letras minúsculas, dígitos y guiones, y tener como máximo 40 caracteres. No se pueden reutilizar ids integrados, y un id existente se rechaza salvo que indiques `overwrite: true`. Cada plantilla se guarda como un archivo JSON en la carpeta indicada por `RIVE_MCP_TEMPLATES_DIR` (por defecto `~/.rive-mcp/templates`) y después se usa con `template: "my-hero-card"`. Las plantillas personalizadas no pueden contener texto ni imágenes, y las registradas aparecen en la galería de Studio en la categoría "custom".
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [Vistas previas reales y demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Pruebas y limitaciones](docs/v0.13-first-experience.md)

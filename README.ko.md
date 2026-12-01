@@ -19,6 +19,8 @@ node dist/index.js studio
 
 비공개 Studio URL을 열고 템플릿을 선택해 3단계 안내를 따르세요. 외부 AI API 및 편집 중인 파일 덮어쓰기 없이 사용할 수 있습니다.
 
+자체 장면을 템플릿으로 등록하려면 `riv_quick_create`에 `scene`과 `register: {"id": "my-hero-card", "label": "Hero card"}`를 함께 전달하세요. id는 `my-`로 시작해야 하며, 소문자·숫자·하이픈만 사용하고 최대 40자입니다. 내장 id는 사용할 수 없고, 기존 id는 `overwrite: true`를 설정하지 않으면 거부됩니다. 등록한 템플릿은 `RIVE_MCP_TEMPLATES_DIR`로 지정한 폴더(기본값 `~/.rive-mcp/templates`)에 템플릿마다 JSON 파일 하나로 저장되며, 이후 `template: "my-hero-card"`로 사용할 수 있습니다. 맞춤 템플릿에는 텍스트나 이미지를 넣을 수 없고, 등록된 템플릿은 Studio 갤러리의 "custom" 카테고리에 표시됩니다.
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [실제 미리보기와 데모](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [품질 검사 및 제한](docs/v0.13-first-experience.md)

@@ -19,6 +19,8 @@ node dist/index.js studio
 
 打开专用Studio URL，选择模板并按照三步指南操作。无需外部AI API，不会覆盖正在编辑的文件。
 
+如需将自己的场景保存为模板，请把它与 `register: {"id": "my-hero-card", "label": "Hero card"}` 一起通过 `scene` 传给 `riv_quick_create`。id 必须以 `my-` 开头，只能包含小写字母、数字和连字符，长度不超过 40 个字符。不能使用内置 id；已存在的 id 除非设置 `overwrite: true`，否则会被拒绝。每个模板以一个 JSON 文件的形式保存在 `RIVE_MCP_TEMPLATES_DIR` 指定的文件夹中（默认为 `~/.rive-mcp/templates`），之后可用 `template: "my-hero-card"` 调用。自定义模板不能包含文字或图片，注册后的模板会出现在 Studio 图库的 "custom" 类别下。
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [真实预览与演示](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [质量检查与限制](docs/v0.13-first-experience.md)

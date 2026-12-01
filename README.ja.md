@@ -17,6 +17,8 @@ node dist/index.js studio
 
 非公開Studio URLを開き「テンプレート」を選び、3ステップのガイドに従ってください。外部AI APIは不要で、編集中のファイルは上書きされません。
 
+自分のシーンをテンプレートとして残すには、`riv_quick_create` に `scene` と `register: {"id": "my-hero-card", "label": "Hero card"}` を渡します。id は `my-` で始まり、小文字・数字・ハイフンのみで、40 文字以内にしてください。組み込みの id は使えず、既存の id は `overwrite: true` を指定しない限り拒否されます。登録したテンプレートは `RIVE_MCP_TEMPLATES_DIR`（既定は `~/.rive-mcp/templates`）のフォルダに 1 件 1 つの JSON ファイルとして保存され、以後 `template: "my-hero-card"` で使えます。カスタムテンプレートにテキストや画像は含められず、登録したものは Studio のギャラリーで "custom" カテゴリに表示されます。
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [実物のプレビュー集とデモ](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [品質検証と制約](docs/v0.13-first-experience.md)

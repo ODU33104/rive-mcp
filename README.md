@@ -19,6 +19,8 @@ node dist/index.js studio
 
 Open the private Studio URL, select Templates and follow the three-step guide. No external AI API or active-file overwrite.
 
+To keep your own scene as a template, pass it to `riv_quick_create` with `scene` and `register: {"id": "my-hero-card", "label": "Hero card"}`. Ids must start with `my-`, use lowercase letters, digits and hyphens, and be at most 40 characters; built-in ids cannot be reused, and an existing id is refused unless you set `overwrite: true`. Each template is saved as one JSON file in the folder given by `RIVE_MCP_TEMPLATES_DIR` (default `~/.rive-mcp/templates`), and you can then use it with `template: "my-hero-card"`. Custom templates cannot contain text or images, and registered templates appear in the Studio gallery under the "custom" category.
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [Actual preview gallery and demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Quality checks and limitations](docs/v0.13-first-experience.md)

@@ -19,6 +19,8 @@ node dist/index.js studio
 
 Ouvrez l’URL privée, choisissez Modèles et suivez le guide en trois étapes. Sans API d’IA externe ni écrasement du projet actif.
 
+Pour conserver votre propre scène comme modèle, transmettez-la à `riv_quick_create` avec `scene` et `register: {"id": "my-hero-card", "label": "Hero card"}`. Les id doivent commencer par `my-`, ne contenir que des lettres minuscules, des chiffres et des tirets, et faire 40 caractères au plus. Les id intégrés ne peuvent pas être réutilisés, et un id existant est refusé sauf si vous indiquez `overwrite: true`. Chaque modèle est enregistré dans un fichier JSON distinct, dans le dossier défini par `RIVE_MCP_TEMPLATES_DIR` (par défaut `~/.rive-mcp/templates`) ; il s’utilise ensuite avec `template: "my-hero-card"`. Les modèles personnalisés ne peuvent contenir ni texte ni image, et les modèles enregistrés apparaissent dans la galerie du Studio, dans la catégorie « custom ».
+
 <p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
 
 [Aperçus réels et démo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Contrôles et limites](docs/v0.13-first-experience.md)
