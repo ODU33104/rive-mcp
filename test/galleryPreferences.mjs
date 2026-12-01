@@ -69,4 +69,25 @@ assert.equal(importGalleryPreferences(123, known, existing).error, "size");
   assert.equal(r.unknown, 1);
 }
 
+// duplicate keys are rejected instead of letting JSON.parse keep the last one
+{
+  const dup = '{"format":"rive-mcp-gallery-settings","version":1,"favorites":["mascot-idle"],"favorites":[]}';
+  assert.equal(importGalleryPreferences(dup, known, existing).error, "duplicate");
+  const dupInPreset = file({ presets: { "mascot-idle": valid } }).replace('"mascot-idle":', '"mascot-idle":{},"mascot-idle":');
+  assert.equal(importGalleryPreferences(dupInPreset, known, existing).error, "duplicate");
+  const quotedColon = file({ favorites: ['a:"b"', "mascot-idle"] });
+  assert.equal(importGalleryPreferences(quotedColon, known, existing).error, "");
+}
+
+// a broken existing preset does not block a valid imported one, which replaces it
+{
+  const broken = { favorites: [], presets: Object.create(null) };
+  broken.presets["mascot-idle"] = { template: "mascot-idle", color: "not-a-color" };
+  const r = importGalleryPreferences(file({ presets: { "mascot-idle": valid } }), known, broken);
+  assert.equal(r.error, "");
+  assert.equal(r.added, 1);
+  assert.equal(r.skipped, 0);
+  assert.equal(r.presets["mascot-idle"].color, "#3a80ef");
+}
+
 console.log("galleryPreferences: all assertions passed");
