@@ -3,16 +3,14 @@
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## v0.13で制作を始める（開発プレビュー）
+## v0.13で制作を始める
 
-編集可能なベクターテンプレート50種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下は開発ブランチ用の手順で、npm公開版にはまだ反映されていません。
+編集可能なベクターテンプレート50種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下はnpm公開版を使う手順です。
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 非公開Studio URLを開き「テンプレート」を選び、3ステップのガイドに従ってください。外部AI APIは不要で、編集中のファイルは上書きされません。

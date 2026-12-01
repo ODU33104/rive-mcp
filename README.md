@@ -5,16 +5,14 @@
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## Start creating with v0.13 (development preview)
+## Start creating with v0.13
 
-Choose from 50 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below are for this development checkout, not the released npm package.
+Choose from 50 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 Open the private Studio URL, select Templates and follow the three-step guide. No external AI API or active-file overwrite.

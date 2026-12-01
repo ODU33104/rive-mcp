@@ -5,16 +5,14 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | **Português (Brasil)**
 
-## Crie com v0.13 (prévia de desenvolvimento)
+## Crie com v0.13
 
-Escolha entre 50 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos são para a branch de desenvolvimento, ainda não publicada no npm.
+Escolha entre 50 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 Abra a URL privada, escolha Modelos e siga o guia de três etapas. Sem API de IA externa nem sobrescrita do projeto ativo.

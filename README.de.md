@@ -5,16 +5,14 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | **Deutsch** | [Português (Brasil)](./README.pt-BR.md)
 
-## Mit v0.13 erstellen (Entwicklungsvorschau)
+## Mit v0.13 erstellen
 
-50 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle gelten für den noch nicht auf npm veröffentlichten Entwicklungszweig.
+50 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 Private Studio-URL öffnen, Vorlagen wählen und der dreistufigen Anleitung folgen. Keine externe KI-API; das aktive Projekt wird nicht überschrieben.

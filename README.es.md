@@ -5,16 +5,14 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | **Español** | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## Empieza a crear con v0.13 (desarrollo)
+## Empieza a crear con v0.13
 
-Elige entre 50 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos corresponden a la rama de desarrollo, aún no publicada en npm.
+Elige entre 50 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 Abre la URL privada, elige Plantillas y sigue la guía de tres pasos. Sin API de IA externa ni sobrescritura del proyecto activo.

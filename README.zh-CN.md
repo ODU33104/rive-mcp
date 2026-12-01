@@ -5,16 +5,14 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | **简体中文** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## 开始创作 v0.13（开发预览）
+## 开始创作 v0.13
 
-从50个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令适用于开发分支，尚未发布到npm。
+从50个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令使用已发布的npm包。
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 打开专用Studio URL，选择模板并按照三步指南操作。无需外部AI API，不会覆盖正在编辑的文件。

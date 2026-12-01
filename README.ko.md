@@ -5,16 +5,14 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## v0.13 제작 시작 (개발 미리보기)
+## v0.13 제작 시작
 
-편집 가능한 벡터 템플릿 50종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 아직 npm에 공개되지 않은 개발 브랜치용입니다.
+편집 가능한 벡터 템플릿 50종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 npm에 공개된 패키지를 사용합니다.
 
 ```bash
-npm ci
-npm run build
 npx playwright-core install chromium
-node dist/index.js doctor --json
-node dist/index.js studio
+npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server studio
 ```
 
 비공개 Studio URL을 열고 템플릿을 선택해 3단계 안내를 따르세요. 외부 AI API 및 편집 중인 파일 덮어쓰기 없이 사용할 수 있습니다.
