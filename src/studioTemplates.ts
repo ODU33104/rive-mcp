@@ -2,7 +2,8 @@
 // The existing Studio guard authenticates BEFORE this handler. No host writes.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { buildTemplate, customizationSchema, templateRegistry, templateIds } from "./templates.js";
+import { buildTemplate, customizationSchema, templateRegistry, templateIds, type TemplateId } from "./templates.js";
+import { CUSTOM_ID_RE, CUSTOM_ID_MAX, customGalleryRows, resolveTemplateScene } from "./customTemplates.js";
 import type { SceneSpec } from "./rivWriter.js";
 import { createRiv } from "./rivWriter.js";
 import { lintRiv } from "./rivLint.js";
@@ -11,7 +12,15 @@ import { RiveHost } from "./riveHost.js";
 import { PAGE_SCRIPT } from "./pageScript.js";
 import { GALLERY_HTML } from "./studioGalleryHtml.js";
 import { createThumbnailQueue } from "./templateThumbnails.js";
-const inputSchema=customizationSchema.extend({template:z.enum(templateIds)}).strict();
+const templateIdSchema=z.union([z.enum(templateIds),z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX)]);
+const inputSchema=customizationSchema.extend({template:templateIdSchema}).strict();
+const isBuiltIn=(id:string)=>(templateIds as readonly string[]).includes(id);
+// A custom template is a fixed scene: every customization must be the default.
+const hasCustomization=(c:{color?:string;mood?:string;theme:string;speed:number;scale:number;width:number;height:number})=>c.color!==undefined||c.mood!==undefined||c.theme!=="dark"||c.speed!==1||c.scale!==1||c.width!==256||c.height!==256;
+const sceneFor=(template:string,custom:Parameters<typeof buildTemplate>[1])=>{
+  if(isBuiltIn(template)){const b=buildTemplate(template as TemplateId,custom);return {scene:b.scene as SceneSpec,probe:b.probe,fixed:false};}
+  return {scene:resolveTemplateScene(template).scene,probe:undefined,fixed:true};
+};
 export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,bytes:Uint8Array)=>Promise<{url:string;temporary:boolean}>){
   let busy=false;
   const thumbnails=createThumbnailQueue();
@@ -25,15 +34,19 @@ export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,by
     const json=(status:number,body:unknown)=>send(status,"application/json; charset=utf-8",JSON.stringify(body));
     if(path==="/api/templates/thumbnail"){
       if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
-      const parsed=z.enum(templateIds).safeParse(url.searchParams.get("id"));
+      const parsed=templateIdSchema.safeParse(url.searchParams.get("id"));
       if(!parsed.success){json(400,{error:"unknown_template"});return true;}
+      if(!isBuiltIn(parsed.data)){try{resolveTemplateScene(parsed.data);}catch{json(400,{error:"unknown_template"});return true;}}
       void thumbnails.get(parsed.data).then(png=>send(200,"image/png",png),()=>json(503,{error:"thumbnail_unavailable"}));
       return true;
     }
     if(path==="/templates"||path==="/api/templates"){
       if(req.method!=="GET"){json(405,{error:"method_not_allowed"});return true;}
       if(path==="/templates")send(200,"text/html; charset=utf-8",GALLERY_HTML);
-      else json(200,{canOpenProject:!!openProject,templates:templateRegistry.map(row=>({...row,animation:buildTemplate(row.id).scene.animations?.[0]?.name??null,inputStep:row.input==="progress"?(row.id==="battery-indicator"?20:10):null}))});
+      else{
+        const custom=customGalleryRows();
+        json(200,{canOpenProject:!!openProject,templates:[...templateRegistry.map(row=>({...row,animation:buildTemplate(row.id).scene.animations?.[0]?.name??null,inputStep:row.input==="progress"?(row.id==="battery-indicator"?20:10):null})),...custom.rows],invalidCustom:custom.invalid});
+      }
       return true;
     }
     if(req.method!=="POST"){json(405,{error:"method_not_allowed"});return true;}
@@ -52,9 +65,10 @@ export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,by
       try{params=inputSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));}
       catch{json(400,{error:"invalid_parameters"});return;}
       const {template,...custom}=params;
+      if(!isBuiltIn(template)&&hasCustomization(custom)){json(400,{error:"invalid_parameters"});return;}
       if(path.endsWith("/preview")){
         try{
-          const {bytes,warnings}=createRiv(buildTemplate(template,custom).scene);
+          const {bytes,warnings}=createRiv(sceneFor(template,custom).scene);
           if(lintRiv(bytes).some(f=>f.severity==="error"))throw Error("lint");
           res.setHeader("X-Rive-Validation","structural");
           res.setHeader("X-Rive-Writer-Warnings",String(warnings.length));
@@ -68,8 +82,8 @@ export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,by
       void(async()=>{
         const host=new RiveHost(PAGE_SCRIPT);
         try{
-          const built=buildTemplate(template,custom);
-          const result=await createValidated(host,built.scene,{probe:built.probe});
+          const built=sceneFor(template,custom);
+          const result=await createValidated(host,built.scene,{probe:built.probe,...(built.fixed?{allArtboards:true}:{})});
           if(res.destroyed||res.writableEnded)return;
           if(path.endsWith("/open")){
             const project=await openProject!(template,built.scene,result.bytes);

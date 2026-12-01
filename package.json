@@ -57,6 +57,8 @@
     "test:first-experience": "node test/firstExperience.mjs",
     "templates:preview": "node scripts/generate-template-previews.mjs",
     "test:studio-templates": "node test/studioTemplates.mjs",
+    "test:custom-template": "node test/customTemplate.mjs",
+    "test:studio-custom-template": "node test/studioCustomTemplate.mjs",
     "test:studio-keynudge": "node test/studioKeyNudge.mjs",
     "test:gallery-preferences": "node test/galleryPreferences.mjs",
     "test:studio-cli": "node test/cliStudio.mjs",

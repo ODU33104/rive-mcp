@@ -36,7 +36,8 @@ try{
   const png=Buffer.from(await thumb1.arrayBuffer());assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
   assert.deepEqual(png,Buffer.from(await thumb2.arrayBuffer()));
   const manifest=await (await req("/api/templates",{headers:auth})).json();
-  assert.deepEqual(manifest.templates.map(t=>t.id),templateIds);
+  // Registered custom templates (~/.rive-mcp/templates) are listed too; compare built-ins only.
+  assert.deepEqual(manifest.templates.filter(t=>t.category!=="custom").map(t=>t.id),templateIds);
   assert.equal(Object.keys(galleryLocales).length,8);
   const keys=Object.keys(galleryLocales.en).sort();
   for(const v of Object.values(galleryLocales)){assert.deepEqual(Object.keys(v).sort(),keys);assert.ok(Object.values(v).every(Boolean));}
