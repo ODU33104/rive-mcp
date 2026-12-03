@@ -15,14 +15,9 @@ npx -y rive-mcp-server studio
 
 非公開Studio URLを開き「テンプレート」を選び、3ステップのガイドに従ってください。外部AI APIは不要で、編集中のファイルは上書きされません。
 
-自分のシーンをテンプレートとして残すには、`riv_quick_create` に `scene` と `register: {"id": "my-hero-card", "label": "Hero card"}` を渡します。id は `my-` で始まり、小文字・数字・ハイフンのみで、40 文字以内にしてください。組み込みの id は使えず、既存の id は `overwrite: true` を指定しない限り拒否されます。登録したテンプレートは `RIVE_MCP_TEMPLATES_DIR`（既定は `~/.rive-mcp/templates`）のフォルダに 1 件 1 つの JSON ファイルとして保存され、以後 `template: "my-hero-card"` で使えます。カスタムテンプレートにテキストや画像は含められず、登録したものは Studio のギャラリーで "custom" カテゴリに表示されます。
-
-複数の組み込みテンプレートを 1 つの .riv にまとめるには、`riv_quick_create` に `compose` を渡し、2〜4 個のテンプレートを指定します。各項目に個別のカスタマイズと任意の `name` を指定でき、それぞれが同じ .riv 内の別のアートボードになります。`compose` と併用して最上位のカスタマイズは指定できません。Studio のギャラリーでは、お気に入りとプリセットを `rive-mcp-gallery-settings.json` に書き出し、再び読み込めます。不正な値と重複したキーは拒否され、既存の有効なプリセットは残したうえで競合として報告されます。Animate モードでキーフレームを選択しているとき、← / → キーで 1 フレーム、Shift+← / → キーで 10 フレーム移動します。
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo-ja.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [実物のプレビュー集とデモ](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [品質検証と制約](docs/v0.13-first-experience.md)
-
 
 エディタ不要・無料・ローカルで動く Rive (`.riv`) MCP サーバー。
 
@@ -94,6 +89,12 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 - `No Chromium-based browser found` と出る: Chrome か Edge の実行ファイルのパスを環境変数 `RIVE_MCP_CHROME` に設定して登録し直す（`claude mcp add --scope user -e RIVE_MCP_CHROME=<パス> rive -- npx -y rive-mcp-server`）。
 - `rive` が一覧に無い: 登録が `--scope user` で実行されたか、`claude mcp list` で確かめる。
 - `File not found`: 相対パスの基準は作業フォルダ。絶対パスで指定する。
+
+## テンプレートの詳細
+
+自分のシーンをテンプレートとして残すには、`riv_quick_create` に `scene` と `register: {"id": "my-hero-card", "label": "Hero card"}` を渡します。id は `my-` で始まり、小文字・数字・ハイフンのみで、40 文字以内にしてください。組み込みの id は使えず、既存の id は `overwrite: true` を指定しない限り拒否されます。登録したテンプレートは `RIVE_MCP_TEMPLATES_DIR`（既定は `~/.rive-mcp/templates`）のフォルダに 1 件 1 つの JSON ファイルとして保存され、以後 `template: "my-hero-card"` で使えます。カスタムテンプレートにテキストや画像は含められず、登録したものは Studio のギャラリーで "custom" カテゴリに表示されます。
+
+複数の組み込みテンプレートを 1 つの .riv にまとめるには、`riv_quick_create` に `compose` を渡し、2〜4 個のテンプレートを指定します。各項目に個別のカスタマイズと任意の `name` を指定でき、それぞれが同じ .riv 内の別のアートボードになります。`compose` と併用して最上位のカスタマイズは指定できません。Studio のギャラリーでは、お気に入りとプリセットを `rive-mcp-gallery-settings.json` に書き出し、再び読み込めます。不正な値と重複したキーは拒否され、既存の有効なプリセットは残したうえで競合として報告されます。Animate モードでキーフレームを選択しているとき、← / → キーで 1 フレーム、Shift+← / → キーで 10 フレーム移動します。
 
 ## ツール一覧
 
@@ -192,6 +193,7 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 - **アニメ**: キーフレーム（linear/hold/ease系 + **elastic-in/out/in-out**）、色アニメ、メッシュ頂点アニメ、物理ベイク（gravity/spring/pendulum/wind → Douglas-Peucker圧縮 + 自動イージング付与）、パーティクル（rain/snow/sparks/dust/confetti/bubbles）
 - **State Machine**: 複数SM・複数レイヤー、ブレンドステート(1D)、条件付き遷移（==,!=,<,>,<=,>=）、duration/exit time、**リスナー**（click/down/up/enter/exit/move → trigger発火・bool設定/トグル・number設定）、**イベント**（カスタム/OpenURL、state進入時発火）
 - **音声**: WAV/MP3/FLAC を AudioAsset として埋め込み、タイムライン上の指定フレームまたは State 進入時に AudioEvent を発火（データは正しく書き込まれるが、このサーバーのプレビューでは再生されない）
+- **診断と修復**: `riv_preflight` は web / iOS / Android / Flutter / Unity / React Native ごとに、出典のある対応表で確認できる範囲だけを返し、残りは `unknown`。`riv_repair` は lint の指摘を 1 件ずつ直し、描画が変わる修正は実行しない。`riv_export_lottie` は失われた機能・近似した機能を一覧にする
 
 ### 対象外（理由）
 

@@ -17,14 +17,9 @@ npx -y rive-mcp-server studio
 
 Ouvrez l’URL privée, choisissez Modèles et suivez le guide en trois étapes. Sans API d’IA externe ni écrasement du projet actif.
 
-Pour conserver votre propre scène comme modèle, transmettez-la à `riv_quick_create` avec `scene` et `register: {"id": "my-hero-card", "label": "Hero card"}`. Les id doivent commencer par `my-`, ne contenir que des lettres minuscules, des chiffres et des tirets, et faire 40 caractères au plus. Les id intégrés ne peuvent pas être réutilisés, et un id existant est refusé sauf si vous indiquez `overwrite: true`. Chaque modèle est enregistré dans un fichier JSON distinct, dans le dossier défini par `RIVE_MCP_TEMPLATES_DIR` (par défaut `~/.rive-mcp/templates`) ; il s’utilise ensuite avec `template: "my-hero-card"`. Les modèles personnalisés ne peuvent contenir ni texte ni image, et les modèles enregistrés apparaissent dans la galerie du Studio, dans la catégorie « custom ».
-
-Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compose` à `riv_quick_create` avec 2 à 4 modèles. Chaque entrée accepte sa propre personnalisation et un `name` facultatif, et chacune est écrite comme un artboard distinct dans le même .riv. La personnalisation de premier niveau ne peut pas être combinée avec `compose`. Dans la galerie du Studio, les favoris et les préréglages peuvent être exportés vers `rive-mcp-gallery-settings.json` puis réimportés ; les valeurs invalides et les clés en double sont rejetées, les préréglages valides existants sont conservés et les conflits sont signalés. En mode Animate, avec des images clés sélectionnées, les touches gauche et droite les déplacent d’une image, et Maj+gauche et Maj+droite de 10 images.
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [Aperçus réels et démo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Contrôles et limites](docs/v0.13-first-experience.md)
-
 
 rive-mcp est un serveur MCP (Model Context Protocol) gratuit qui donne à Claude, ou à tout autre client MCP, le contrôle complet des fichiers `.riv`. Contrairement au MCP officiel de Rive, qui exige que l'éditeur soit lancé, ou aux serveurs tiers payants, il fonctionne avec un simple fichier `.riv` et peut même **créer des fichiers `.riv` depuis zéro** en sérialisant directement le format binaire.
 
@@ -46,7 +41,14 @@ Le rendu exécute le **runtime officiel de Rive** (WASM `@rive-app/canvas-advanc
 - **Boucle humain ⇄ IA** : un **chat Agent** bidirectionnel dans le Studio. Vous saisissez vos retours (avec la sélection, l'artboard, l'animation et le temps courants joints), l'IA les récupère via `riv_studio_notes`, corrige le fichier et répond dans le même fil ; votre navigateur se met à jour instantanément
 - **Rigging automatique des personnages** : un seul appel transforme un PNG de personnage en `.riv` riggé, avec parties découpées, tête en maillage skinné sur des os, clignement des yeux, animations idle et happy, et machine à états
 - **Data binding et outils de pipeline** : `riv_inspect` décode les définitions de ViewModel, les instances (avec valeurs résolues), les énumérations, les convertisseurs et le câblage des bindings, soit une inspection du data binding que peu d'outils proposent pour l'instant ; `riv_batch_render` exporte de nombreux fichiers × formats en un seul appel compatible avec les globs, pour la CI, et `riv_ab_compare` assemble deux fichiers côte à côte dans un seul GIF ou APNG légendé, pour la revue de design
+- **Vérifier et réparer avant de publier** — `riv_preflight` indique, par runtime (web, iOS, Android, Flutter, Unity, React Native), ce qu'une table à source documentée permet de confirmer et renvoie `unknown` pour le reste ; `riv_repair` corrige les avertissements lint un par un et ignore toute modification qui change le rendu ; `riv_export_lottie` liste ce qui est perdu ou approximé
 - **Testé de bout en bout** : `test/e2e.mjs` lance le serveur et appelle ses outils en JSON-RPC sur `samples/vehicles.riv` ; les fichiers générés sont chargés, rendus et pilotés par machine à états par le runtime officiel dans ces tests
+
+## Les modèles en détail
+
+Pour conserver votre propre scène comme modèle, transmettez-la à `riv_quick_create` avec `scene` et `register: {"id": "my-hero-card", "label": "Hero card"}`. Les id doivent commencer par `my-`, ne contenir que des lettres minuscules, des chiffres et des tirets, et faire 40 caractères au plus. Les id intégrés ne peuvent pas être réutilisés, et un id existant est refusé sauf si vous indiquez `overwrite: true`. Chaque modèle est enregistré dans un fichier JSON distinct, dans le dossier défini par `RIVE_MCP_TEMPLATES_DIR` (par défaut `~/.rive-mcp/templates`) ; il s’utilise ensuite avec `template: "my-hero-card"`. Les modèles personnalisés ne peuvent contenir ni texte ni image, et les modèles enregistrés apparaissent dans la galerie du Studio, dans la catégorie « custom ».
+
+Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compose` à `riv_quick_create` avec 2 à 4 modèles. Chaque entrée accepte sa propre personnalisation et un `name` facultatif, et chacune est écrite comme un artboard distinct dans le même .riv. La personnalisation de premier niveau ne peut pas être combinée avec `compose`. Dans la galerie du Studio, les favoris et les préréglages peuvent être exportés vers `rive-mcp-gallery-settings.json` puis réimportés ; les valeurs invalides et les clés en double sont rejetées, les préréglages valides existants sont conservés et les conflits sont signalés. En mode Animate, avec des images clés sélectionnées, les touches gauche et droite les déplacent d’une image, et Maj+gauche et Maj+droite de 10 images.
 
 ## Outils (37)
 

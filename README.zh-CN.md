@@ -17,14 +17,9 @@ npx -y rive-mcp-server studio
 
 打开专用Studio URL，选择模板并按照三步指南操作。无需外部AI API，不会覆盖正在编辑的文件。
 
-如需将自己的场景保存为模板，请把它与 `register: {"id": "my-hero-card", "label": "Hero card"}` 一起通过 `scene` 传给 `riv_quick_create`。id 必须以 `my-` 开头，只能包含小写字母、数字和连字符，长度不超过 40 个字符。不能使用内置 id；已存在的 id 除非设置 `overwrite: true`，否则会被拒绝。每个模板以一个 JSON 文件的形式保存在 `RIVE_MCP_TEMPLATES_DIR` 指定的文件夹中（默认为 `~/.rive-mcp/templates`），之后可用 `template: "my-hero-card"` 调用。自定义模板不能包含文字或图片，注册后的模板会出现在 Studio 图库的 "custom" 类别下。
-
-如需把多个内置模板合并为一个 .riv 文件，请向 `riv_quick_create` 传入 `compose` 并指定 2 到 4 个模板。每一项可以单独设置自定义内容和可选的 `name`，每个模板都会成为同一个 .riv 中的独立画板。`compose` 不能与顶层自定义内容同时使用。在 Studio 图库中，收藏和预设可以导出为 `rive-mcp-gallery-settings.json` 并再次导入；无效的值和重复的键会被拒绝，已有的有效预设会保留，冲突会被报告。在 Animate 模式下选中关键帧后，左右方向键每次移动 1 帧，Shift 加左右方向键每次移动 10 帧。
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [真实预览与演示](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [质量检查与限制](docs/v0.13-first-experience.md)
-
 
 rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议）服务器，让 Claude（或任何 MCP 客户端）完全控制 `.riv` 文件。与需要运行编辑器的官方 Rive MCP，或收费的第三方服务器不同，它只靠一个 `.riv` 文件就能工作，甚至可以通过直接序列化二进制格式，**从零生成 `.riv` 文件**。
 
@@ -46,7 +41,14 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 - **人 ⇄ AI 闭环**：Studio 中的双向 **Agent 聊天**。你输入反馈（会自动附上当前选中对象、画板、动画和时间点），AI 通过 `riv_studio_notes` 读取反馈、修改文件，并在同一个会话中回复；浏览器会立即更新
 - **角色自动绑定**：一次调用，即可将角色 PNG 转换为已绑定的 `.riv`，包含抠图部件、骨骼蒙皮的头部网格、眨眼、待机与开心动画，以及状态机
 - **数据绑定与管线工具**：`riv_inspect` 可解析 ViewModel 定义、实例（含解析后的值）、枚举、转换器以及绑定连线，目前支持数据绑定检查的工具还不多，它是其中之一；`riv_batch_render` 支持通配符，可在一次调用中为 CI 批量导出多个文件、多种格式；`riv_ab_compare` 可将两个文件并排合成一个带标签的 GIF/APNG，便于设计评审
+- **发布前检查与修复** — `riv_preflight` 按运行时（web、iOS、Android、Flutter、Unity、React Native）报告有文档依据的对照表能确认的内容，其余为 `unknown`；`riv_repair` 逐项修复 lint 问题，会改变渲染结果的修改一律跳过；`riv_export_lottie` 列出丢失或近似的功能
 - **端到端测试**：`test/e2e.mjs` 会启动服务器，并通过 JSON-RPC 在 `samples/vehicles.riv` 上调用其工具；生成的文件在这些测试中由官方运行时加载、渲染，并由状态机驱动
+
+## 模板详情
+
+如需将自己的场景保存为模板，请把它与 `register: {"id": "my-hero-card", "label": "Hero card"}` 一起通过 `scene` 传给 `riv_quick_create`。id 必须以 `my-` 开头，只能包含小写字母、数字和连字符，长度不超过 40 个字符。不能使用内置 id；已存在的 id 除非设置 `overwrite: true`，否则会被拒绝。每个模板以一个 JSON 文件的形式保存在 `RIVE_MCP_TEMPLATES_DIR` 指定的文件夹中（默认为 `~/.rive-mcp/templates`），之后可用 `template: "my-hero-card"` 调用。自定义模板不能包含文字或图片，注册后的模板会出现在 Studio 图库的 "custom" 类别下。
+
+如需把多个内置模板合并为一个 .riv 文件，请向 `riv_quick_create` 传入 `compose` 并指定 2 到 4 个模板。每一项可以单独设置自定义内容和可选的 `name`，每个模板都会成为同一个 .riv 中的独立画板。`compose` 不能与顶层自定义内容同时使用。在 Studio 图库中，收藏和预设可以导出为 `rive-mcp-gallery-settings.json` 并再次导入；无效的值和重复的键会被拒绝，已有的有效预设会保留，冲突会被报告。在 Animate 模式下选中关键帧后，左右方向键每次移动 1 帧，Shift 加左右方向键每次移动 10 帧。
 
 ## 工具（37 个）
 

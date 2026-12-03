@@ -17,14 +17,9 @@ npx -y rive-mcp-server studio
 
 비공개 Studio URL을 열고 템플릿을 선택해 3단계 안내를 따르세요. 외부 AI API 및 편집 중인 파일 덮어쓰기 없이 사용할 수 있습니다.
 
-자체 장면을 템플릿으로 등록하려면 `riv_quick_create`에 `scene`과 `register: {"id": "my-hero-card", "label": "Hero card"}`를 함께 전달하세요. id는 `my-`로 시작해야 하며, 소문자·숫자·하이픈만 사용하고 최대 40자입니다. 내장 id는 사용할 수 없고, 기존 id는 `overwrite: true`를 설정하지 않으면 거부됩니다. 등록한 템플릿은 `RIVE_MCP_TEMPLATES_DIR`로 지정한 폴더(기본값 `~/.rive-mcp/templates`)에 템플릿마다 JSON 파일 하나로 저장되며, 이후 `template: "my-hero-card"`로 사용할 수 있습니다. 맞춤 템플릿에는 텍스트나 이미지를 넣을 수 없고, 등록된 템플릿은 Studio 갤러리의 "custom" 카테고리에 표시됩니다.
-
-내장 템플릿 2~4개를 하나의 .riv 파일로 묶으려면 `riv_quick_create`에 `compose`를 전달하고 템플릿을 지정하세요. 각 항목은 개별 맞춤 설정과 선택 사항인 `name`을 가질 수 있으며, 각 항목은 같은 .riv 안의 별도 아트보드가 됩니다. `compose`와 함께 최상위 맞춤 설정은 사용할 수 없습니다. Studio 갤러리에서는 즐겨찾기와 프리셋을 `rive-mcp-gallery-settings.json`으로 내보내고 다시 가져올 수 있습니다. 잘못된 값과 중복된 키는 거부되며, 기존의 유효한 프리셋은 유지되고 충돌은 보고됩니다. Animate 모드에서 키프레임을 선택한 상태로 ←/→ 키를 누르면 1프레임씩, Shift+←/→ 키를 누르면 10프레임씩 이동합니다.
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [실제 미리보기와 데모](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [품질 검사 및 제한](docs/v0.13-first-experience.md)
-
 
 rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완전히 제어하도록 해 주는 무료 MCP(Model Context Protocol) 서버입니다. 편집기가 실행 중이어야 하는 공식 Rive MCP나 유료 서드파티 서버와 달리, `.riv` 파일만 있으면 동작합니다. 바이너리 포맷을 직접 직렬화해서 **`.riv` 파일을 처음부터 만들 수도** 있습니다.
 
@@ -46,7 +41,14 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 - **사람 ⇄ AI 루프**: Studio의 양방향 **에이전트 채팅**에 피드백을 입력하면(현재 선택, 아트보드, 애니메이션, 재생 시간이 함께 전달됩니다) AI가 `riv_studio_notes`로 이를 읽고 파일을 고친 뒤 같은 스레드에 답합니다. 브라우저에도 즉시 반영됩니다
 - **캐릭터 자동 리깅**: 호출 한 번으로 캐릭터 PNG를 컷아웃 파트, 본 스키닝된 머리 메시, 눈 깜빡임, 대기/행복 애니메이션, 스테이트 머신을 갖춘 리깅된 `.riv`로 바꿉니다
 - **데이터 바인딩과 파이프라인 도구**: `riv_inspect`는 ViewModel 정의, 해석된 값을 가진 인스턴스, 열거형, 컨버터, 바인드 연결을 디코딩합니다. 이처럼 데이터 바인딩을 검사하는 도구는 아직 드뭅니다. `riv_batch_render`는 글롭을 지원하는 호출 한 번으로 여러 파일을 여러 형식으로 내보내 CI에 쓰기 좋고, `riv_ab_compare`는 두 파일을 나란히 합쳐 라벨이 붙은 GIF/APNG 하나로 만들어 디자인 검토에 씁니다
+- **배포 전 진단과 수리** — `riv_preflight`는 런타임별(web, iOS, Android, Flutter, Unity, React Native)로 출처가 있는 대응표로 확인되는 범위만 알려 주고 나머지는 `unknown`으로 둡니다. `riv_repair`는 lint 지적을 한 건씩 고치며 렌더링이 바뀌는 수정은 건너뜁니다. `riv_export_lottie`는 손실되거나 근사된 기능을 목록으로 보여 줍니다
 - **처음부터 끝까지 테스트**: `test/e2e.mjs`가 서버를 띄우고 `samples/vehicles.riv`에 대해 JSON-RPC로 도구를 호출합니다. 생성된 파일은 이 테스트에서 공식 런타임으로 로드, 렌더링, 스테이트 머신 구동까지 확인합니다
+
+## 템플릿 상세
+
+자체 장면을 템플릿으로 등록하려면 `riv_quick_create`에 `scene`과 `register: {"id": "my-hero-card", "label": "Hero card"}`를 함께 전달하세요. id는 `my-`로 시작해야 하며, 소문자·숫자·하이픈만 사용하고 최대 40자입니다. 내장 id는 사용할 수 없고, 기존 id는 `overwrite: true`를 설정하지 않으면 거부됩니다. 등록한 템플릿은 `RIVE_MCP_TEMPLATES_DIR`로 지정한 폴더(기본값 `~/.rive-mcp/templates`)에 템플릿마다 JSON 파일 하나로 저장되며, 이후 `template: "my-hero-card"`로 사용할 수 있습니다. 맞춤 템플릿에는 텍스트나 이미지를 넣을 수 없고, 등록된 템플릿은 Studio 갤러리의 "custom" 카테고리에 표시됩니다.
+
+내장 템플릿 2~4개를 하나의 .riv 파일로 묶으려면 `riv_quick_create`에 `compose`를 전달하고 템플릿을 지정하세요. 각 항목은 개별 맞춤 설정과 선택 사항인 `name`을 가질 수 있으며, 각 항목은 같은 .riv 안의 별도 아트보드가 됩니다. `compose`와 함께 최상위 맞춤 설정은 사용할 수 없습니다. Studio 갤러리에서는 즐겨찾기와 프리셋을 `rive-mcp-gallery-settings.json`으로 내보내고 다시 가져올 수 있습니다. 잘못된 값과 중복된 키는 거부되며, 기존의 유효한 프리셋은 유지되고 충돌은 보고됩니다. Animate 모드에서 키프레임을 선택한 상태로 ←/→ 키를 누르면 1프레임씩, Shift+←/→ 키를 누르면 10프레임씩 이동합니다.
 
 ## 도구 (37)
 

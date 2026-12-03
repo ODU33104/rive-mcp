@@ -17,14 +17,9 @@ npx -y rive-mcp-server studio
 
 Open the private Studio URL, select Templates and follow the three-step guide. No external AI API or active-file overwrite.
 
-To keep your own scene as a template, pass it to `riv_quick_create` with `scene` and `register: {"id": "my-hero-card", "label": "Hero card"}`. Ids must start with `my-`, use lowercase letters, digits and hyphens, and be at most 40 characters; built-in ids cannot be reused, and an existing id is refused unless you set `overwrite: true`. Each template is saved as one JSON file in the folder given by `RIVE_MCP_TEMPLATES_DIR` (default `~/.rive-mcp/templates`), and you can then use it with `template: "my-hero-card"`. Custom templates cannot contain text or images, and registered templates appear in the Studio gallery under the "custom" category.
-
-To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [Actual preview gallery and demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Quality checks and limitations](docs/v0.13-first-experience.md)
-
 
 rive-mcp is a free MCP (Model Context Protocol) server that gives Claude (or any MCP client) full control over `.riv` files. Unlike the official Rive MCP (which requires the editor running) or paid third-party servers, it works with nothing but a `.riv` file — and it can even **build `.riv` files from scratch** by serializing the binary format directly.
 
@@ -46,7 +41,14 @@ Rendering runs the **official Rive runtime** (`@rive-app/canvas-advanced` WASM) 
 - **Human ⇄ AI loop** — a two-way **Agent chat** in the Studio: you type feedback (with the current selection/artboard/animation/time attached), the AI picks it up via `riv_studio_notes`, fixes the file, and replies into the same thread; your browser updates instantly
 - **Auto-rig characters** — one call turns a character PNG into a rigged `.riv` with cutout parts, bone-skinned head mesh, eye blink, idle/happy animations and a state machine
 - **Data binding & pipeline tooling** — `riv_inspect` decodes ViewModel definitions, instances (with resolved values), enums, converters and bind wiring — data binding inspection that few tools support yet; `riv_batch_render` exports many files × formats in one glob-aware call for CI, and `riv_ab_compare` composites two files side by side into one labeled GIF/APNG for design review
+- **Check and repair before you ship** — `riv_preflight` reports, per runtime (web, iOS, Android, Flutter, Unity, React Native), what a documented source table can confirm and says `unknown` for the rest; `riv_repair` fixes lint findings one change at a time and skips any change that alters the rendering; `riv_export_lottie` lists what is lost or approximated
 - **Tested end to end** — `test/e2e.mjs` starts the server and calls its tools over JSON-RPC on `samples/vehicles.riv`; generated files are loaded, rendered and state-machine-driven by the official runtime in those tests
+
+## Templates in detail
+
+To keep your own scene as a template, pass it to `riv_quick_create` with `scene` and `register: {"id": "my-hero-card", "label": "Hero card"}`. Ids must start with `my-`, use lowercase letters, digits and hyphens, and be at most 40 characters; built-in ids cannot be reused, and an existing id is refused unless you set `overwrite: true`. Each template is saved as one JSON file in the folder given by `RIVE_MCP_TEMPLATES_DIR` (default `~/.rive-mcp/templates`), and you can then use it with `template: "my-hero-card"`. Custom templates cannot contain text or images, and registered templates appear in the Studio gallery under the "custom" category.
+
+To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
 ## Tools (37)
 

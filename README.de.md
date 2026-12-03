@@ -17,14 +17,9 @@ npx -y rive-mcp-server studio
 
 Private Studio-URL öffnen, Vorlagen wählen und der dreistufigen Anleitung folgen. Keine externe KI-API; das aktive Projekt wird nicht überschrieben.
 
-Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register: {"id": "my-hero-card", "label": "Hero card"}` über `scene` an `riv_quick_create` übergeben wird. IDs müssen mit `my-` beginnen, dürfen nur Kleinbuchstaben, Ziffern und Bindestriche enthalten und höchstens 40 Zeichen lang sein. Integrierte IDs können nicht verwendet werden; eine bestehende ID wird abgelehnt, sofern nicht `overwrite: true` gesetzt ist. Jede Vorlage wird als eigene JSON-Datei im Ordner gespeichert, der über `RIVE_MCP_TEMPLATES_DIR` angegeben ist (Standard: `~/.rive-mcp/templates`), und lässt sich danach mit `template: "my-hero-card"` verwenden. Eigene Vorlagen dürfen keinen Text und keine Bilder enthalten; registrierte Vorlagen erscheinen in der Studio-Galerie in der Kategorie „custom“.
-
-Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeben Sie `compose` an `riv_quick_create` mit 2 bis 4 Vorlagen. Jeder Eintrag kann eine eigene Anpassung und einen optionalen `name` haben; jede Vorlage wird als eigenes Artboard in derselben .riv geschrieben. Anpassungen auf oberster Ebene sind zusammen mit `compose` nicht erlaubt. In der Studio-Galerie lassen sich Favoriten und Presets nach `rive-mcp-gallery-settings.json` exportieren und wieder importieren; ungültige Werte und doppelte Schlüssel werden abgelehnt, bestehende gültige Presets bleiben erhalten und Konflikte werden gemeldet. Im Animate-Modus verschieben die Pfeiltasten Links und Rechts ausgewählte Keyframes um 1 Frame, mit Umschalt+Links bzw. Umschalt+Rechts um 10 Frames.
-
-<p align="center"><img src="docs/media/mascot-idle-runtime.png" width="240" alt="Mascot Idle — actual Rive runtime output"></p>
+<p align="center"><img src="docs/media/gallery-demo.gif" width="640" alt="Template gallery: change color and theme, then download a validated .riv"></p>
 
 [Echte Vorschauen und Demo](https://github.com/ODU33104/rive-mcp/actions/workflows/first-experience.yml) · [Qualitätsprüfungen und Grenzen](docs/v0.13-first-experience.md)
-
 
 rive-mcp ist ein kostenloser MCP-Server (Model Context Protocol), der Claude (oder jedem anderen MCP-Client) volle Kontrolle über `.riv`-Dateien gibt. Anders als der offizielle Rive-MCP, der einen laufenden Editor braucht, und anders als kostenpflichtige Server von Drittanbietern kommt rive-mcp mit einer einzigen `.riv`-Datei aus. Er kann `.riv`-Dateien sogar **von Grund auf erzeugen**, indem er das Binärformat direkt schreibt.
 
@@ -46,7 +41,14 @@ Das Rendering läuft mit der **offiziellen Rive-Runtime** (`@rive-app/canvas-adv
 - **Schleife zwischen Mensch und KI**: Im Studio führen Sie einen zweiseitigen **Agent-Chat**. Sie schreiben Feedback, und die aktuelle Auswahl, das Artboard, die Animation und die Zeitposition werden automatisch angehängt. Die KI liest das über `riv_studio_notes`, korrigiert die Datei und antwortet im selben Thread. Ihr Browser aktualisiert sich sofort.
 - **Automatisches Rigging von Charakteren**: Ein Aufruf macht aus einem Charakter-PNG eine `.riv` mit Rig, mit ausgeschnittenen Teilen, einem per Bone geskinnten Kopf-Mesh, Augenblinzeln, Idle- und Happy-Animationen und einer State Machine.
 - **Data Binding und Pipeline-Werkzeuge**: `riv_inspect` liest ViewModel-Definitionen, Instanzen (mit aufgelösten Werten), Enums, Converter und die Bind-Verdrahtung aus. Damit lässt sich das Data Binding prüfen, was bisher nur wenige Werkzeuge bieten. `riv_batch_render` exportiert in einem glob-fähigen Aufruf viele Dateien in mehrere Formate, gedacht für CI. `riv_ab_compare` legt zwei Dateien nebeneinander in eine beschriftete GIF- oder APNG-Datei, etwa für ein Design-Review.
+- **Prüfen und reparieren vor der Veröffentlichung** — `riv_preflight` meldet je Runtime (web, iOS, Android, Flutter, Unity, React Native), was eine Tabelle mit dokumentierter Quelle bestätigen kann, und nennt den Rest `unknown`; `riv_repair` behebt Lint-Befunde einzeln und überspringt jede Änderung, die das Rendering verändert; `riv_export_lottie` listet auf, was verloren geht oder angenähert wird
 - **End-to-End getestet**: `test/e2e.mjs` startet den Server und ruft seine Werkzeuge per JSON-RPC mit `samples/vehicles.riv` auf. Erzeugte Dateien werden in diesen Tests von der offiziellen Runtime geladen, gerendert und per State Machine gesteuert.
+
+## Vorlagen im Detail
+
+Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register: {"id": "my-hero-card", "label": "Hero card"}` über `scene` an `riv_quick_create` übergeben wird. IDs müssen mit `my-` beginnen, dürfen nur Kleinbuchstaben, Ziffern und Bindestriche enthalten und höchstens 40 Zeichen lang sein. Integrierte IDs können nicht verwendet werden; eine bestehende ID wird abgelehnt, sofern nicht `overwrite: true` gesetzt ist. Jede Vorlage wird als eigene JSON-Datei im Ordner gespeichert, der über `RIVE_MCP_TEMPLATES_DIR` angegeben ist (Standard: `~/.rive-mcp/templates`), und lässt sich danach mit `template: "my-hero-card"` verwenden. Eigene Vorlagen dürfen keinen Text und keine Bilder enthalten; registrierte Vorlagen erscheinen in der Studio-Galerie in der Kategorie „custom“.
+
+Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeben Sie `compose` an `riv_quick_create` mit 2 bis 4 Vorlagen. Jeder Eintrag kann eine eigene Anpassung und einen optionalen `name` haben; jede Vorlage wird als eigenes Artboard in derselben .riv geschrieben. Anpassungen auf oberster Ebene sind zusammen mit `compose` nicht erlaubt. In der Studio-Galerie lassen sich Favoriten und Presets nach `rive-mcp-gallery-settings.json` exportieren und wieder importieren; ungültige Werte und doppelte Schlüssel werden abgelehnt, bestehende gültige Presets bleiben erhalten und Konflikte werden gemeldet. Im Animate-Modus verschieben die Pfeiltasten Links und Rechts ausgewählte Keyframes um 1 Frame, mit Umschalt+Links bzw. Umschalt+Rechts um 10 Frames.
 
 ## Tools (37)
 
