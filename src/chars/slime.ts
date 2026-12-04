@@ -1,37 +1,107 @@
 // rive-mcp by ODU33104. Original vector slime.
 // See LICENSE and AGENTS.md.
 //
-// Slime — Mint Jelly
+// Slime r2 — Soft Mint Jelly
 //
-// 修正対象:
+// 改修元:
 //   ODU33104/rive-mcp
-//   chars-wip/src/rivWriter.ts
+//   chars-wip/src/chars/slime.ts
+//   第1周: 60d7e7a（依頼時指定）
+//   GitHub 接続で取得した blob:
+//   6d34c717bbab7f764cd84d74badb79c12e326907
 //
-// GitHub 接続で rivWriter.ts の実装を再確認済み。
+// ============================================================
+// 第1周の自己採点
+// ============================================================
 //
-// 頂点ターゲットの正式な書式:
-//   <shapeId>#p<subpathIndex>_<pointIndex>
+// (1) シルエット・キャラクター性: 2/5
+//     頂部が狭く、下に向かって直線的に広がっている。
+//     スライムというより、おにぎりや雫に近い。
+//     丸い肩と横方向の膨らみが不足している。
 //
-// points を直接指定する polygon は subpathIndex = 0。
-// 全頂点ターゲットを `${shape.id}#p0_${i}` に修正。
-// バリデーションの正規表現も同じ書式に修正。
+// (2) 造形・配色・質感: 4/5
+//     ミントから深い青緑へのグラデーション、
+//     反射光、内部気泡、目の光沢は成立している。
+//     一方、左上の反射光が輪郭からはみ出しており、
+//     内部の光学レイヤーにも硬い境界が残っている。
 //
-// 追加の互換性修正:
-//   rivWriter.ts は distance の有無ではなく、
-//   inDistance === outDistance によって
-//   CubicMirroredVertex を選択する。
-//   対称ハンドルの初期値に 0.0001 の差を設け、
-//   CubicAsymmetricVertex として出力されるようにする。
-//   これにより inDistance / outDistance のアニメーションを
-//   維持したまま、次の実行時エラーを防ぐ。
+// (3) 画面占有率: 5/5
+//     画像は384×384px。
+//     影を除いた本体のバウンディングボックスの高さは、
+//     添付画像の目視による概算で以下の通り。
+//       t0.3: 約258px / 384px = 約67.2%
+//       t1.2: 約258px / 384px = 約67.2%
+//       t2.4: 約258px / 384px = 約67.2%
+//       t3.6: 約260px / 384px = 約67.7%
+//     面積比ではなく高さの比率で評価。
+//     55%以上という基準は満たしている。
 //
-// 配色・輪郭の座標・形状構成・タイムライン・
-// アニメーションの演出は前回版を維持。
-// ハンドル長の 0.0001 の差のみ互換性確保のための変更。
+// (4) 表情・ディテール: 4/5
+//     目、口、頬の配置と配色は良好。
+//     小さい表示サイズでも表情を認識できる。
+//     まばたきの完成度は今回の静止画だけでは
+//     確認できないため、満点にはしない。
 //
-// GitHub 上の src/chars/slime.ts は取得時に 404 だったため、
-// 前回回答のコードを修正元として使用。
-// 修正後の TypeScript ビルドおよび Rive 実描画は未検証。
+// (5) アニメーション・生命感: 2/5
+//     t0.3 → t1.2 では本体が約58px上昇している。
+//     しかし、本体の高さと幅はほぼ同じであり、
+//     変形よりも平行移動の印象が強い。
+//     t0.3 と t2.4 の差もほとんどない。
+//     跳ねる動きは確認できるが、弾力が伝わらない。
+//     イージングや連続した揺れは静止画のみでは
+//     完全には評価できない。
+//
+// (6) 接地感・仕上げ: 2/5
+//     t1.2 では本体底部と影の間に約45〜50pxの
+//     空白があり、浮遊しているように見える。
+//     影の位置よりも、跳躍高度そのものが問題。
+//     地面との関係を保ちながら変形を強調すべき。
+//
+// 合計: 19/30
+//
+// ============================================================
+// 第2周の修正方針
+// ============================================================
+//
+// A. シルエット
+//    ・尖った頂部を廃止。
+//    ・広い円弧の頭頂と丸く膨らんだ肩。
+//    ・最大幅を下端付近から胴体中央付近に移動。
+//    ・底面だけを柔らかく平坦化。
+//    ・通常時の本体を約190×155pxに設計。
+//    ・外形の変更に合わせて内部反射も再設計。
+//
+// B. 潰れと伸び
+//    ・t0.3 / frame18: 通常の丸い形。
+//    ・t1.2 / frame72: 縦方向に明確に伸びる。
+//    ・t2.4 / frame144: 深い二次圧縮。
+//    ・t3.6 / frame216: 小さな跳躍の着地直前。
+//    ・主着地の圧縮から反動、二次圧縮までを連続化。
+//    ・体積を近似的に維持しながら横方向へ広がる。
+//    ・輪郭の非線形変形と遅延運動は維持。
+//
+// C. 接地感
+//    ・主跳躍高度: 39 → 16。
+//    ・副跳躍高度: 22 → 9。
+//    ・影は地面に固定し、浮かせない。
+//    ・空中で影を極端に縮小・消失させない。
+//    ・接地時は底面を地面に固定して潰す。
+//
+// 維持項目:
+//    ・第1周のパレット。
+//    ・目、口、舌、頬の造形と色。
+//    ・まばたきのキーフレーム、緩急、左右差。
+//    ・口の表情アニメーション。
+//    ・60fps、基準288フレームのループ。
+//    ・正しい頂点ターゲット形式 #p0_<pointIndex>。
+//    ・CubicAsymmetricVertex の互換性対策。
+//
+// 検証状況:
+//    GitHub の chars-wip/src/chars/slime.ts は取得済み。
+//    第2周コードの TypeScript ビルド、.riv生成、
+//    Riveランタイムによる再描画は未実施。
+//    第2周の改善値は設計目標であり実測値ではない。
+//    採点項目名は今回の依頼に合わせて定義した。
 
 import type {
   SceneSpec,
@@ -52,6 +122,11 @@ type MotionKey = [
   frame: number,
   value: number,
   easing?: Easing
+];
+
+type ScalarPose = [
+  frame: number,
+  value: number
 ];
 
 type Anchor = [
@@ -100,13 +175,11 @@ const BASE = 288;
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
-const FLOOR = 91;
+const FLOOR = 85;
+const BODY_HEIGHT = 155;
 
-// rivWriter.ts selects CubicMirroredVertex when the two
-// handle lengths are equal, even if distance is omitted.
-//
-// A negligible difference in the initial handle lengths
-// guarantees CubicAsymmetricVertex for animated vertices.
+const MAIN_HOP = 16;
+const SMALL_HOP = 9;
 
 const HANDLE_EPSILON = 0.0001;
 
@@ -168,12 +241,6 @@ function smootherstep(value: number): number {
   );
 }
 
-function smoothstep(value: number): number {
-  const t = clamp(value, 0, 1);
-
-  return t * t * (3 - 2 * t);
-}
-
 function unwrapAngle(
   angle: number,
   reference: number
@@ -187,10 +254,6 @@ function unwrapAngle(
   }
 
   return angle;
-}
-
-function v(x: number, y: number): Vec {
-  return { x, y };
 }
 
 function mix(
@@ -287,21 +350,10 @@ function pointPose(point: Point): VertexPose {
   };
 }
 
-// Guarantee the actual vertex type selected by rivWriter.ts.
+// Preserve the writer compatibility fix from r1.
 //
-// The writer checks:
-//
-//   if (p.cubic.inRotation !== undefined)
-//     CubicDetachedVertex
-//   else if (inDistance === outDistance)
-//     CubicMirroredVertex
-//   else
-//     CubicAsymmetricVertex
-//
-// Omitting distance alone is therefore insufficient.
-//
-// Apply this only to animated contours, leaving all static
-// decorative paths unchanged.
+// rivWriter selects CubicMirroredVertex if the initial
+// incoming and outgoing handle lengths are identical.
 
 function asymmetricHandles(
   pose: VertexPose
@@ -329,11 +381,8 @@ function asymmetricHandles(
   };
 }
 
-// Transform the tangent using the local Jacobian.
-//
-// Unlike independently translating the anchors, this keeps
-// the incoming and outgoing handles collinear during motion.
-// It prevents sharp seams between adjacent cubic segments.
+// Deform the anchor and its tangent using the same local
+// Jacobian, preserving continuous cubic curvature.
 
 function deformVertex(
   point: Point,
@@ -424,11 +473,6 @@ function poseToPoint(p: VertexPose): Point {
   );
 }
 
-// All animated paths in this character use ShapeSpec.points.
-// rivWriter.ts wraps points in a single subpath, index 0.
-//
-// The point index is zero-based.
-
 function vertexTarget(
   shapeId: string,
   pointIndex: number
@@ -471,8 +515,6 @@ function gradient(
   };
 }
 
-// Rive color notation: #AARRGGBB.
-
 function alpha(
   color: string,
   opacity: number
@@ -491,69 +533,90 @@ function alpha(
 // ============================================================
 // MOTION MODEL
 // ============================================================
-
-type ScalarPose = [
-  frame: number,
-  value: number
-];
-
-// Nonuniform timeline.
 //
-// 0–35     relaxed breathing
-// 35–53    anticipation
-// 53–58    launch
-// 58–90    primary airborne motion
-// 90–120   landing and jelly rebound
-// 120–177  relaxed recovery
-// 177–190  second anticipation
-// 190–218  small hop
-// 218–248  damped landing
-// 248–288  quiet idle
+// Main revision:
+//
+// Instead of spending the entire airborne interval close
+// to unit scale, preserve a clear stretch through the apex.
+//
+// A secondary grounded compression near frame144 makes
+// the jelly's weight visible even in sparse screenshots.
+//
+// The reduced hop height keeps the main airborne pose
+// close to the shadow.
+//
+// The body is animated around its bottom contact pivot.
 
 const HEIGHT_KEYS: ScalarPose[] = [
   [0, 0],
   [35, 0],
   [53, 0],
-  [58, 19],
-  [72, 39],
+  [62, 12],
+  [72, MAIN_HOP],
+  [82, 11],
   [90, 0],
   [177, 0],
   [190, 0],
-  [195, 13],
-  [204, 22],
+  [198, 7],
+  [204, SMALL_HOP],
+  [212, 6],
   [218, 0],
   [BASE, 0]
 ];
 
 const STRETCH_KEYS: ScalarPose[] = [
+  // Quiet idle.
   [0, 1],
-  [17, 1.016],
+  [17, 1.012],
   [35, 1],
-  [46, 0.94],
-  [53, 0.81],
-  [58, 1.15],
-  [66, 1.075],
-  [75, 1.01],
-  [84, 1.025],
-  [90, 1.045],
-  [94, 0.79],
+
+  // Anticipation.
+  [43, 0.96],
+  [49, 0.87],
+  [53, 0.78],
+
+  // Takeoff and sustained airborne elongation.
+  [58, 1.19],
+  [64, 1.18],
+  [72, 1.145],
+  [79, 1.115],
+  [85, 1.13],
+  [90, 1.075],
+
+  // Main landing: immediate heavy compression.
+  [94, 0.72],
+
+  // Elastic rebound with progressively slower motion.
   [101, 1.085],
-  [108, 0.952],
-  [115, 1.026],
-  [124, 1],
-  [149, 1.018],
-  [166, 0.994],
+  [110, 0.89],
+  [119, 1.045],
+  [128, 1.00],
+
+  // A deliberate secondary weight shift.
+  // A slower grounded squeeze contrasts with the
+  // quick impact deformation.
+  [135, 0.96],
+  [141, 0.82],
+  [144, 0.78],
+  [148, 0.80],
+  [155, 0.91],
+  [162, 1.045],
+  [170, 0.986],
   [177, 1],
+
+  // Small second hop.
   [185, 0.91],
-  [190, 0.86],
-  [195, 1.105],
-  [204, 1.015],
-  [214, 1.028],
-  [218, 1.03],
-  [222, 0.84],
-  [229, 1.07],
-  [236, 0.962],
-  [243, 1.019],
+  [190, 0.81],
+  [195, 1.145],
+  [204, 1.105],
+  [214, 1.07],
+  [218, 1.035],
+
+  // Second landing.
+  [222, 0.77],
+  [229, 1.095],
+  [236, 0.92],
+  [243, 1.035],
   [252, 1],
   [270, 1.012],
   [BASE, 1]
@@ -585,8 +648,6 @@ function sample(
   return keys[keys.length - 1][1];
 }
 
-// Actual airborne position uses ballistic-like arcs.
-
 function altitude(frame: number): number {
   const f = wrap(frame);
 
@@ -605,8 +666,8 @@ function altitude(frame: number): number {
   };
 
   return (
-    jump(53, 90, 39) +
-    jump(190, 218, 22)
+    jump(53, 90, MAIN_HOP) +
+    jump(190, 218, SMALL_HOP)
   );
 }
 
@@ -614,10 +675,19 @@ function stretch(frame: number): number {
   return sample(STRETCH_KEYS, frame);
 }
 
+// Partial area conservation.
+//
+// Maximum width is bounded so that the compressed
+// character remains inside the 256px artboard.
+
 function widthScale(frame: number): number {
   const sy = stretch(frame);
 
-  return Math.pow(sy, -0.82);
+  return clamp(
+    Math.pow(sy, -0.72),
+    0.86,
+    1.20
+  );
 }
 
 function compression(frame: number): number {
@@ -644,7 +714,7 @@ function oscillation(
     (duration - t) / 9
   );
 
-  const damping = Math.exp(-t / 13);
+  const damping = Math.exp(-t / 14);
 
   return (
     amplitude *
@@ -659,10 +729,11 @@ function jellyWave(frame: number): number {
   const f = wrap(frame);
 
   return (
-    oscillation(f, 53, 30, 4.8, 17) +
-    oscillation(f, 90, 39, 9.0, 15) +
-    oscillation(f, 190, 25, 3.6, 15) +
-    oscillation(f, 218, 34, 6.7, 14)
+    oscillation(f, 53, 30, 5.2, 18) +
+    oscillation(f, 90, 42, 9.8, 16) +
+    oscillation(f, 144, 29, 5.5, 19) +
+    oscillation(f, 190, 25, 3.9, 16) +
+    oscillation(f, 218, 36, 7.6, 15)
   );
 }
 
@@ -672,16 +743,20 @@ function sidewaysWave(frame: number): number {
   return (
     1.25 * Math.sin(TAU * f / BASE) +
     0.65 * Math.sin(2 * TAU * f / BASE) +
-    oscillation(f, 53, 34, 4.0, 26, 0.4) +
-    oscillation(f, 90, 42, 7.0, 20, 0.7) +
-    oscillation(f, 218, 34, -5.5, 18, 0.5)
+    oscillation(f, 53, 34, 4.2, 26, 0.4) +
+    oscillation(f, 90, 42, 7.4, 20, 0.7) +
+    oscillation(f, 137, 36, -3.8, 24, 0.3) +
+    oscillation(f, 218, 36, -6.0, 18, 0.5)
   );
 }
 
-// Deformation coordinates are relative to the floor pivot.
+// Local elastic deformation.
 //
-// y = 0      contact surface
-// y = -166   crown
+// Changes are strongest near the crown and shoulders.
+// The bottom edge remains pinned to y=0.
+//
+// The sideways bulge is reduced compared with group
+// scaling so the silhouette does not exceed the canvas.
 
 function jellyField(
   response: number,
@@ -690,32 +765,35 @@ function jellyField(
   return (x, y, frame) => {
     const f = wrap(frame - delay);
 
-    const h = clamp(-y / 166, 0, 1.15);
+    const h = clamp(
+      -y / BODY_HEIGHT,
+      0,
+      1.15
+    );
 
-    const crown = Math.pow(h, 1.65);
+    const crown = Math.pow(h, 1.6);
 
-    const lower =
-      Math.sin(Math.PI * clamp(h, 0, 1));
+    const middle = Math.sin(
+      Math.PI * clamp(h, 0, 1)
+    );
 
     const sway = sidewaysWave(f);
-
     const wave = jellyWave(f);
 
-    const delayedCompression =
-      compression(f);
+    const squeeze = compression(f);
 
     const lag =
       stretch(f - 4) - stretch(f);
 
     const lateral =
       sway * crown +
-      x * delayedCompression * 0.13 * lower +
-      x * wave * 0.0019 * lower;
+      x * squeeze * 0.075 * middle +
+      x * wave * 0.0015 * middle;
 
     const vertical =
       wave * crown +
-      lag * 28 * crown +
-      (x / 84) * sway * 0.28 * lower;
+      lag * 22 * crown +
+      (x / 95) * sway * 0.22 * middle;
 
     return {
       x: response * lateral,
@@ -744,6 +822,8 @@ export function buildChar(
   const elasticPaths: ElasticPath[] = [];
 
   const dark = theme === "dark";
+
+  // Preserve the complete r1 palette.
 
   const C = {
     ink: dark ? "#173E49" : "#204853",
@@ -927,7 +1007,7 @@ export function buildChar(
     "slime-shadow",
     "root",
     0,
-    FLOOR + 4
+    FLOOR + 3
   );
 
   addGroup(
@@ -984,18 +1064,27 @@ export function buildChar(
     10
   );
 
+  // Reposition highlights inside the broader rounded crown.
+  // Their paint and local geometry remain unchanged.
+
+  const glossX = -36;
+  const glossY = -118;
+
+  const smallGlossX = 43;
+  const smallGlossY = -126;
+
   addGroup(
     "slime-gloss",
     "slime-body",
-    -30,
-    -122
+    glossX,
+    glossY
   );
 
   addGroup(
     "slime-small-gloss",
     "slime-body",
-    35,
-    -139
+    smallGlossX,
+    smallGlossY
   );
 
   addGroup(
@@ -1006,17 +1095,23 @@ export function buildChar(
   // ==========================================================
   // GROUND SHADOW
   // ==========================================================
+  //
+  // The shadow is fixed to the actual floor.
+  // Altitude changes only its width, depth and intensity.
+  //
+  // Its upper edge overlaps the contact plane slightly,
+  // allowing the small hop to retain visual grounding.
 
   oval(
     "slime-shadow-soft",
     "slime-shadow",
     0,
     0,
-    194,
-    29,
+    198,
+    25,
     gradient(
       0, 0,
-      97, 0,
+      99, 0,
       [
         [0, alpha(C.shadow, 0.29)],
         [0.45, alpha(C.shadow, 0.16)],
@@ -1034,8 +1129,8 @@ export function buildChar(
     "slime-shadow",
     0,
     -1,
-    151,
-    17,
+    158,
+    15,
     solid(C.shadow),
     {
       opacity: dark ? 0.17 : 0.11
@@ -1047,7 +1142,7 @@ export function buildChar(
     "slime-shadow",
     0,
     -3,
-    119,
+    129,
     8,
     solid(C.shadow),
     {
@@ -1058,27 +1153,41 @@ export function buildChar(
   // ==========================================================
   // PRIMARY SILHOUETTE
   // ==========================================================
+  //
+  // r2:
+  //   Rounded oblate dome, not a rounded triangle.
+  //
+  //   Broad crown with substantial upper-left and
+  //   upper-right shoulder volume.
+  //
+  //   Maximum width near the middle/lower-middle body.
+  //   Smooth inward turn toward the flattened contact edge.
+  //
+  //   Native dimensions approximately 190×155.
+  //
+  //   Clockwise tangent directions.
 
   const body = anchors([
-    [-12, -166,   0, 27, 24],
-    [ 32, -148,  37, 23, 24],
-    [ 64, -108,  60, 25, 20],
-    [ 84,  -59,  76, 21, 19],
-    [ 87,  -25, 104, 15, 12],
-    [ 68,   -6, 157, 17, 20],
-    [ 29,    0, 180, 17, 17],
-    [-30,    0, 180, 20, 20],
-    [-72,   -8, 205, 20, 16],
-    [-91,  -33, 270, 17, 21],
-    [-78,  -81, 292, 22, 22],
-    [-52, -126, 312, 24, 23]
+    [ -5, -155,   0, 30, 31],
+    [ 49, -143,  31, 24, 25],
+    [ 83, -111,  60, 22, 23],
+    [ 95,  -68,  90, 22, 21],
+    [ 88,  -29, 117, 18, 17],
+    [ 62,   -7, 159, 17, 19],
+    [ 24,    0, 180, 19, 18],
+    [-24,    0, 180, 18, 19],
+    [-65,   -7, 201, 19, 17],
+    [-90,  -31, 244, 17, 18],
+    [-96,  -73, 270, 21, 22],
+    [-81, -114, 305, 23, 23],
+    [-48, -144, 331, 24, 25]
   ]);
 
   elastic(
     "slime-shell",
     body,
     gradient(
-      -54, -165,
+      -54, -155,
        53,    5,
       [
         [0.00, C.crown],
@@ -1093,22 +1202,29 @@ export function buildChar(
   // ==========================================================
   // INTERNAL OPTICAL VOLUME
   // ==========================================================
+  //
+  // Redesign the internal light paths to fit the rounded
+  // body, while retaining r1's optical palette.
+  //
+  // Keep all optical anchors well inside the shell.
+  // The entire outer contour and internal rim use
+  // compatible deformation fields.
 
   elastic(
     "slime-upper-volume",
     anchors([
-      [-18, -153,   2, 23, 21],
-      [ 17, -142,  37, 18, 18],
-      [ 44, -112,  72, 18, 20],
-      [ 41,  -74, 135, 18, 18],
-      [  9,  -61, 179, 20, 21],
-      [-39,  -71, 207, 20, 19],
-      [-64,  -99, 270, 18, 17],
-      [-52, -134, 321, 19, 20]
+      [-18, -145,   0, 25, 26],
+      [ 26, -137,  22, 22, 22],
+      [ 55, -113,  61, 18, 20],
+      [ 56,  -80, 114, 17, 20],
+      [ 17,  -62, 177, 24, 24],
+      [-32,  -68, 199, 23, 20],
+      [-67,  -91, 260, 19, 19],
+      [-59, -124, 315, 19, 22]
     ]),
     gradient(
-      -31, -145,
-       20,  -62,
+      -32, -140,
+       34,  -64,
       [
         [0.00, alpha(C.innerLight, 0.72)],
         [0.43, alpha(C.innerMid, 0.31)],
@@ -1116,21 +1232,21 @@ export function buildChar(
       ],
       "radial"
     ),
-    0.93,
+    0.98,
     1
   );
 
   elastic(
     "slime-inner-core",
     anchors([
-      [ -4, -112,   0, 24, 26],
-      [ 39,  -99,  45, 18, 17],
-      [ 58,  -61,  89, 20, 17],
-      [ 39,  -25, 145, 20, 23],
-      [ -1,  -16, 180, 22, 22],
-      [-43,  -27, 219, 20, 20],
-      [-59,  -64, 275, 20, 19],
-      [-42,  -99, 318, 20, 20]
+      [ -5, -113,   0, 29, 29],
+      [ 45, -101,  40, 22, 21],
+      [ 67,  -66,  90, 20, 20],
+      [ 48,  -29, 145, 21, 22],
+      [  1,  -17, 180, 27, 27],
+      [-46,  -30, 218, 22, 21],
+      [-68,  -65, 270, 20, 20],
+      [-47, -101, 320, 21, 22]
     ]),
     gradient(
       -14, -76,
@@ -1142,24 +1258,28 @@ export function buildChar(
       ],
       "radial"
     ),
-    0.90,
-    3
+    0.95,
+    2
   );
+
+  // A softly curved lower layer, replacing the more
+  // angular lower wedge from r1.
 
   elastic(
     "slime-lower-density",
     anchors([
-      [-79, -40,  38,  7, 13],
-      [-49, -22,  12, 15, 18],
-      [ -4, -19,  -2, 19, 19],
-      [ 42, -25, -16, 18, 17],
-      [ 77, -46, -53, 15,  6],
-      [ 82, -25, 102,  8,  9],
-      [ 65,  -9, 162, 14, 17],
-      [ 28,  -4, 180, 18, 18],
-      [-28,  -4, 180, 18, 18],
-      [-68, -11, 205, 16, 12],
-      [-82, -25, 265, 10,  6]
+      [-78, -42,  42,  5, 12],
+      [-48, -23,  17, 15, 18],
+      [ -2, -18,   0, 22, 22],
+      [ 45, -24, -17, 18, 16],
+      [ 77, -43, -48, 12,  4],
+
+      [ 80, -29, 110,  5,  8],
+      [ 58, -12, 159, 13, 17],
+      [ 23,  -6, 180, 18, 18],
+      [-23,  -6, 180, 18, 18],
+      [-59, -12, 203, 17, 13],
+      [-80, -29, 250,  8,  5]
     ]),
     gradient(
       0, -45,
@@ -1177,13 +1297,14 @@ export function buildChar(
   elastic(
     "slime-base-reflection",
     anchors([
-      [-61, -15,  10,  4, 15],
-      [-24, -11,   0, 18, 20],
-      [ 23, -11,  -2, 18, 17],
-      [ 56, -17, -35, 12,  4],
-      [ 45, -10, 164,  6, 12],
-      [  4,  -7, 180, 20, 20],
-      [-39,  -9, 188, 18, 13]
+      [-60, -15,  11,  3, 14],
+      [-25, -11,   1, 18, 19],
+      [ 24, -11,  -2, 19, 18],
+      [ 59, -16, -27, 13,  3],
+
+      [ 45,  -9, 163,  6, 12],
+      [  3,  -7, 180, 21, 21],
+      [-40,  -9, 191, 18, 12]
     ]),
     gradient(
       -40, -15,
@@ -1201,20 +1322,27 @@ export function buildChar(
   // ==========================================================
   // SIDE REFRACTION
   // ==========================================================
+  //
+  // The previous left rim could protrude outside the
+  // silhouette. These narrower curves have a larger
+  // inward margin and share the shell's deformation.
 
   elastic(
     "slime-left-rim",
     anchors([
-      [-55, -111, 129,  6,  8],
-      [-72,  -83, 113, 13, 15],
-      [-80,  -48,  93, 16, 13],
-      [-75,  -29,  53,  8,  4],
-      [-84,  -39, 254,  8, 11],
-      [-79,  -74, 290, 14, 14],
-      [-64, -103, 304, 12,  6]
+      [-52, -127, 145,  3, 10],
+      [-72, -106, 120, 11, 13],
+      [-84,  -78,  98, 15, 14],
+      [-82,  -48,  76, 13, 10],
+      [-73,  -30,  45,  6,  3],
+
+      [-86,  -45, 253,  8, 11],
+      [-90,  -77, 275, 15, 15],
+      [-78, -110, 304, 15, 13],
+      [-61, -126, 327,  8,  3]
     ]),
     gradient(
-      -60, -112,
+      -56, -128,
       -79,  -29,
       [
         [0, alpha("#E8FFE6", 0.12)],
@@ -1229,16 +1357,19 @@ export function buildChar(
   elastic(
     "slime-right-refraction",
     anchors([
-      [52, -110,  58,  5, 11],
-      [69,  -75,  67, 15, 15],
-      [77,  -42,  90, 15, 12],
-      [69,  -22, 145,  7,  5],
-      [82,  -28, 287,  7, 10],
-      [79,  -58, 252, 15, 15],
-      [65,  -91, 239, 15, 10]
+      [56, -127,  37,  3, 10],
+      [77, -103,  66, 14, 15],
+      [84,  -72,  89, 16, 14],
+      [76,  -43, 120, 13, 10],
+      [65,  -28, 146,  6,  3],
+
+      [80,  -35, 305,  7, 10],
+      [89,  -64, 270, 14, 16],
+      [82,  -99, 246, 15, 15],
+      [65, -121, 222, 12,  4]
     ]),
     gradient(
-      56, -108,
+      56, -128,
       79,  -22,
       [
         [0, alpha(C.deep, 0.06)],
@@ -1413,6 +1544,9 @@ export function buildChar(
   // ==========================================================
   // CLEAN OUTER CONTOUR
   // ==========================================================
+  //
+  // Use exactly the same anchors and motion field as
+  // slime-shell. The outline and fill cannot separate.
 
   const outlineInitial = body.map((p) =>
     poseToPoint(
@@ -1443,7 +1577,7 @@ export function buildChar(
   });
 
   // ==========================================================
-  // FACIAL FEATURES
+  // FACIAL FEATURES — PRESERVED FROM R1
   // ==========================================================
 
   for (const side of ["L", "R"] as const) {
@@ -1675,8 +1809,15 @@ export function buildChar(
     });
   }
 
+  // Include the requested review poses explicitly.
+  // Sample densely near impact and the secondary squeeze.
+
   const sampleFrameSet = new Set<number>([
     0,
+    18,
+    72,
+    144,
+    216,
     BASE,
     ...HEIGHT_KEYS.map((k) => k[0]),
     ...STRETCH_KEYS.map((k) => k[0])
@@ -1687,8 +1828,9 @@ export function buildChar(
   }
 
   for (const [start, end] of [
-    [43, 70],
-    [84, 120],
+    [43, 86],
+    [88, 128],
+    [132, 170],
     [181, 207],
     [212, 246]
   ] as const) {
@@ -1722,6 +1864,9 @@ export function buildChar(
   // ==========================================================
   // PRIMARY JUMP
   // ==========================================================
+  //
+  // The body travels a shorter distance than r1.
+  // Silhouette deformation supplies most of the energy.
 
   sampledTrack(
     "slime-jump",
@@ -1732,17 +1877,18 @@ export function buildChar(
   const driftKeys: ScalarPose[] = [
     [0, 0],
     [35, 0],
-    [53, -2],
-    [68, 3.5],
-    [78, 6.0],
-    [90, 4],
-    [101, 2],
+    [53, -1.5],
+    [68, 2.5],
+    [78, 4.0],
+    [90, 2.5],
+    [101, 1.5],
     [125, 0],
+    [144, 0],
     [177, 0],
     [190, 1],
-    [204, -4.5],
-    [218, -3],
-    [235, -1],
+    [204, -3.0],
+    [218, -2],
+    [235, -0.5],
     [252, 0],
     [BASE, 0]
   ];
@@ -1769,22 +1915,6 @@ export function buildChar(
   // CUBIC CONTOUR DEFORMATION
   // ==========================================================
 
-  // FIX:
-  // The writer registers path vertices with:
-  //
-  //   `${s.id}#p${subpathIndex}_${pointIndex}`
-  //
-  // Every animated path in this file uses ShapeSpec.points,
-  // so the subpath index is always zero.
-  //
-  // All five properties of every animated vertex use the
-  // same corrected target generated by vertexTarget().
-  //
-  // Examples:
-  //   slime-shell#p0_0
-  //   slime-shell#p0_1
-  //   slime-outline#p0_11
-
   for (const shape of elasticPaths) {
     const field = jellyField(
       shape.response,
@@ -1804,13 +1934,6 @@ export function buildChar(
           f === BASE ? 0 : f,
           field
         );
-
-        // Only the initial vertex representation determines
-        // the Rive object type. Keep the first and last
-        // keyframes consistent with the emitted geometry.
-        //
-        // Intermediate poses retain their original values,
-        // including equal handle lengths when appropriate.
 
         if (f === 0 || f === BASE) {
           return asymmetricHandles(pose);
@@ -1850,23 +1973,37 @@ export function buildChar(
   // ==========================================================
   // ALTITUDE-DEPENDENT SHADOW
   // ==========================================================
+  //
+  // Keep the shadow in direct horizontal alignment with
+  // the character.
+  //
+  // Do not animate shadow.y.
+  //
+  // A broad, nearly constant shadow is more appropriate
+  // for this small hop than a rapidly disappearing spot.
 
   sampledTrack(
     "slime-shadow",
     "x",
-    (f) => sample(driftKeys, f) * 0.65
+    (f) => sample(driftKeys, f)
   );
 
   sampledTrack(
     "slime-shadow",
     "scaleX",
     (f) => {
-      const height = altitude(f) / 39;
+      const height = clamp(
+        altitude(f) / MAIN_HOP,
+        0,
+        1
+      );
 
-      return (
+      return clamp(
         1 -
-        height * 0.27 +
-        compression(f) * 0.43
+        height * 0.10 +
+        compression(f) * 0.38,
+        0.85,
+        1.12
       );
     }
   );
@@ -1875,12 +2012,18 @@ export function buildChar(
     "slime-shadow",
     "scaleY",
     (f) => {
-      const height = altitude(f) / 39;
+      const height = clamp(
+        altitude(f) / MAIN_HOP,
+        0,
+        1
+      );
 
-      return (
+      return clamp(
         1 -
-        height * 0.26 +
-        compression(f) * 0.18
+        height * 0.07 +
+        compression(f) * 0.14,
+        0.86,
+        1.10
       );
     }
   );
@@ -1888,7 +2031,14 @@ export function buildChar(
   sampledTrack(
     "slime-shadow",
     "opacity",
-    (f) => 1 - altitude(f) / 39 * 0.42
+    (f) => (
+      1 -
+      clamp(
+        altitude(f) / MAIN_HOP,
+        0,
+        1
+      ) * 0.18
+    )
   );
 
   sampledTrack(
@@ -1898,9 +2048,8 @@ export function buildChar(
       const groundedOpacity =
         dark ? 0.43 : 0.26;
 
-      const contact = Math.exp(
-        -altitude(f) / 5.5
-      );
+      const contact =
+        Math.exp(-altitude(f) / 5.5);
 
       return groundedOpacity * contact;
     }
@@ -1909,6 +2058,11 @@ export function buildChar(
   // ==========================================================
   // FACIAL FOLLOW-THROUGH
   // ==========================================================
+  //
+  // Preserve the eye/mouth/cheek geometry.
+  //
+  // Slightly increase resistance to body scale so that
+  // the larger squash does not destroy the expression.
 
   const facialField = jellyField(
     0.82,
@@ -1959,7 +2113,7 @@ export function buildChar(
     "scaleX",
     (f) => Math.pow(
       widthScale(f),
-      -0.38
+      -0.55
     )
   );
 
@@ -1968,12 +2122,12 @@ export function buildChar(
     "scaleY",
     (f) => Math.pow(
       stretch(f),
-      -0.36
+      -0.55
     )
   );
 
   // ==========================================================
-  // EYE BLINKS
+  // EYE BLINKS — PRESERVED FROM R1
   // ==========================================================
 
   for (const side of ["L", "R"] as const) {
@@ -2086,7 +2240,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // MOUTH EXPRESSION
+  // MOUTH EXPRESSION — PRESERVED FROM R1
   // ==========================================================
 
   track(
@@ -2201,6 +2355,11 @@ export function buildChar(
   // ==========================================================
   // MOVING SPECULAR REFLECTIONS
   // ==========================================================
+  //
+  // Use the new inset positions.
+  // Reduce the independent displacement of reflections
+  // so that the stronger body deformation does not
+  // push them beyond the outer contour.
 
   const glossField = jellyField(
     0.94,
@@ -2211,12 +2370,16 @@ export function buildChar(
     "slime-gloss",
     "x",
     (f) => {
-      const p = glossField(-30, -122, f);
+      const p = glossField(
+        glossX,
+        glossY,
+        f
+      );
 
       return (
-        -30 +
+        glossX +
         p.x -
-        sidewaysWave(f) * 0.24
+        sidewaysWave(f) * 0.18
       );
     }
   );
@@ -2225,12 +2388,16 @@ export function buildChar(
     "slime-gloss",
     "y",
     (f) => {
-      const p = glossField(-30, -122, f);
+      const p = glossField(
+        glossX,
+        glossY,
+        f
+      );
 
       return (
-        -122 +
+        glossY +
         p.y +
-        compression(f - 2) * 7
+        compression(f - 2) * 5
       );
     }
   );
@@ -2239,7 +2406,7 @@ export function buildChar(
     "slime-gloss",
     "rotation",
     (f) => (
-      sidewaysWave(f - 2) * 0.62
+      sidewaysWave(f - 2) * 0.48
     )
   );
 
@@ -2247,7 +2414,7 @@ export function buildChar(
     "slime-gloss",
     "scaleX",
     (f) => (
-      1 + compression(f - 2) * 0.47
+      1 + compression(f - 2) * 0.31
     )
   );
 
@@ -2255,7 +2422,7 @@ export function buildChar(
     "slime-gloss",
     "scaleY",
     (f) => (
-      1 - compression(f - 2) * 0.36
+      1 - compression(f - 2) * 0.28
     )
   );
 
@@ -2264,7 +2431,11 @@ export function buildChar(
     "opacity",
     (f) => (
       0.93 +
-      altitude(f) / 39 * 0.07
+      clamp(
+        altitude(f) / MAIN_HOP,
+        0,
+        1
+      ) * 0.07
     )
   );
 
@@ -2272,9 +2443,13 @@ export function buildChar(
     "slime-small-gloss",
     "x",
     (f) => {
-      const p = glossField(35, -139, f);
+      const p = glossField(
+        smallGlossX,
+        smallGlossY,
+        f
+      );
 
-      return 35 + p.x;
+      return smallGlossX + p.x;
     }
   );
 
@@ -2282,12 +2457,16 @@ export function buildChar(
     "slime-small-gloss",
     "y",
     (f) => {
-      const p = glossField(35, -139, f);
+      const p = glossField(
+        smallGlossX,
+        smallGlossY,
+        f
+      );
 
       return (
-        -139 +
+        smallGlossY +
         p.y +
-        compression(f - 3) * 5
+        compression(f - 3) * 4
       );
     }
   );
@@ -2296,7 +2475,7 @@ export function buildChar(
     "slime-small-gloss",
     "rotation",
     (f) => (
-      sidewaysWave(f - 3) * 0.78
+      sidewaysWave(f - 3) * 0.58
     )
   );
 
@@ -2417,9 +2596,6 @@ export function buildChar(
       continue;
     }
 
-    // Path vertices are initialized by poseToPoint().
-    // Do not mistake vertex x/y/rotation for shape transforms.
-
     if (tr.target.includes("#p")) {
       continue;
     }
@@ -2483,13 +2659,6 @@ export function buildChar(
 
     seenTracks.add(label);
 
-    // FIX:
-    // Match the writer's complete vertex target syntax.
-    //
-    // Group 1: shape ID
-    // Group 2: subpath index
-    // Group 3: point index
-
     const vertexMatch =
       /^(.*)#p(\d+)_(\d+)$/.exec(tr.target);
 
@@ -2519,11 +2688,6 @@ export function buildChar(
         );
       }
 
-      // Resolve the subpath exactly as rivWriter.ts does.
-      //
-      // ShapeSpec.points is represented as a single
-      // implicit subpath at index zero.
-
       const subpaths =
         shape.subpaths ??
         (
@@ -2549,12 +2713,6 @@ export function buildChar(
           `Slime: unsupported vertex property ${label}`
         );
       }
-
-      // Match the actual vertex-type dispatch in rivWriter.ts.
-      //
-      // The old check only tested cubic.distance and could
-      // miss mirrored vertices specified with equal explicit
-      // inDistance and outDistance values.
 
       const cubic = point.cubic;
 
@@ -2712,8 +2870,90 @@ export function buildChar(
   }
 
   // ==========================================================
+  // R2 MOTION REGRESSION CHECKS
+  // ==========================================================
+  //
+  // These checks validate the authored motion model,
+  // not the rendered pixels.
+  //
+  // At speed=1:
+  //   t0.3 -> frame18
+  //   t1.2 -> frame72
+  //   t2.4 -> frame144
+  //   t3.6 -> frame216
+  //
+  // Ensure the designated review poses actually have
+  // different body proportions.
+
+  const idleStretch = stretch(18);
+  const airborneStretch = stretch(72);
+  const compressedStretch = stretch(144);
+
+  if (
+    airborneStretch <
+    idleStretch * 1.10
+  ) {
+    throw new Error(
+      "Slime: airborne stretch is too weak"
+    );
+  }
+
+  if (
+    compressedStretch >
+    idleStretch * 0.82
+  ) {
+    throw new Error(
+      "Slime: grounded squash is too weak"
+    );
+  }
+
+  if (
+    widthScale(144) <
+    widthScale(18) * 1.14
+  ) {
+    throw new Error(
+      "Slime: insufficient lateral expansion"
+    );
+  }
+
+  if (altitude(144) !== 0) {
+    throw new Error(
+      "Slime: secondary squash must remain grounded"
+    );
+  }
+
+  for (let f = 0; f <= BASE; f++) {
+    if (altitude(f) > MAIN_HOP + 0.001) {
+      throw new Error(
+        "Slime: excessive jump height"
+      );
+    }
+
+    if (
+      widthScale(f) > 1.20 ||
+      widthScale(f) < 0.86
+    ) {
+      throw new Error(
+        "Slime: body width scale outside bounds"
+      );
+    }
+  }
+
+  // ==========================================================
   // FINAL ANIMATION
   // ==========================================================
+  //
+  // Relaxed round jelly
+  // -> anticipation squash
+  // -> short, visibly elongated hop
+  // -> heavy landing
+  // -> damped rebound
+  // -> secondary grounded compression
+  // -> round recovery
+  // -> smaller hop
+  // -> soft landing and wobble
+  // -> relaxed blink
+  // -> seamless return.
 
   animations.push({
     name: "idle",
