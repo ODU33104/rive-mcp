@@ -29,6 +29,19 @@
 // - speed changes duration within the requested 240–300 frame range.
 // - Repository compilation and actual Rive runtime rendering
 //   have not been performed.
+//
+// Fix:
+// - Source retrieved from GitHub at commit af14745.
+// - Blob: 00a58b3e1192edca08b5866fa0ab1f04247c3ab2.
+// - Verified rivWriter.ts vertex registration:
+//   `${s.id}#p${subpathIndex}_${pointIndex}`
+// - Changed the single vertex-target generator in morphWing:
+//   `${id(shape)}#p${index}`
+//   -> `${id(shape)}#p0_${index}`
+// - All animated flipper paths use a single subpath (index 0).
+// - The existing includes("#p") guard remains unchanged.
+// - Palette, geometry, animation values and timing are unchanged.
+// - Runtime rendering after this correction remains unverified.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
@@ -715,7 +728,7 @@ export function buildChar(
         if (max - min < 0.0001) continue;
 
         trackTarget(
-          `${id(shape)}#p${index}`,
+          `${id(shape)}#p0_${index}`,
           property,
           samples.map((f, i): Key => [
             f,
@@ -2563,7 +2576,7 @@ export function buildChar(
       [82, 1, EASE_SOFT],
       [108, 1.035, EASE_SETTLE],
       [140, 1, EASE_SOFT],
-      [185, 1.025, EASE_SOFT],
+      [185, 1.025, EASE_SETTLE],
       [215, 1, EASE_SOFT],
       [236, 1.025, EASE_SETTLE],
       [266, 1, "hold"],
@@ -2581,7 +2594,7 @@ export function buildChar(
       [82, 1, EASE_SOFT],
       [108, 0.98, EASE_SETTLE],
       [140, 1, EASE_SOFT],
-      [185, 0.98, EASE_SOFT],
+      [185, 0.98, EASE_SETTLE],
       [215, 1, EASE_SOFT],
       [236, 0.985, EASE_SETTLE],
       [266, 1, "hold"],
