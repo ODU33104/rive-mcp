@@ -7,7 +7,7 @@
 
 ## Mit v0.13 erstellen
 
-50 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.
+58 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.
 
 ```bash
 npx playwright-core install chromium

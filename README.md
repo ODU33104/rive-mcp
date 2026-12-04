@@ -7,7 +7,7 @@
 
 ## Start creating with v0.13
 
-Choose from 50 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
+Choose from 58 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
 ```bash
 npx playwright-core install chromium

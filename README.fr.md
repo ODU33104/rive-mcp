@@ -7,7 +7,7 @@
 
 ## Créer avec v0.13
 
-Choisissez parmi 50 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
+Choisissez parmi 58 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
 
 ```bash
 npx playwright-core install chromium

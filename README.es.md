@@ -7,7 +7,7 @@
 
 ## Empieza a crear con v0.13
 
-Elige entre 50 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
+Elige entre 58 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
 
 ```bash
 npx playwright-core install chromium
