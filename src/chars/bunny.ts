@@ -2,58 +2,54 @@
 // rive-mcp by ODU33104. Original vector character.
 // See LICENSE and AGENTS.md.
 //
-// Round 6
-// Base commit: 5b35c0e
-// Base blob: 12e78175dde20239f2f7fba688b4ffa3f2225c86
+// Round 7
+// Base commit: 7f61a1a
+// Base blob: 14f6af22dc2a4f4662f606b913a97ee2ac7b7a20
 //
 // DESIGN
-// - Preserve Round 5's smooth cubic silhouettes.
-// - Preserve milk-tea fur, pink ears and mint ribbon.
-// - Preserve the seated bunny's proportions and identity.
+// - Preserve the smooth cubic silhouettes from Round 6.
+// - Preserve the milk-tea fur, pink ears and mint ribbon.
+// - Preserve the original seated bunny's proportions.
 //
 // ACTING
-// - Relaxed sniffing.
-// - Curious look with asymmetric eyebrow and ear gestures.
-// - Clearly readable anticipation.
-// - Two small ballistic hops.
-// - Grounded squash and delayed recovery.
-// - Cheerful expression with coordinated cheeks and smile.
-// - Fast eyelid closure and slower reopening.
+// - Quiet breathing and short, irregular sniff bursts.
+// - Clearly readable curious expression.
+// - Grounded anticipation and two small ballistic hops.
+// - Fast landing compression and progressively damped recovery.
+// - Independent ear-base and ear-tip follow-through.
+// - Sustained cheerful expression with raised cheeks.
+// - Coordinated eyes, eyebrows, muzzle and mouth.
+// - Continuous eyelid transitions without premature crossfading.
 //
 // TIMELINE AT SPEED=1
-//   0-25   : relaxed sniffing
-//  26-43   : blink and attention
-//  44-67   : curious expression
-//  68-81   : anticipation
-//  82-110  : main hop
-// 111-146  : landing and recovery
-// 147-196  : cheerful expression
-// 197-207  : second anticipation
-// 208-232  : small hop
-// 233-266  : landing and recovery
-// 267-288  : seamless return
+//   000-034: relaxed breathing and sniffing
+//   035-066: curious attention
+//   067-081: anticipation
+//   082-110: first hop
+//   111-145: landing and recovery
+//   146-196: sustained cheerful expression
+//   197-207: second anticipation
+//   208-232: second hop
+//   233-266: landing and recovery
+//   267-288: seamless return
 //
 // 288 frames / 60 fps / 4.8 seconds at speed=1.
 //
 // IMPLEMENTATION DECISIONS
-// - Main hop begins earlier than Round 5.
-// - Facial acting uses coordinated poses instead of unrelated
-//   small oscillations.
-// - Eyebrows, gaze, cheeks and smile share an acting timeline.
-// - Foot contact is preserved during grounded squash.
-// - Ear layers share one smooth displacement field.
-// - Every vertex target is resolved against actual topology.
+// - Retain the principal Round 6 cubic geometry.
+// - Reduce excessive oscillation following landing.
+// - Preserve the visible separation between mouth and ribbon.
+// - Use one shared continuous deformation field for ear layers.
+// - Sample the actual eye-opening envelope before calculating
+//   eyelid visibility.
+// - Validate all generated vertex references and properties.
 //
 // VERIFICATION
-// - Round 5 GitHub source inspected.
+// - Round 6 source retrieved from GitHub.
 // - This revision has not been compiled or runtime-rendered.
 // - No GitHub writes performed.
 
-import type {
-  SceneSpec,
-  ShapeSpec,
-  TrackSpec,
-} from "../rivWriter.js";
+import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
 type Fill = NonNullable<ShapeSpec["fill"]>;
@@ -67,15 +63,18 @@ type VertexProperty = Extract<
   "x" | "y" | "rotation" | "inDistance" | "outDistance"
 >;
 
-type Key = [number, number, Ease?];
+type Key = [frame: number, value: number, easing?: Ease];
 type XY = readonly [number, number];
 type Vec = { x: number; y: number };
 type Cubic = readonly [Vec, Vec, Vec, Vec];
 
 type Segment = readonly [
-  number, number,
-  number, number,
-  number, number,
+  c1x: number,
+  c1y: number,
+  c2x: number,
+  c2y: number,
+  x: number,
+  y: number,
 ];
 
 const END = 288;
@@ -96,23 +95,23 @@ const E = {
   hold: "hold" as Ease,
 };
 
+const VERTEX_PROPERTIES = new Set<string>([
+  "x",
+  "y",
+  "rotation",
+  "inDistance",
+  "outDistance",
+]);
+
 // ============================================================
 // 01. Numeric helpers
 // ============================================================
 
-function clamp(
-  value: number,
-  lo: number,
-  hi: number,
-): number {
+function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value));
 }
 
-function mix(
-  a: string,
-  b: string,
-  amount: number,
-): string {
+function mix(a: string, b: string, amount: number): string {
   const t = clamp(amount, 0, 1);
 
   return "#" + [1, 3, 5].map((i) => {
@@ -164,8 +163,8 @@ function smootherDerivative(value: number): number {
 // ============================================================
 // 02. Cubic Bezier geometry
 //
-// Explicit cubic segments are retained from Round 5.
-// De Casteljau subdivision preserves their original geometry.
+// Explicit control points preserve the established silhouette.
+// De Casteljau subdivision does not change the original curve.
 // ============================================================
 
 function splitCubic(
@@ -239,6 +238,7 @@ function curvesToPoints(
     const p = current[0];
 
     const outDistance = distance(p, current[1]);
+
     const inDistance = previous
       ? distance(p, previous[2])
       : 0;
@@ -357,7 +357,6 @@ function organic(
 
     const ax = x - previous[0];
     const ay = y - previous[1];
-
     const bx = next[0] - x;
     const by = next[1] - y;
 
@@ -412,11 +411,13 @@ function mirrorX(points: readonly Point[]): Point[] {
   return points.map((p) => ({
     ...p,
     x: -p.x,
+
     ...(p.cubic
       ? {
           cubic: {
             ...p.cubic,
             rotation: 180 - p.cubic.rotation,
+
             ...(p.cubic.inRotation !== undefined
               ? { inRotation: 180 - p.cubic.inRotation }
               : {}),
@@ -447,14 +448,17 @@ function linear(
 ): Gradient {
   return {
     type: "linear",
+
     start: {
       x: -width * 0.36,
       y: offsetY - height * 0.48,
     },
+
     end: {
       x: width * 0.35,
       y: offsetY + height * 0.52,
     },
+
     stops: middle
       ? [
           { color: light, position: 0 },
@@ -479,6 +483,7 @@ function radial(
     type: "radial",
     start: { x, y },
     end: { x: x + radius, y },
+
     stops: [
       { color: center, position: 0 },
       { color: edge, position: 1 },
@@ -489,14 +494,6 @@ function radial(
 // ============================================================
 // 04. Vertex topology validation
 // ============================================================
-
-const VERTEX_PROPERTIES = new Set<string>([
-  "x",
-  "y",
-  "rotation",
-  "inDistance",
-  "outDistance",
-]);
 
 function getSubpaths(
   shape: ShapeSpec,
@@ -629,6 +626,19 @@ function drive(
   );
 }
 
+function mapValues(
+  source: readonly Key[],
+  fn: (value: number, frame: number) => number,
+): Key[] {
+  return source.map(
+    ([f, value, easing]): Key => [
+      f,
+      fn(value, f),
+      easing,
+    ],
+  );
+}
+
 function delay(
   source: readonly Key[],
   frames: number,
@@ -646,17 +656,150 @@ function delay(
   return [...mapped.values()].sort((a, b) => a[0] - b[0]);
 }
 
-function mapValues(
-  source: readonly Key[],
-  fn: (value: number, frame: number) => number,
-): Key[] {
-  return source.map(
-    ([f, value, easing]): Key => [
-      f,
-      fn(value, f),
-      easing,
-    ],
+// Evaluate a cubic timing curve by solving its x-coordinate.
+//
+// This is used for coordinated eyelid geometry and visibility.
+// Both are sampled from the same underlying timing envelope.
+
+function cubicCoordinate(
+  t: number,
+  a: number,
+  b: number,
+): number {
+  const u = 1 - t;
+
+  return (
+    3 * u * u * t * a +
+    3 * u * t * t * b +
+    t * t * t
   );
+}
+
+function evaluateEase(
+  value: number,
+  easing: Ease | undefined,
+): number {
+  const u = clamp(value, 0, 1);
+
+  if (u === 0 || u === 1) return u;
+
+  if (easing === "hold") return 0;
+  if (easing === "linear") return u;
+
+  const curve: readonly number[] = Array.isArray(easing)
+    ? easing
+    : [0.42, 0, 0.58, 1];
+
+  const x1 = curve[0]!;
+  const y1 = curve[1]!;
+  const x2 = curve[2]!;
+  const y2 = curve[3]!;
+
+  let low = 0;
+  let high = 1;
+
+  for (let i = 0; i < 18; i++) {
+    const middle = (low + high) * 0.5;
+
+    if (cubicCoordinate(middle, x1, x2) < u) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+
+  return cubicCoordinate(
+    (low + high) * 0.5,
+    y1,
+    y2,
+  );
+}
+
+function sampleCurve(
+  keys: readonly Key[],
+  frame: number,
+): number {
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+
+  if (!first || !last) {
+    throw new Error("Bunny: empty timing envelope");
+  }
+
+  if (frame <= first[0]) return first[1];
+  if (frame >= last[0]) return last[1];
+
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i]!;
+    const b = keys[i + 1]!;
+
+    if (frame < a[0] || frame > b[0]) continue;
+
+    const u = (frame - a[0]) / (b[0] - a[0]);
+
+    const t = evaluateEase(
+      u,
+      a[2] ?? E.smooth,
+    );
+
+    return a[1] + (b[1] - a[1]) * t;
+  }
+
+  return last[1];
+}
+
+function sampleFrames(
+  keys: readonly Key[],
+): Key[] {
+  const result: Key[] = [];
+
+  for (let f = 0; f <= END; f++) {
+    result.push([
+      f,
+      sampleCurve(keys, f),
+      E.linear,
+    ]);
+  }
+
+  return result;
+}
+
+// Remove only redundant linear samples.
+// Nonlinear authored keys are retained.
+//
+// This avoids producing hundreds of identical keys during
+// held expressions or stationary intervals.
+
+function compactLinear(keys: readonly Key[]): Key[] {
+  if (keys.length <= 2) return [...keys];
+
+  const result: Key[] = [keys[0]!];
+
+  for (let i = 1; i < keys.length - 1; i++) {
+    const a = result[result.length - 1]!;
+    const b = keys[i]!;
+    const c = keys[i + 1]!;
+
+    if (
+      a[2] === "linear" &&
+      b[2] === "linear"
+    ) {
+      const t = (b[0] - a[0]) / (c[0] - a[0]);
+
+      const interpolated =
+        a[1] + (c[1] - a[1]) * t;
+
+      if (Math.abs(interpolated - b[1]) < 1e-7) {
+        continue;
+      }
+    }
+
+    result.push(b);
+  }
+
+  result.push(keys[keys.length - 1]!);
+
+  return result;
 }
 
 // ============================================================
@@ -781,7 +924,13 @@ export function buildChar(
     y = 0,
     extra: Partial<(typeof groups)[number]> = {},
   ): void => {
-    groups.push({ id, parent, x, y, ...extra });
+    groups.push({
+      id,
+      parent,
+      x,
+      y,
+      ...extra,
+    });
   };
 
   const oval = (
@@ -855,10 +1004,8 @@ export function buildChar(
   // ==========================================================
   // 07. Hierarchy
   //
-  // bunny-hop has a ground-level pivot.
-  // The shadow remains outside the hopping hierarchy.
-  // Eye assemblies and their closed lids are independent.
-  // The muzzle stays coherent during sniffing and smiling.
+  // The main squash pivot remains at ground level.
+  // The shadow is independent of the hopping hierarchy.
   // ==========================================================
 
   g("bunny-shadow", "root", -3, 105);
@@ -1053,7 +1200,10 @@ export function buildChar(
   path(
     "bunny-body-silhouette", "bunny-body",
     0, 0, body, C.fur,
-    { fill: furPaint(102, 80), stroke: stroke() },
+    {
+      fill: furPaint(102, 80),
+      stroke: stroke(),
+    },
   );
 
   path(
@@ -1154,7 +1304,10 @@ export function buildChar(
       `bunny-haunch-glow-${suffix}`, "bunny-body",
       side * 31 - 3, 7,
       15, 8, C.furLight,
-      { opacity: 0.3, rotation: side * 19 },
+      {
+        opacity: 0.3,
+        rotation: side * 19,
+      },
     );
   }
 
@@ -1203,7 +1356,10 @@ export function buildChar(
     path(
       `bunny-foot-silhouette-${suffix}`, parent,
       0, 0, foot, C.fur,
-      { fill: furPaint(55, 28), stroke: stroke() },
+      {
+        fill: furPaint(55, 28),
+        stroke: stroke(),
+      },
     );
 
     path(
@@ -1240,7 +1396,7 @@ export function buildChar(
   // ==========================================================
   // 13. Long ears
   //
-  // Main outer and inner curves are identical to Round 5.
+  // Preserve all principal Round 6 cubic curves.
   // ==========================================================
 
   const earOuterL = bezier(
@@ -1309,7 +1465,11 @@ export function buildChar(
       left ? earOuterL : earOuterR,
       C.fur,
       {
-        fill: furPaint(37, outerHeight, -outerHeight * 0.36),
+        fill: furPaint(
+          37,
+          outerHeight,
+          -outerHeight * 0.36,
+        ),
         stroke: stroke(),
       },
     );
@@ -1420,7 +1580,10 @@ export function buildChar(
   path(
     "bunny-head-silhouette", "bunny-head",
     0, 0, head, C.fur,
-    { fill: furPaint(118, 87), stroke: stroke() },
+    {
+      fill: furPaint(118, 87),
+      stroke: stroke(),
+    },
   );
 
   path(
@@ -1460,14 +1623,20 @@ export function buildChar(
     "bunny-forehead-specular", "bunny-head",
     -23, -29,
     20, 6.5, C.creamLight,
-    { opacity: 0.78, rotation: -18 },
+    {
+      opacity: 0.78,
+      rotation: -18,
+    },
   );
 
   oval(
     "bunny-forehead-specular-dot", "bunny-head",
     -7, -33,
     4.8, 3, C.creamLight,
-    { opacity: 0.66, rotation: -13 },
+    {
+      opacity: 0.66,
+      rotation: -13,
+    },
   );
 
   // ==========================================================
@@ -1537,17 +1706,18 @@ export function buildChar(
     oval(
       `bunny-blush-shine-${suffix}`, parent,
       -3, -3, 7.5, 2.3, C.creamLight,
-      { opacity: 0.42, rotation: -12 },
+      {
+        opacity: 0.42,
+        rotation: -12,
+      },
     );
   }
 
   // ==========================================================
   // 16. Eyes and eyelids
   //
-  // Round 5 eye proportions retained.
-  //
-  // A separate cheerful closed-lid curve provides a genuine
-  // smiling expression without changing the neutral design.
+  // The neutral eye design remains unchanged.
+  // Two closed-eye curves provide normal blinking and smiling.
   // ==========================================================
 
   const brow = bezier(
@@ -1599,7 +1769,9 @@ export function buildChar(
       `bunny-eye-iris-${suffix}`, gaze,
       0, 0.4, 12.7, 18.5, C.eye,
       {
-        fill: paint(linear(C.pupil, C.iris, 13, 19, C.eye)),
+        fill: paint(
+          linear(C.pupil, C.iris, 13, 19, C.eye),
+        ),
       },
     );
 
@@ -1670,9 +1842,13 @@ export function buildChar(
   // ==========================================================
   // 17. Muzzle and mouth
   //
-  // The neutral shape is preserved.
-  // The interior and incisors can emerge beneath the muzzle
-  // during the cheerful pose.
+  // The neutral muzzle remains the established Round 6 shape.
+  //
+  // The mouth's maximum vertical extent is limited so that
+  // expressive opening does not expand through the bow tie.
+  //
+  // Teeth are fixed inside the mouth assembly.
+  // The mouth interior itself receives additional shape motion.
   // ==========================================================
 
   const muzzle = bezier(
@@ -1790,9 +1966,6 @@ export function buildChar(
 
   // ==========================================================
   // 18. Heart-shaped nose
-  //
-  // The philtrum remains attached to the lower nose.
-  // It prevents a visible gap during larger sniff gestures.
   // ==========================================================
 
   const nose = bezier(
@@ -1833,7 +2006,10 @@ export function buildChar(
   oval(
     "bunny-nose-highlight", "bunny-nose",
     -2.2, -3.1, 4.4, 2.2, "#FFE6E5",
-    { opacity: 0.84, rotation: -14 },
+    {
+      opacity: 0.84,
+      rotation: -14,
+    },
   );
 
   // ==========================================================
@@ -1933,7 +2109,10 @@ export function buildChar(
       0, 0,
       side < 0 ? paw : mirrorX(paw),
       C.fur,
-      { fill: furPaint(27, 39, 6), stroke: stroke(W.inner) },
+      {
+        fill: furPaint(27, 39, 6),
+        stroke: stroke(W.inner),
+      },
     );
 
     path(
@@ -1993,7 +2172,9 @@ export function buildChar(
     ], 0.26),
     C.ribbonDark,
     {
-      fill: paint(linear(accent, C.ribbonDark, 19, 20)),
+      fill: paint(
+        linear(accent, C.ribbonDark, 19, 20),
+      ),
       stroke: stroke(W.face),
     },
   );
@@ -2012,7 +2193,9 @@ export function buildChar(
     ], 0.26),
     accent,
     {
-      fill: paint(linear(C.ribbonLight, C.ribbonDark, 15, 18)),
+      fill: paint(
+        linear(C.ribbonLight, C.ribbonDark, 15, 18),
+      ),
       stroke: stroke(W.face),
     },
   );
@@ -2062,17 +2245,14 @@ export function buildChar(
   oval(
     "bunny-ribbon-knot-glow", "bunny-ribbon",
     -2, -3, 4.7, 2.6, "#E3FFF2",
-    { opacity: 0.72, rotation: -15 },
+    {
+      opacity: 0.72,
+      rotation: -15,
+    },
   );
 
   // ==========================================================
   // 22. Animation infrastructure
-  //
-  // Preserve speed semantics.
-  // At speed=1, the duration is exactly 288 frames.
-  //
-  // At other speeds, duration is rescaled while fps stays 60.
-  // Duplicate frames after speed conversion are consolidated.
   // ==========================================================
 
   const rate =
@@ -2080,7 +2260,10 @@ export function buildChar(
       ? clamp(speed, 0.1, 8)
       : 1;
 
-  const duration = Math.max(36, Math.round(END / rate));
+  const duration = Math.max(
+    36,
+    Math.round(END / rate),
+  );
 
   const frame = (value: number): number =>
     clamp(
@@ -2200,7 +2383,11 @@ export function buildChar(
       return;
     }
 
-    tracks.push({ target, property, keyframes });
+    tracks.push({
+      target,
+      property,
+      keyframes,
+    });
   };
 
   const vt = (
@@ -2252,77 +2439,76 @@ export function buildChar(
   };
 
   // ==========================================================
-  // 23. Primary acting envelopes
+  // 23. Shared facial acting envelopes
   //
-  // These are shared by multiple facial components.
+  // Curiosity holds long enough to be recognized.
   //
-  // Positive curiosity:
-  // - Left brow rises.
-  // - Eyes open wider.
-  // - Head tilts toward the point of attention.
-  // - Right ear turns outward.
-  //
-  // Positive happiness:
-  // - Cheeks rise.
-  // - Smile corners rise.
-  // - Mouth opens slightly.
-  // - Eyes narrow in coordination with the cheeks.
+  // Happiness begins after the first landing has settled.
+  // The expression is sustained instead of appearing only
+  // as a brief peak between unrelated facial movements.
   // ==========================================================
 
   const curious: Key[] = [
     [0, 0],
+
     [35, 0, E.launch],
-    [43, 0.45, E.settle],
-    [52, 1],
-    [63, 1],
-    [70, 0.65],
-    [79, 0],
-    [147, 0],
-    [155, 0.35],
-    [165, 0.45],
-    [174, 0],
+    [42, 0.60, E.settle],
+    [49, 1],
+    [65, 1],
+    [72, 0.65],
+    [80, 0],
+
+    [145, 0],
+    [152, 0.40],
+    [160, 0.25],
+    [169, 0],
+
     [END, 0],
   ];
 
   const happy: Key[] = [
     [0, 0],
-    [55, 0],
+
+    [56, 0],
     [65, 0.15],
     [79, 0],
-    [87, 0.15],
-    [98, 0.55],
-    [110, 0.30],
-    [117, 0],
-    [139, 0],
-    [150, 0.35],
-    [162, 0.8],
-    [172, 1],
-    [190, 1],
-    [198, 0.65],
-    [207, 0.20],
-    [218, 0.85],
-    [228, 1],
-    [232, 0.65],
-    [238, 0.15],
-    [249, 0.55],
-    [260, 0.22],
-    [274, 0],
+
+    [86, 0.10],
+    [97, 0.55],
+    [108, 0.30],
+    [115, 0],
+
+    [139, 0, E.launch],
+    [146, 0.45],
+    [154, 0.85],
+    [162, 1],
+    [191, 1],
+    [198, 0.82],
+    [205, 0.60],
+
+    [216, 1],
+    [229, 0.90],
+    [232, 0.55],
+    [237, 0.18],
+
+    [247, 0.75],
+    [255, 0.65],
+    [265, 0.25],
+    [277, 0],
+
     [END, 0],
   ];
 
   // ==========================================================
   // 24. Primary hop
   //
-  // Round 5:
-  // 88-114 / 216-238.
+  // Keep the successful timing and approximate heights
+  // from Round 6.
   //
-  // Round 6:
-  // 82-110 / 208-232.
+  // Both trajectories use the same effective gravitational
+  // acceleration because height / duration² is nearly equal.
   //
-  // The first hop has a clearly defined grounded anticipation.
-  // The apex remains compact to preserve top-edge clearance.
-  //
-  // The second hop is shorter and lighter.
+  // A grounded interval separates anticipation and takeoff.
   // ==========================================================
 
   const HOP_A = {
@@ -2334,13 +2520,14 @@ export function buildChar(
   const HOP_B = {
     start: 208,
     end: 232,
-    height: 14,
+    height: 15.4,
   };
 
   const hopHeight = (f: number): number => {
     for (const a of [HOP_A, HOP_B]) {
       if (f >= a.start && f <= a.end) {
         const u = (f - a.start) / (a.end - a.start);
+
         return 4 * a.height * u * (1 - u);
       }
     }
@@ -2348,169 +2535,198 @@ export function buildChar(
     return 0;
   };
 
-  const hop: Key[] = [
-    [0, 0],
-    [HOP_A.start - 1, 0, E.linear],
-  ];
+  const hop: Key[] = [];
 
-  for (let f = HOP_A.start; f <= HOP_A.end; f++) {
+  for (let f = 0; f <= END; f++) {
     hop.push([f, -hopHeight(f), E.linear]);
   }
 
-  hop.push(
-    [HOP_A.end + 1, 0, E.linear],
-    [HOP_B.start - 1, 0, E.linear],
-  );
+  tr("bunny-hop", "y", compactLinear(hop));
 
-  for (let f = HOP_B.start; f <= HOP_B.end; f++) {
-    hop.push([f, -hopHeight(f), E.linear]);
-  }
-
-  hop.push(
-    [HOP_B.end + 1, 0, E.linear],
-    [END, 0],
-  );
-
-  tr("bunny-hop", "y", hop);
-
-  // Grounded anticipation is distinct from airborne stretch.
-  // Landing squash peaks 3 frames after initial contact.
+  // ==========================================================
+  // 25. Squash and stretch
   //
-  // The root pivot is at the feet, so squash does not lift
-  // the character's contact point.
+  // Anticipation:
+  //   Slow compression, faster final push.
+  //
+  // Airborne:
+  //   Short launch stretch, relaxed apex.
+  //
+  // Landing:
+  //   Fast impact compression, then a smaller rebound.
+  //
+  // The rebound amplitude decreases rather than repeatedly
+  // returning to a large positive/negative deformation.
+  // ==========================================================
 
   const squash: Key[] = [
     [0, 0],
 
     [63, 0, E.anticipate],
-    [70, 0.18, E.anticipate],
-    [76, 0.75],
-    [79, 1, E.launch],
-    [82, -0.20, E.settle],
-    [86, -0.42],
-    [93, -0.20],
-    [99, 0.06],
-    [106, -0.05],
-    [110, 0, E.linear],
+    [70, 0.25, E.anticipate],
+    [76, 0.78],
+    [79, 1.0, E.launch],
+
+    [82, -0.18, E.settle],
+    [86, -0.40],
+    [93, -0.12],
+    [99, 0.04],
+    [105, -0.02],
+    [110, 0, E.launch],
 
     [113, 1.08, E.settle],
-    [119, 0.42],
-    [126, -0.18],
-    [134, 0.065],
-    [145, 0],
+    [119, 0.45],
+    [127, -0.15],
+    [136, 0.035],
+    [146, 0],
 
-    [194, 0, E.anticipate],
-    [201, 0.28],
-    [205, 0.76, E.launch],
-    [208, -0.16],
-    [213, -0.28],
-    [220, 0.04],
-    [228, -0.04],
-    [232, 0],
+    [193, 0, E.anticipate],
+    [200, 0.30],
+    [205, 0.78, E.launch],
 
-    [235, 0.84, E.settle],
-    [242, 0.27],
-    [249, -0.12],
-    [256, 0.045],
+    [208, -0.15],
+    [212, -0.28],
+    [220, 0.025],
+    [227, -0.02],
+    [232, 0, E.launch],
+
+    [235, 0.86, E.settle],
+    [242, 0.32],
+    [250, -0.10],
+    [258, 0.025],
     [267, 0],
 
     [END, 0],
   ];
 
-  tr("bunny-hop", "scaleY", drive(squash, 1, -0.155));
+  tr(
+    "bunny-hop",
+    "scaleY",
+    drive(squash, 1, -0.15),
+  );
 
   tr(
     "bunny-hop",
     "scaleX",
     mapValues(
       squash,
-      (v) => Math.pow(1 - 0.155 * v, -0.58),
+      (v) => Math.pow(1 - 0.15 * v, -0.58),
     ),
   );
 
-  // Small rotations occur only during airborne intervals.
-  // Grounded poses retain a stable horizontal contact plane.
-
   tr("bunny-hop", "rotation", [
     [0, 0],
+
     [82, 0],
-    [89, -0.55],
-    [97, 0.55],
-    [105, 0.25],
+    [89, -0.50],
+    [97, 0.45],
+    [105, 0.20],
     [110, 0],
+
     [208, 0],
-    [214, -0.45],
-    [221, 0.45],
-    [228, 0.15],
+    [214, -0.35],
+    [221, 0.35],
+    [228, 0.10],
     [232, 0],
+
     [END, 0],
   ]);
 
   // ==========================================================
-  // 25. Ground shadow
+  // 26. Ground shadow reaction
   //
-  // Contact shadow changes immediately with vertical height.
-  // It does not follow the head, ears or body squash.
+  // Ground contact:
+  //   compact and relatively dark.
+  //
+  // Flight:
+  //   wider and lighter.
+  //
+  // The shadow follows the height, not the facial or ear pose.
   // ==========================================================
 
-  const air = mapValues(
-    hop,
-    (y) => clamp(-y / HOP_A.height, 0, 1),
+  const air = compactLinear(
+    mapValues(
+      hop,
+      (y) => clamp(-y / HOP_A.height, 0, 1),
+    ),
   );
 
-  tr("bunny-shadow", "scaleX", drive(air, 1, 0.16));
-  tr("bunny-shadow", "scaleY", drive(air, 1, 0.10));
+  tr(
+    "bunny-shadow",
+    "scaleX",
+    drive(air, 1, 0.14),
+  );
+
+  tr(
+    "bunny-shadow",
+    "scaleY",
+    drive(air, 1, 0.08),
+  );
 
   tr(
     "bunny-shadow-wide",
     "opacity",
-    drive(air, shadowWide, -shadowWide * 0.10),
+    drive(air, shadowWide, -shadowWide * 0.22),
   );
 
   tr(
     "bunny-shadow-soft",
     "opacity",
-    drive(air, shadowSoft, -shadowSoft * 0.27),
+    drive(air, shadowSoft, -shadowSoft * 0.40),
   );
 
   tr(
     "bunny-shadow-mid",
     "opacity",
-    drive(air, shadowMid, -shadowMid * 0.72),
+    drive(air, shadowMid, -shadowMid * 0.76),
   );
 
   tr(
     "bunny-shadow-contact",
     "opacity",
-    drive(air, shadowContact, -shadowContact * 0.98),
+    mapValues(
+      air,
+      (v) => shadowContact * Math.pow(1 - v, 2.1),
+    ),
   );
 
   // ==========================================================
-  // 26. Breathing
-  //
-  // A quiet body motion supports rather than competes
-  // with the primary performance.
+  // 27. Breathing
   // ==========================================================
 
   const breath: Key[] = [
     [0, 0],
-    [24, 1],
-    [48, 0],
-    [59, 0.35],
-    [68, 0],
+
+    [23, 1],
+    [46, 0],
+    [58, 0.35],
+    [67, 0],
+
     [110, 0],
-    [137, 0.45],
-    [150, 0],
-    [174, 1],
-    [196, 0],
+    [136, 0.38],
+    [146, 0],
+
+    [169, 1],
+    [193, 0],
+
     [232, 0],
-    [257, 0.60],
+    [257, 0.55],
     [277, 0],
+
     [END, 0],
   ];
 
-  tr("bunny-body", "scaleX", drive(breath, 1, 0.018));
-  tr("bunny-body", "scaleY", drive(breath, 1, 0.026));
+  tr(
+    "bunny-body",
+    "scaleX",
+    drive(breath, 1, 0.018),
+  );
+
+  tr(
+    "bunny-body",
+    "scaleY",
+    drive(breath, 1, 0.026),
+  );
 
   tr(
     "bunny-belly",
@@ -2519,138 +2735,158 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 27. Head follow-through
+  // 28. Head follow-through
   //
-  // The head moves after attention begins.
-  // During launch, the head briefly lags behind the body.
-  // During landing, it reaches its lowest point later
-  // than the main squash.
+  // First landing:
+  //   root compression peak: 113
+  //   head compression peak: 116
+  //   ear-base response:     120 / 125
+  //   ear-tip response:      123 / 129
+  //
+  // Second landing:
+  //   root compression peak: 235
+  //   head compression peak: 238
+  //   ear-base response:     241 / 245
+  //   ear-tip response:      244 / 249
   // ==========================================================
 
   tr("bunny-head", "y", [
     [0, -103],
+
     [22, -104.2],
     [33, -103],
 
-    [43, -104],
-    [54, -105.8],
-    [66, -105.2],
+    [42, -104.4],
+    [52, -106.0],
+    [65, -105.4],
 
     [73, -102],
     [79, -99.5],
-    [84, -98.5],
-    [90, -102.7],
-    [96, -103.5],
-    [103, -104.5],
+    [84, -98.8],
+    [90, -102.8],
+    [97, -104.2],
+    [104, -104.0],
     [110, -103],
 
-    [116, -97.5, E.settle],
-    [123, -101],
-    [130, -105],
-    [138, -102.4],
+    [116, -97.7, E.settle],
+    [123, -101.4],
+    [130, -104.8],
+    [139, -102.7],
     [147, -103],
 
-    [158, -104.8],
-    [171, -105.7],
-    [185, -105.0],
-    [196, -103],
+    [155, -104.8],
+    [166, -105.6],
+    [191, -105.2],
+    [199, -103],
 
-    [205, -100.0],
+    [205, -100.2],
     [211, -99.8],
     [218, -103.8],
-    [224, -104.5],
+    [225, -104.3],
     [232, -103],
 
-    [238, -98.8],
-    [246, -104],
-    [256, -102.6],
-    [269, -103],
+    [238, -98.9],
+    [246, -103.9],
+    [255, -102.8],
+    [267, -103],
+
     [END, -103],
   ]);
 
   tr("bunny-head", "rotation", [
     [0, 0],
+
     [19, -0.8],
     [33, 0],
 
-    [41, -1.5],
-    [50, -5.5],
-    [58, -7.5],
-    [67, -6.2],
-    [76, -2],
+    [40, -1.5],
+    [49, -5.8],
+    [57, -8.0],
+    [66, -7.2],
+    [76, -2.2],
 
     [82, -1.0],
-    [87, -2.3],
-    [97, 1.5],
-    [105, 0.8],
+    [87, -1.8],
+    [97, 1.4],
+    [105, 0.65],
     [110, 0],
 
-    [117, -2.8],
-    [126, 1.4],
-    [135, -0.5],
+    [117, -2.5],
+    [127, 1.05],
+    [137, -0.3],
     [146, 0],
 
-    [154, 1.2],
-    [165, 5.5],
-    [177, 7.0],
-    [189, 5.8],
+    [153, 2.0],
+    [164, 6.0],
+    [174, 7.0],
+    [190, 6.0],
     [199, 1.5],
 
     [208, -0.5],
-    [215, -1.6],
-    [222, 1.2],
+    [215, -1.3],
+    [222, 1.1],
     [232, 0],
 
-    [239, -1.9],
-    [249, 0.7],
-    [260, 0],
+    [239, -1.7],
+    [249, 0.55],
+    [261, 0],
+
     [END, 0],
   ]);
 
   const headImpact: Key[] = [
     [0, 0],
+
     [79, 0],
-    [86, 0.16],
-    [98, -0.10],
+    [86, 0.12],
+    [98, -0.08],
     [110, 0],
+
     [116, 1],
-    [126, -0.25],
-    [136, 0.08],
-    [147, 0],
+    [125, 0.30],
+    [132, -0.18],
+    [140, 0.025],
+    [149, 0],
+
     [205, 0],
-    [215, -0.12],
+    [215, -0.09],
     [232, 0],
+
     [238, 0.68],
-    [249, -0.17],
-    [261, 0],
+    [246, 0.18],
+    [254, -0.10],
+    [265, 0],
+
     [END, 0],
   ];
 
   tr(
-    "bunny-head", "scaleY",
+    "bunny-head",
+    "scaleY",
     drive(headImpact, 1, -0.044),
   );
 
   tr(
-    "bunny-head", "scaleX",
-    drive(headImpact, 1, 0.03),
+    "bunny-head",
+    "scaleX",
+    drive(headImpact, 1, 0.030),
   );
 
   // ==========================================================
-  // 28. Ear acting
+  // 29. Ear-base acting
   //
-  // Round 6 uses deliberate asymmetry, readable holds,
-  // and staggered recovery instead of continuous fluttering.
+  // The curiosity gesture is sustained.
   //
-  // The curious pose is intentionally sustained through
-  // frames 52-67.
+  // During landing, each ear first continues its motion,
+  // overshoots, then returns with successively smaller
+  // amplitudes.
   //
-  // The left ear responds first; the right ear follows.
-  // The ear tips follow both base rotations.
+  // Left and right ear response times differ by 4-6 frames.
   // ==========================================================
 
   const earActionL: Key[] = [
     [0, 0],
+
     [8, 0],
     [14, -3.2],
     [21, 1.4],
@@ -2659,29 +2895,29 @@ export function buildChar(
     [36, 0, E.launch],
     [41, 7],
     [47, -13, E.settle],
-    [53, -8],
-    [65, -8],
-    [72, -2],
+    [53, -9],
+    [66, -9],
+    [73, -4],
 
-    [78, -3],
+    [79, -3],
     [82, -5],
     [89, -14],
-    [97, -23],
+    [97, -22],
     [104, -15],
     [110, -6],
 
-    [115, 8],
-    [120, 12],
-    [127, -10],
-    [134, 4.2],
-    [142, -1.5],
-    [151, 0],
+    [115, 5],
+    [120, 12, E.settle],
+    [128, -6.2],
+    [136, 2.8],
+    [144, -0.9],
+    [153, 0],
 
-    [157, 2.5],
-    [165, 10],
-    [181, 11],
-    [190, 7],
-    [198, 0],
+    [158, 3.5],
+    [166, 10.5],
+    [178, 11],
+    [191, 9],
+    [198, 3],
 
     [205, -3],
     [213, -10],
@@ -2689,15 +2925,18 @@ export function buildChar(
     [228, -10],
     [232, -4],
 
-    [239, 8],
-    [246, -6],
-    [254, 2.1],
-    [266, 0],
+    [237, 3],
+    [241, 8],
+    [249, -4.1],
+    [257, 1.5],
+    [269, 0],
+
     [END, 0],
   ];
 
   const earActionR: Key[] = [
     [0, 0],
+
     [14, 0],
     [20, 3],
     [27, -1.2],
@@ -2707,38 +2946,40 @@ export function buildChar(
     [46, -6],
     [54, 19, E.settle],
     [61, 27],
-    [67, 25],
-    [74, 8],
+    [68, 27],
+    [75, 10],
 
     [81, 3],
     [86, 6],
     [94, 15],
-    [102, 26],
+    [102, 25],
     [109, 20],
-    [115, 8],
+    [115, 9],
 
-    [121, -8],
-    [126, -11],
-    [133, 12],
-    [140, -4.5],
-    [148, 1.8],
-    [158, 0],
+    [120, -3],
+    [125, -12, E.settle],
+    [133, 6.5],
+    [141, -2.9],
+    [149, 0.9],
+    [159, 0],
 
-    [164, -1],
-    [173, 16],
-    [185, 24],
-    [194, 16],
-    [201, 2],
+    [164, 1.5],
+    [173, 17],
+    [183, 24],
+    [194, 22],
+    [201, 3],
 
     [211, 3],
     [219, 13],
     [227, 19],
     [235, 10],
 
-    [242, -7],
-    [249, 7.5],
-    [258, -2.2],
-    [270, 0],
+    [240, -2],
+    [245, -8.5],
+    [253, 4.3],
+    [261, -1.5],
+    [273, 0],
+
     [END, 0],
   ];
 
@@ -2756,31 +2997,34 @@ export function buildChar(
 
   const earCompression: Key[] = [
     [0, 0],
+
     [37, 0],
     [48, 0.25],
-    [65, 0.15],
-    [76, 0],
+    [65, 0.18],
+    [77, 0],
 
     [82, 0],
-    [91, 0.55],
-    [100, 1],
-    [110, 0.35],
+    [91, 0.50],
+    [100, 0.95],
+    [110, 0.32],
 
-    [118, -0.24],
-    [127, 0.58],
-    [136, -0.10],
-    [150, 0],
+    [120, -0.25],
+    [128, 0.42],
+    [137, -0.12],
+    [149, 0],
 
-    [164, 0.12],
-    [180, 0.28],
+    [164, 0.15],
+    [180, 0.26],
     [196, 0],
 
     [208, 0],
-    [221, 0.66],
-    [232, 0.25],
-    [240, -0.18],
-    [249, 0.38],
-    [262, 0],
+    [221, 0.64],
+    [232, 0.22],
+
+    [241, -0.16],
+    [249, 0.28],
+    [258, -0.07],
+    [268, 0],
 
     [END, 0],
   ];
@@ -2805,96 +3049,93 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 29. Shared continuous ear deformation
+  // 30. Ear-tip follow-through
+  //
+  // All ear layers share a C2-continuous displacement field.
   //
   // x' = x + delta * smootherStep(u)
   //
-  // Every layer receives the same deformation field.
-  // Base positions are unchanged.
-  // Tangents are transformed by the field's Jacobian.
+  // The ear base is fixed. The tip responds after the base.
   //
-  // Detached vertices:
-  //   x only.
-  //
-  // Mirrored vertices:
-  //   x and rotation.
-  //
-  // Asymmetric vertices:
-  //   x, rotation, inDistance, outDistance.
-  //
-  // No outRotation, inRotation or distance tracks.
+  // Only valid vertex properties are emitted.
   // ==========================================================
 
   const bendL: Key[] = [
     [0, 0],
+
     [12, 0],
     [18, -2.1],
     [26, 0],
 
     [42, 0],
     [51, -6.0],
-    [59, -3.2],
-    [67, -3.0],
-    [77, 0],
+    [59, -3.4],
+    [68, -3.4],
+    [78, 0],
 
     [86, 0],
-    [94, -5.8],
-    [103, -9.2],
-    [111, -4.0],
+    [94, -5.6],
+    [103, -9.0],
+    [112, -4.1],
 
-    [120, 7.0],
-    [129, -4.8],
-    [138, 1.6],
-    [149, 0],
+    [123, 7.0],
+    [132, -3.7],
+    [141, 1.25],
+    [151, 0],
 
     [160, 0],
-    [172, 4.0],
-    [185, 4.0],
-    [198, 0],
+    [172, 4.2],
+    [192, 4.2],
+    [202, 0],
 
     [212, 0],
-    [224, -7.0],
-    [233, -3.0],
-    [243, 5.0],
-    [252, -2.0],
-    [265, 0],
+    [224, -6.8],
+    [234, -3.2],
+
+    [244, 4.7],
+    [253, -2.1],
+    [262, 0.65],
+    [273, 0],
 
     [END, 0],
   ];
 
   const bendR: Key[] = [
     [0, 0],
+
     [18, 0],
     [24, 2.0],
     [33, 0],
 
     [48, 0],
     [59, 7.5],
-    [66, 8.0],
-    [74, 3.0],
-    [82, 0],
+    [68, 8.0],
+    [76, 3.0],
+    [84, 0],
 
     [91, 0],
-    [100, 5.2],
-    [108, 9.0],
-    [116, 3.5],
+    [100, 5.0],
+    [109, 8.8],
+    [118, 3.6],
 
-    [126, -6.5],
-    [135, 4.5],
-    [144, -1.5],
-    [157, 0],
+    [129, -6.7],
+    [138, 3.6],
+    [147, -1.2],
+    [158, 0],
 
     [166, 0],
     [179, 6.0],
-    [190, 5.5],
-    [203, 0],
+    [194, 5.7],
+    [205, 0],
 
     [217, 0],
-    [229, 7.0],
+    [229, 6.8],
     [239, 2.8],
-    [248, -4.5],
-    [257, 1.6],
-    [270, 0],
+
+    [249, -4.6],
+    [258, 2.0],
+    [266, -0.6],
+    [277, 0],
 
     [END, 0],
   ];
@@ -2936,7 +3177,8 @@ export function buildChar(
         const nx = tx + delta * slope * ty;
         const ny = ty;
 
-        const angle = Math.atan2(ny, nx) * 180 / Math.PI;
+        const angle =
+          Math.atan2(ny, nx) * 180 / Math.PI;
 
         return {
           rotation:
@@ -2950,7 +3192,10 @@ export function buildChar(
       if (supportsVertexProperty(p, "rotation")) {
         vt(
           id, si, pi, "rotation",
-          mapValues(keys, (v) => tangent(v).rotation),
+          mapValues(
+            keys,
+            (v) => tangent(v).rotation,
+          ),
         );
       }
 
@@ -2966,7 +3211,10 @@ export function buildChar(
 
         vt(
           id, si, pi, property,
-          mapValues(keys, (v) => base * tangent(v).scale),
+          mapValues(
+            keys,
+            (v) => base * tangent(v).scale,
+          ),
         );
       }
     });
@@ -2993,57 +3241,61 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 30. Hind foot contact
+  // 31. Hind-foot contact
   //
-  // Foot scaleY and y are linked:
+  // On the ground:
   //
-  //   y = -12 * scaleY
+  // y = -12 * scaleY
   //
-  // Therefore the lowest point of the foot stays at y=0
-  // during grounded squash.
+  // The lowest point of the foot remains at the ground pivot.
   //
-  // Airborne lift is added independently.
-  // Foot rotation is restricted to the middle of each hop.
+  // Airborne foot lift is sampled from the same hop trajectory
+  // instead of relying on independently interpolated peaks.
   // ==========================================================
 
   const footSquash: Key[] = [
     [0, 1],
+
     [63, 1],
     [72, 0.98],
     [79, 0.925],
 
     [82, 1],
     [89, 1.025],
-    [96, 1.045],
-    [103, 1.018],
+    [96, 1.035],
+    [103, 1.015],
     [110, 1],
 
-    [114, 0.90],
+    [114, 0.905],
     [121, 0.975],
-    [129, 1.018],
+    [129, 1.012],
     [143, 1],
 
-    [194, 1],
-    [201, 0.98],
+    [193, 1],
+    [200, 0.98],
     [205, 0.95],
 
     [208, 1],
-    [214, 1.022],
-    [220, 1.03],
+    [214, 1.020],
+    [220, 1.025],
     [226, 1.01],
     [232, 1],
 
-    [236, 0.93],
-    [246, 1.012],
+    [236, 0.935],
+    [246, 1.008],
     [260, 1],
+
     [END, 1],
   ];
+
+  const sampledFootSquash = sampleFrames(footSquash);
 
   for (const [suffix, side] of SIDES) {
     const id = `bunny-foot-${suffix}`;
 
     tr(id, "rotation", [
       [0, 0],
+
       [82, 0],
       [88, 0],
       [94, side * 5.5],
@@ -3056,79 +3308,94 @@ export function buildChar(
       [219, side * 4.5],
       [225, 0],
       [232, 0],
+
       [END, 0],
     ]);
 
-    tr(id, "scaleY", footSquash);
+    tr(
+      id,
+      "scaleY",
+      compactLinear(sampledFootSquash),
+    );
 
     tr(
-      id, "scaleX",
-      mapValues(
-        footSquash,
-        (v) => 1 + (1 - v) * 0.55,
+      id,
+      "scaleX",
+      compactLinear(
+        mapValues(
+          sampledFootSquash,
+          (v) => 1 + (1 - v) * 0.55,
+        ),
       ),
     );
 
     tr(
-      id, "y",
-      mapValues(
-        footSquash,
-        (v, f) => {
-          const lift =
-            -3.1 * hopHeight(f) / HOP_A.height;
+      id,
+      "y",
+      compactLinear(
+        mapValues(
+          sampledFootSquash,
+          (v, f) => {
+            const lift =
+              -3.0 * hopHeight(f) / HOP_A.height;
 
-          return -12 * v + lift;
-        },
+            return -12 * v + lift;
+          },
+        ),
       ),
     );
   }
 
   // ==========================================================
-  // 31. Front paw acting
+  // 32. Front-paw acting
   //
-  // Front paws prepare before launch and tuck in during flight.
-  // Landing begins in the body, with paw settling afterward.
-  // The happy pose lifts the paws slightly toward the chest.
+  // The front paws tuck during flight.
+  // During the cheerful expression they are brought slightly
+  // inward, toward the chest.
+  //
+  // Their landing recovery is delayed but not exaggerated.
   // ==========================================================
 
   const pawAction: Key[] = [
     [0, 0],
+
     [24, 0.8],
     [40, 0],
-
     [49, 1.8],
-    [63, 2.4],
+    [64, 2.4],
 
     [70, 4],
     [79, 8],
     [86, 6],
-    [97, 15],
-    [104, 11],
+    [97, 14],
+    [104, 10],
     [110, 5],
 
-    [116, -5.5],
-    [125, 5.6],
-    [134, -1.5],
+    [117, -5.0],
+    [126, 3.7],
+    [136, -0.9],
     [147, 0],
 
-    [156, 3],
-    [168, 7],
-    [186, 8],
-    [197, 3],
+    [155, 4],
+    [166, 9],
+    [190, 9],
+    [198, 4],
 
     [205, 6],
     [214, 10],
-    [222, 13],
+    [222, 12.5],
     [232, 5],
 
-    [239, -4.8],
-    [249, 3.5],
+    [239, -4.3],
+    [249, 2.5],
     [262, 0],
+
     [END, 0],
   ];
 
   const pawLift: Key[] = [
     [0, 0],
+
     [45, 0],
     [56, -0.8],
     [65, -0.8],
@@ -3136,25 +3403,26 @@ export function buildChar(
     [72, -1.2],
     [79, -1.5],
     [87, -3],
-    [97, -5.0],
-    [104, -4.0],
+    [97, -4.8],
+    [104, -3.8],
     [110, -1.5],
 
-    [117, 1.4],
-    [127, -0.8],
+    [117, 1.3],
+    [127, -0.55],
     [145, 0],
 
-    [155, -1],
-    [170, -2.3],
-    [188, -2.2],
-    [198, -0.5],
+    [154, -1.1],
+    [168, -2.8],
+    [190, -2.8],
+    [198, -0.8],
 
     [205, -1.0],
-    [220, -3.8],
+    [220, -3.7],
     [230, -1.6],
-    [239, 1.2],
-    [249, -0.5],
-    [262, 0],
+
+    [239, 1.1],
+    [249, -0.4],
+    [263, 0],
 
     [END, 0],
   ];
@@ -3165,7 +3433,11 @@ export function buildChar(
     tr(
       `bunny-paw-${suffix}`,
       "rotation",
-      drive(delay(pawAction, offset), -side * 9, -side),
+      drive(
+        delay(pawAction, offset),
+        -side * 9,
+        -side,
+      ),
     );
 
     tr(
@@ -3173,19 +3445,28 @@ export function buildChar(
       "y",
       drive(delay(pawLift, offset), -7, 1),
     );
+
+    tr(
+      `bunny-paw-${suffix}`,
+      "x",
+      drive(
+        delay(happy, offset),
+        side * 24,
+        -side * 1.4,
+      ),
+    );
   }
 
   // ==========================================================
-  // 32. Nose acting
+  // 33. Nose acting
   //
-  // Each sniff burst has:
-  // - Quick lift.
-  // - Brief peak.
-  // - Slightly slower release.
+  // Keep the sniff readable but smaller than a facial pose.
   //
-  // Nose movement is smaller during landing and flight.
-  // The muzzle follows one frame later.
-  // Whiskers follow two or three frames later.
+  // Nose movement leads the muzzle by one frame.
+  // Whiskers follow with an additional delay.
+  //
+  // Unlike the previous revision, the nose has a quiet
+  // interval during the sustained closed-eye smile.
   // ==========================================================
 
   const sniff: Key[] = [
@@ -3195,9 +3476,11 @@ export function buildChar(
     [8, 0.95, E.settle],
     [10, 1],
     [14, 0.08, E.launch],
+
     [17, 0.90],
     [19, 0.96],
     [23, 0.10, E.launch],
+
     [26, 0.72],
     [31, 0],
 
@@ -3205,11 +3488,12 @@ export function buildChar(
     [46, 0.90],
     [49, 0.98],
     [54, 0.10, E.launch],
+
     [57, 0.78],
     [63, 0],
 
     [68, 0],
-    [72, 0.55],
+    [72, 0.50],
     [77, 0],
 
     [130, 0],
@@ -3218,18 +3502,16 @@ export function buildChar(
     [143, 0.90],
     [148, 0],
 
-    [155, 0, E.launch],
-    [159, 0.95],
-    [162, 1],
-    [166, 0.12],
-    [170, 0.86],
-    [174, 0.08],
-    [178, 0.75],
-    [184, 0],
+    [153, 0, E.launch],
+    [157, 0.82],
+    [160, 0.90],
+    [165, 0],
 
-    [190, 0],
-    [194, 0.72],
-    [199, 0],
+    [184, 0],
+    [188, 0.55],
+    [193, 0.10],
+    [197, 0.65],
+    [202, 0],
 
     [247, 0],
     [251, 0.82],
@@ -3242,50 +3524,75 @@ export function buildChar(
     [END, 0],
   ];
 
-  tr("bunny-nose", "y", drive(sniff, -3, -2.5));
-  tr("bunny-nose", "scaleX", drive(sniff, 1, 0.20));
-  tr("bunny-nose", "scaleY", drive(sniff, 1, -0.24));
+  tr(
+    "bunny-nose",
+    "y",
+    drive(sniff, -3, -2.25),
+  );
 
-  tr("bunny-nose", "x", [
+  tr(
+    "bunny-nose",
+    "scaleX",
+    drive(sniff, 1, 0.15),
+  );
+
+  tr(
+    "bunny-nose",
+    "scaleY",
+    drive(sniff, 1, -0.18),
+  );
+
+  const noseX: Key[] = [
     [0, 0],
+
     [5, 0],
-    [9, -0.50],
-    [18, 0.50],
-    [27, -0.35],
+    [9, -0.40],
+    [18, 0.42],
+    [27, -0.28],
     [32, 0],
 
     [42, 0],
-    [47, -0.45],
-    [57, 0.35],
+    [47, -0.35],
+    [57, 0.30],
     [63, 0],
 
     [130, 0],
-    [135, -0.35],
-    [143, 0.45],
+    [135, -0.28],
+    [143, 0.35],
     [148, 0],
 
-    [155, 0],
-    [160, -0.45],
-    [170, 0.50],
-    [178, -0.28],
+    [153, 0],
+    [159, -0.35],
+    [165, 0],
+
     [184, 0],
+    [189, 0.26],
+    [197, -0.30],
+    [202, 0],
 
     [247, 0],
-    [251, 0.35],
-    [259, -0.45],
-    [267, 0.25],
+    [251, 0.30],
+    [259, -0.38],
+    [267, 0.20],
     [273, 0],
+
     [END, 0],
-  ]);
+  ];
+
+  tr("bunny-nose", "x", noseX);
 
   const muzzleSniff = delay(sniff, 1);
 
-  tr("bunny-sniff", "y", drive(muzzleSniff, 19, -0.75));
+  tr(
+    "bunny-sniff",
+    "y",
+    drive(muzzleSniff, 19, -0.75),
+  );
 
   tr(
     "bunny-sniff",
     "scaleX",
-    drive(muzzleSniff, 1, 0.045),
+    drive(muzzleSniff, 1, 0.042),
   );
 
   tr(
@@ -3294,22 +3601,73 @@ export function buildChar(
     drive(muzzleSniff, 1, -0.035),
   );
 
-  // The philtrum is an open cubic line.
-  // Move its upper endpoint with the nose, keeping its lower
-  // endpoint near the smile's central junction.
+  // ==========================================================
+  // 34. Nose-to-mouth connection
+  //
+  // Compute the philtrum's upper attachment from the actual
+  // nose translation and scale.
+  //
+  // Nose tip in nose-local coordinates: y = 4.2
+  //
+  // Philtrum shape offset: y = -1
+  //
+  // The upper endpoint follows the tip with a small overlap.
+  // The lower endpoint remains near the smile junction.
+  // ==========================================================
+
+  const sampledSniff = sampleFrames(sniff);
+  const sampledNoseX = sampleFrames(noseX);
 
   visitVertices("bunny-philtrum", (p, si, pi) => {
     const u = clamp((0.6 - p.y) / 3.1, 0, 1);
     const weight = smootherStep(u);
 
-    if (weight <= 0.001) return;
+    if (weight < 1e-6) return;
+
+    const xKeys: Key[] = [];
+    const yKeys: Key[] = [];
+
+    for (let f = 0; f <= END; f++) {
+      const amount = sampledSniff[f]![1];
+      const dx = sampledNoseX[f]![1];
+
+      const noseY = -3 - 2.25 * amount;
+      const noseScaleY = 1 - 0.18 * amount;
+
+      const noseTipY =
+        noseY + 4.2 * noseScaleY;
+
+      const restTipY = -3 + 4.2;
+
+      const dy = noseTipY - restTipY;
+
+      xKeys.push([
+        f,
+        p.x + dx * weight,
+        E.linear,
+      ]);
+
+      yKeys.push([
+        f,
+        p.y + dy * weight,
+        E.linear,
+      ]);
+    }
+
+    vt(
+      "bunny-philtrum",
+      si,
+      pi,
+      "x",
+      compactLinear(xKeys),
+    );
 
     vt(
       "bunny-philtrum",
       si,
       pi,
       "y",
-      drive(sniff, p.y, -3.35 * weight),
+      compactLinear(yKeys),
     );
   });
 
@@ -3322,37 +3680,36 @@ export function buildChar(
     tr(
       `bunny-muzzle-${suffix}`,
       "scaleX",
-      drive(keys, 1, 0.058),
+      drive(keys, 1, 0.052),
     );
 
     tr(
       `bunny-muzzle-${suffix}`,
       "scaleY",
-      drive(keys, 1, -0.07),
+      drive(keys, 1, -0.065),
     );
 
     tr(
       `bunny-whiskers-${suffix}`,
       "rotation",
-      drive(delay(keys, 1), 0, -side * 12),
+      drive(delay(keys, 1), 0, -side * 10),
     );
 
     tr(
       `bunny-whiskers-${suffix}`,
       "y",
-      drive(keys, 18, -1.2),
+      drive(keys, 18, -1.0),
     );
   }
 
   // ==========================================================
-  // 33. Gaze
+  // 35. Gaze
   //
-  // Larger, readable direction changes.
-  // A short saccade precedes each head movement.
-  // The gaze then holds rather than oscillating.
+  // The gaze begins changing before the head turns.
+  // The pupil then holds its target.
   //
-  // The iris remains inside the neutral eye-white boundary
-  // by limiting the horizontal and vertical displacement.
+  // Horizontal gaze displacement remains bounded to avoid
+  // pushing the iris outside the eye-white silhouette.
   // ==========================================================
 
   const gazeX: Key[] = [
@@ -3366,145 +3723,156 @@ export function buildChar(
 
     [36, 0, E.settle],
     [40, -2.25],
-    [65, -2.25],
-    [71, -1.4],
-    [79, 0],
+    [66, -2.25],
+    [73, -1.1],
+    [80, 0],
 
     [82, 0],
-    [89, 0.7],
-    [99, 0.9],
+    [89, 0.6],
+    [99, 0.8],
     [110, 0],
 
-    [145, 0, E.settle],
-    [149, 2.25],
-    [169, 2.25],
-    [179, 1.5],
-    [191, 0.7],
-    [201, 0],
+    [141, 0, E.settle],
+    [146, 2.15],
+    [162, 2.15],
+    [170, 0.9],
+    [185, 0.9],
+    [195, 0.15],
+    [202, 0],
 
     [208, 0],
-    [216, 0.8],
-    [226, 0.6],
+    [216, 0.65],
+    [226, 0.50],
     [232, 0],
 
-    [253, 0, E.settle],
-    [257, -0.9],
-    [268, 0],
+    [246, 0, E.settle],
+    [251, -0.8],
+    [266, -0.3],
+    [276, 0],
+
     [END, 0],
   ];
 
   const gazeY: Key[] = [
     [0, 0],
+
     [8, 0],
     [11, -0.3],
     [24, -0.3],
     [34, 0],
 
     [36, 0],
-    [40, -0.9],
-    [65, -0.9],
-    [79, 0],
+    [40, -0.8],
+    [66, -0.8],
+    [80, 0],
 
     [82, 0],
-    [91, -0.8],
-    [101, -0.5],
-    [110, 0.5],
+    [91, -0.7],
+    [101, -0.45],
+    [110, 0.40],
     [129, 0],
 
-    [145, 0],
-    [149, -0.65],
-    [169, -0.65],
-    [191, 0],
-    [201, 0],
+    [141, 0],
+    [146, -0.6],
+    [162, -0.6],
+    [170, -0.2],
+    [185, -0.2],
+    [202, 0],
 
     [208, 0],
-    [217, -0.6],
-    [232, 0.35],
+    [217, -0.5],
+    [232, 0.30],
     [250, 0],
+
     [END, 0],
   ];
 
   for (const [suffix, side] of SIDES) {
+    const gaze = `bunny-gaze-${suffix}`;
+
     tr(
-      `bunny-gaze-${suffix}`,
+      gaze,
       "x",
       drive(gazeX, -side * 0.3, 1),
     );
 
-    tr(`bunny-gaze-${suffix}`, "y", gazeY);
+    tr(gaze, "y", gazeY);
 
     tr(
-      `bunny-gaze-${suffix}`,
+      gaze,
       "scaleX",
-      drive(curious, 1, -0.025),
+      drive(curious, 1, -0.035),
     );
 
     tr(
-      `bunny-gaze-${suffix}`,
+      gaze,
       "scaleY",
       drive(curious, 1, -0.025),
     );
   }
 
   // ==========================================================
-  // 34. Mouth acting
+  // 36. Mouth acting and clearance
   //
-  // Round 5's smile activity changed the mouth only slightly.
+  // The mouth is opened more horizontally than vertically.
+  // This preserves the small rabbit mouth instead of turning
+  // it into an oversized open-mouth expression.
   //
-  // Round 6 separates the happy expression from the small
-  // sniff deformation. The smile has a sustained apex.
-  //
-  // Mouth scaling is anchored near its upper edge.
+  // Its lower edge remains above the ribbon's central knot.
+  // The bow tie receives only a small downward compensation
+  // during the strongest smile.
   // ==========================================================
 
   const mouthOpen: Key[] = [
     [0, 0],
 
     [40, 0],
-    [49, 0.16],
-    [64, 0.16],
+    [49, 0.12],
+    [64, 0.12],
     [75, 0],
 
     [87, 0],
-    [97, 0.50],
-    [105, 0.40],
-    [110, 0.15],
+    [97, 0.40],
+    [105, 0.30],
+    [110, 0.10],
     [117, 0],
 
-    [145, 0],
-    [155, 0.25],
-    [166, 0.75],
-    [176, 1],
-    [188, 1],
-    [196, 0.55],
-    [207, 0.1],
+    [139, 0],
+    [147, 0.30],
+    [156, 0.72],
+    [165, 1],
+    [190, 1],
+    [198, 0.65],
+    [205, 0.28],
 
-    [217, 0.65],
-    [224, 0.90],
-    [232, 0.40],
+    [216, 0.88],
+    [227, 0.90],
+    [232, 0.42],
     [239, 0],
 
-    [248, 0.30],
-    [261, 0],
+    [247, 0.45],
+    [256, 0.30],
+    [270, 0],
+
     [END, 0],
   ];
 
   tr(
     "bunny-mouth",
-    "scaleY",
-    drive(mouthOpen, 1, 0.56),
+    "scaleX",
+    drive(mouthOpen, 1, 0.18),
   );
 
   tr(
     "bunny-mouth",
-    "scaleX",
-    drive(mouthOpen, 1, 0.10),
+    "scaleY",
+    drive(mouthOpen, 1, 0.25),
   );
 
   tr(
     "bunny-mouth",
     "y",
-    drive(mouthOpen, 4, 0.65),
+    drive(mouthOpen, 4, -0.40),
   );
 
   tr(
@@ -3512,22 +3880,30 @@ export function buildChar(
     "opacity",
     mapValues(
       mouthOpen,
-      (v) => 0.8 * smootherStep((v - 0.28) / 0.72),
+      (v) => 0.72 * smootherStep((v - 0.30) / 0.70),
     ),
   );
 
+  tr(
+    "bunny-mouth-tongue",
+    "scaleY",
+    drive(mouthOpen, 1, -0.20),
+  );
+
+  tr(
+    "bunny-ribbon",
+    "y",
+    drive(mouthOpen, 39, 1.0),
+  );
+
   // ==========================================================
-  // 35. Continuous smile deformation
+  // 37. Continuous smile deformation
   //
-  // The central smile junction remains fixed.
-  // The corner rises substantially during happiness.
+  // Raise and widen the outer smile corners.
   //
-  // Displacement:
-  // x' = x + side * 1.25 * happy * w
-  // y' = y - 3.8 * happy * w
-  //
-  // Update the cubic tangents as well as vertex positions.
-  // This preserves smoothness at the more expressive pose.
+  // The center remains fixed.
+  // A Jacobian-based tangent correction preserves the
+  // established smooth cubic paths.
   // ==========================================================
 
   for (const [suffix, side] of SIDES) {
@@ -3536,6 +3912,9 @@ export function buildChar(
     const keys = suffix === "L"
       ? happy
       : delay(happy, 1);
+
+    const outward = 1.55;
+    const upward = 4.2;
 
     visitVertices(id, (p, si, pi) => {
       const raw = Math.abs(p.x) / 13.5;
@@ -3547,12 +3926,20 @@ export function buildChar(
       if (weight > 1e-6) {
         vt(
           id, si, pi, "x",
-          drive(keys, p.x, side * 1.25 * weight),
+          drive(
+            keys,
+            p.x,
+            side * outward * weight,
+          ),
         );
 
         vt(
           id, si, pi, "y",
-          drive(keys, p.y, -3.8 * weight),
+          drive(
+            keys,
+            p.y,
+            -upward * weight,
+          ),
         );
       }
 
@@ -3567,15 +3954,16 @@ export function buildChar(
       }
 
       const theta = c.rotation * Math.PI / 180;
+
       const tx = Math.cos(theta);
       const ty = Math.sin(theta);
 
       const tangent = (v: number) => {
         const nx =
-          tx * (1 + side * 1.25 * v * dwDx);
+          tx * (1 + side * outward * v * dwDx);
 
         const ny =
-          ty - 3.8 * v * dwDx * tx;
+          ty - upward * v * dwDx * tx;
 
         const angle =
           Math.atan2(ny, nx) * 180 / Math.PI;
@@ -3592,7 +3980,10 @@ export function buildChar(
       if (supportsVertexProperty(p, "rotation")) {
         vt(
           id, si, pi, "rotation",
-          mapValues(keys, (v) => tangent(v).rotation),
+          mapValues(
+            keys,
+            (v) => tangent(v).rotation,
+          ),
         );
       }
 
@@ -3608,18 +3999,22 @@ export function buildChar(
 
         vt(
           id, si, pi, property,
-          mapValues(keys, (v) => base * tangent(v).scale),
+          mapValues(
+            keys,
+            (v) => base * tangent(v).scale,
+          ),
         );
       }
     });
   }
 
   // ==========================================================
-  // 36. Cheek acting
+  // 38. Cheek acting
   //
-  // The cheeks now visibly rise in the cheerful pose.
-  // Their color strengthens at the same moment as the smile.
-  // This is separate from the high-frequency nose twitch.
+  // The cheeks rise as the mouth corners rise.
+  //
+  // This is not a simple opacity pulse: position, width,
+  // vertical compression and blush strength are coordinated.
   // ==========================================================
 
   for (const [suffix, side] of SIDES) {
@@ -3628,231 +4023,272 @@ export function buildChar(
       suffix === "L" ? 1 : 2,
     );
 
+    const cheek = `bunny-cheek-${suffix}`;
+
     tr(
-      `bunny-cheek-${suffix}`,
+      cheek,
       "y",
-      drive(keys, 14, -2.8),
+      drive(keys, 14, -3.5),
     );
 
     tr(
-      `bunny-cheek-${suffix}`,
+      cheek,
       "x",
-      drive(keys, side * 38, -side * 0.8),
+      drive(keys, side * 38, -side * 1.0),
     );
 
     tr(
-      `bunny-cheek-${suffix}`,
+      cheek,
       "scaleX",
-      drive(keys, 1, 0.075),
+      drive(keys, 1, 0.085),
     );
 
     tr(
-      `bunny-cheek-${suffix}`,
+      cheek,
       "scaleY",
-      drive(keys, 1, -0.09),
+      drive(keys, 1, -0.10),
     );
 
     tr(
-      `bunny-cheek-${suffix}`,
+      cheek,
       "rotation",
-      drive(keys, 0, -side * 5),
+      drive(keys, 0, -side * 5.5),
     );
 
     tr(
       `bunny-blush-core-${suffix}`,
       "opacity",
-      drive(keys, 0.76, 0.17),
+      drive(keys, 0.76, 0.20),
     );
 
     tr(
       `bunny-blush-halo-${suffix}`,
       "opacity",
-      drive(keys, 0.58, 0.15),
+      drive(keys, 0.58, 0.19),
+    );
+
+    tr(
+      `bunny-blush-shine-${suffix}`,
+      "opacity",
+      drive(keys, 0.42, 0.12),
     );
   }
 
   // ==========================================================
-  // 37. Blink and eye acting
+  // 39. Blinking and eye acting
+  //
+  // The eye-opening value is sampled per frame.
+  //
+  // The opacity of the open eye and its closed-eye replacement
+  // are then calculated from that same sampled value.
+  //
+  // This prevents a large eye from fading prematurely while
+  // the closed-eye line becomes visible.
   //
   // Normal blink:
-  // - Four frames of closure.
-  // - Two frames closed.
-  // - Eight frames reopening.
+  //   4 frames close
+  //   2 frames hold
+  //   7-8 frames reopen
   //
-  // Curious expression:
-  // - Wider eyes held for several frames.
+  // Happy smile:
+  //   prolonged soft narrowing
+  //   12 frames smiling closed-eye hold
+  //   gradual reopening
   //
-  // Happy expression:
-  // - Narrowing before a short cheerful closed-eye smile.
-  //
-  // Landing:
-  // - Closure just before impact.
-  // - Reopening after the head reaches maximum compression.
+  // Landing blinks are synchronized with ground contact.
   // ==========================================================
 
   const blink: Key[] = [
     [0, 1],
 
     [26, 1, E.close],
-    [28, 0.58, E.close],
-    [30, 0.04, E.hold],
-    [32, 0.04, E.open],
+    [28, 0.55, E.close],
+    [30, 0.045, E.hold],
+    [32, 0.045, E.open],
     [36, 0.78, E.settle],
     [40, 1],
 
     [44, 1.04],
-    [52, 1.13],
+    [50, 1.12],
     [65, 1.12],
     [73, 1.04],
-    [79, 1],
+    [80, 1],
 
-    [86, 1.04],
-    [96, 1.06],
+    [86, 1.03],
+    [96, 1.05],
+
     [104, 1, E.close],
-    [107, 0.45, E.close],
-    [110, 0.04, E.hold],
-    [114, 0.04, E.open],
-    [119, 0.68],
-    [126, 1],
+    [107, 0.48, E.close],
+    [110, 0.045, E.hold],
+    [114, 0.045, E.open],
+    [119, 0.70],
+    [127, 1],
 
-    [145, 1],
-    [153, 1.04],
-    [162, 0.90],
-    [170, 0.70, E.close],
+    [139, 1],
+    [147, 0.98],
+    [154, 0.85],
+    [161, 0.67],
+    [166, 0.65, E.close],
+    [170, 0.045, E.hold],
+    [182, 0.045, E.open],
 
-    [174, 0.04, E.hold],
-    [182, 0.04, E.open],
-    [187, 0.58],
-    [193, 0.82],
-    [201, 1],
+    [188, 0.60],
+    [194, 0.76],
+    [200, 0.88],
+    [207, 1],
 
-    [210, 1],
-    [218, 0.92],
-    [224, 1, E.close],
-    [228, 0.45, E.close],
-    [232, 0.04, E.hold],
-    [235, 0.04, E.open],
-    [241, 0.75],
-    [247, 1],
+    [214, 0.90],
+    [221, 0.92],
+
+    [226, 1, E.close],
+    [229, 0.50, E.close],
+    [232, 0.045, E.hold],
+    [235, 0.045, E.open],
+    [241, 0.72],
+    [247, 0.96],
+    [254, 0.91],
 
     [262, 1, E.close],
-    [265, 0.04, E.hold],
-    [267, 0.04, E.open],
-    [271, 0.8],
-    [276, 1],
+    [265, 0.045, E.hold],
+    [267, 0.045, E.open],
+    [272, 0.82],
+    [277, 1],
 
     [END, 1],
   ];
 
-  // This envelope changes the shape of the closed lid only
-  // around the cheerful expression.
-  //
-  // Normal blinking and landing continue using the original
-  // restrained closed-lid curve.
-
   const happyLidMix: Key[] = [
     [0, 0],
-    [165, 0],
-    [170, 1],
-    [190, 1],
+
+    [161, 0],
+    [166, 1],
+    [189, 1],
     [196, 0],
+
     [END, 0],
   ];
 
+  const sampledBlink = sampleFrames(blink);
+  const sampledCurious = sampleFrames(curious);
+  const sampledHappyLid = sampleFrames(happyLidMix);
+
   for (const [suffix, side] of SIDES) {
-    const keys = mapValues(
-      blink,
-      (value, f) => {
-        if (
-          suffix === "R" &&
-          f >= 44 &&
-          f <= 73
-        ) {
-          return value - 0.035;
-        }
+    const eye = `bunny-eye-${suffix}`;
+    const lid = `bunny-lid-${suffix}`;
 
-        return value;
-      },
-    );
+    const eyeOpening: Key[] = [];
 
-    tr(`bunny-eye-${suffix}`, "scaleY", keys);
+    for (let f = 0; f <= END; f++) {
+      const base = sampledBlink[f]![1];
+
+      const asymmetric =
+        suffix === "R"
+          ? sampledCurious[f]![1] * 0.035
+          : 0;
+
+      eyeOpening.push([
+        f,
+        Math.max(0.045, base - asymmetric),
+        E.linear,
+      ]);
+    }
 
     tr(
-      `bunny-eye-${suffix}`,
+      eye,
+      "scaleY",
+      compactLinear(eyeOpening),
+    );
+
+    tr(
+      eye,
       "scaleX",
-      mapValues(
-        keys,
-        (v) => 1 + (1 - clamp(v, 0, 1)) * 0.035,
+      compactLinear(
+        mapValues(
+          eyeOpening,
+          (v) => 1 + (1 - clamp(v, 0, 1)) * 0.03,
+        ),
       ),
     );
 
-    // Build extra crossfade keys around each close/open
-    // transition. Both the eyelid and the open eye preserve
-    // the same timing as their geometry.
+    // The open eye remains opaque until it is nearly closed.
+    // The replacement lid appears within the final 17.5%
+    // of the eye-opening range.
 
     const openOpacity = mapValues(
-      keys,
-      (v) => clamp((v - 0.04) / 0.25, 0, 1),
+      eyeOpening,
+      (v) => smootherStep((v - 0.045) / 0.175),
     );
 
     tr(
-      `bunny-eye-${suffix}`,
+      eye,
       "opacity",
-      openOpacity,
+      compactLinear(openOpacity),
     );
 
     tr(
-      `bunny-lid-${suffix}`,
+      lid,
       "opacity",
-      drive(openOpacity, 1, -1),
+      compactLinear(drive(openOpacity, 1, -1)),
     );
 
     tr(
-      `bunny-lid-${suffix}`,
+      lid,
       "y",
-      mapValues(
-        keys,
-        (v) => -1 + (1 - clamp(v, 0, 1)) * 1.2,
+      compactLinear(
+        mapValues(
+          eyeOpening,
+          (v) => -1 + (1 - clamp(v, 0, 1)) * 1.25,
+        ),
       ),
     );
 
     tr(
       `bunny-closed-lid-${suffix}`,
       "opacity",
-      drive(happyLidMix, 1, -1),
+      compactLinear(
+        drive(sampledHappyLid, 1, -1),
+      ),
     );
 
     tr(
       `bunny-happy-lid-${suffix}`,
       "opacity",
-      happyLidMix,
+      compactLinear(sampledHappyLid),
     );
 
     tr(
-      `bunny-eye-${suffix}`,
+      eye,
       "rotation",
       [
         [0, 0],
-        [44, 0],
-        [56, side * 1.5],
-        [66, side * 1.5],
-        [79, 0],
-        [153, 0],
-        [172, -side * 2.2],
-        [190, -side * 2.2],
-        [201, 0],
+
+        [43, 0],
+        [53, side * 1.3],
+        [66, side * 1.3],
+        [80, 0],
+
+        [146, 0],
+        [161, -side * 2.0],
+        [190, -side * 2.0],
+        [207, 0],
+
         [END, 0],
       ],
     );
   }
 
   // ==========================================================
-  // 38. Eyebrow acting
+  // 40. Eyebrow acting
   //
-  // The raised left eyebrow clearly distinguishes curiosity.
+  // Curiosity:
+  //   One eyebrow is distinctly higher.
   //
-  // Happiness has softer, more symmetrical eyebrows.
-  // Both drop during landing compression.
+  // Happiness:
+  //   Soft raised brows during anticipation of the smile,
+  //   then relaxed lower brows during the closed-eye hold.
+  //
+  // Landing:
+  //   Both eyebrows briefly compress toward the eyes.
   // ==========================================================
 
   const browL: Key[] = [
@@ -3861,36 +4297,40 @@ export function buildChar(
     [10, -17.7],
     [20, -18.0],
     [26, -17],
-
     [30, -15.8],
     [40, -17],
 
-    [44, -19.5],
-    [52, -22.6],
-    [63, -22.4],
-    [70, -19.2],
-    [79, -17],
+    [44, -19.8],
+    [51, -23.0],
+    [65, -23.0],
+    [73, -19.4],
+    [80, -17],
 
-    [88, -18.6],
-    [98, -19.3],
+    [88, -18.7],
+    [98, -19.4],
     [104, -17],
     [110, -14.7],
     [116, -14.3],
     [129, -17],
 
-    [145, -17],
-    [155, -19.0],
-    [166, -18.4],
-    [176, -15.8],
-    [185, -15.6],
-    [193, -17.8],
-    [201, -17],
+    [139, -17],
+    [148, -19.0],
+    [157, -19.7],
+    [164, -17.3],
+    [171, -15.7],
+    [182, -15.7],
+    [190, -17.3],
+    [199, -18.3],
+    [207, -17],
 
-    [218, -19],
+    [218, -19.0],
     [232, -14.8],
-    [244, -17],
+    [238, -15.0],
+    [250, -17],
+
     [265, -15.8],
-    [276, -17],
+    [277, -17],
+
     [END, -17],
   ];
 
@@ -3900,36 +4340,40 @@ export function buildChar(
     [10, -17.4],
     [20, -17.6],
     [26, -17],
-
     [30, -15.8],
     [40, -17],
 
     [44, -17.5],
-    [52, -18.3],
-    [63, -18.6],
-    [72, -17.5],
-    [79, -17],
+    [52, -18.2],
+    [65, -18.5],
+    [73, -17.5],
+    [80, -17],
 
-    [88, -18.4],
-    [98, -19.4],
+    [88, -18.5],
+    [98, -19.5],
     [104, -17],
     [110, -14.7],
     [116, -14.3],
     [129, -17],
 
-    [145, -17],
-    [155, -19.8],
-    [166, -18.5],
-    [176, -15.8],
-    [185, -15.6],
-    [193, -17.9],
-    [201, -17],
+    [139, -17],
+    [148, -19.8],
+    [157, -20.5],
+    [164, -17.4],
+    [171, -15.7],
+    [182, -15.7],
+    [190, -17.4],
+    [199, -18.5],
+    [207, -17],
 
-    [218, -19.2],
+    [218, -19.1],
     [232, -14.8],
-    [244, -17],
+    [238, -15.0],
+    [250, -17],
+
     [265, -15.8],
-    [276, -17],
+    [277, -17],
+
     [END, -17],
   ];
 
@@ -3940,25 +4384,26 @@ export function buildChar(
     [0, 0],
 
     [36, 0],
-    [46, -7],
-    [55, -10.5],
-    [65, -9.5],
-    [79, 0],
+    [46, -7.5],
+    [54, -11.0],
+    [65, -10.0],
+    [80, 0],
 
     [88, 0],
-    [98, 3.8],
-    [113, -3.5],
+    [98, 3.5],
+    [113, -3.0],
     [129, 0],
 
-    [150, 0],
-    [163, 4],
-    [177, 2.5],
-    [190, 2.5],
-    [201, 0],
+    [145, 0],
+    [156, 3.6],
+    [170, 2.0],
+    [188, 2.0],
+    [199, 1.0],
+    [207, 0],
 
-    [218, 3],
-    [233, -3],
-    [246, 0],
+    [218, 2.8],
+    [233, -2.8],
+    [247, 0],
 
     [END, 0],
   ]);
@@ -3968,30 +4413,28 @@ export function buildChar(
 
     [36, 0],
     [47, 2.5],
-    [55, 4.5],
-    [65, 3.5],
-    [79, 0],
+    [54, 4.5],
+    [65, 3.8],
+    [80, 0],
 
     [88, 0],
-    [98, -3.8],
-    [113, 3.5],
+    [98, -3.5],
+    [113, 3.0],
     [129, 0],
 
-    [150, 0],
-    [163, -4],
-    [177, -2.5],
-    [190, -2.5],
-    [201, 0],
+    [145, 0],
+    [156, -3.6],
+    [170, -2.0],
+    [188, -2.0],
+    [199, -1.0],
+    [207, 0],
 
-    [218, -3],
-    [233, 3],
-    [246, 0],
+    [218, -2.8],
+    [233, 2.8],
+    [247, 0],
 
     [END, 0],
   ]);
-
-  // Brow width expands slightly during the curious pose,
-  // helping the expression remain readable at small sizes.
 
   for (const [suffix] of SIDES) {
     tr(
@@ -4000,47 +4443,49 @@ export function buildChar(
       drive(
         curious,
         1,
-        suffix === "L" ? 0.10 : 0.035,
+        suffix === "L" ? 0.12 : 0.035,
       ),
     );
   }
 
   // ==========================================================
-  // 39. Cotton tail follow-through
+  // 41. Cotton tail follow-through
   //
-  // The tail lags the primary body motion.
-  // Its landing response peaks later than body compression.
+  // The tail has fewer oscillations after landing.
+  // This makes its response softer and less mechanical.
   // ==========================================================
 
   tr("bunny-tail", "rotation", [
     [0, 0],
+
     [24, 2.5],
     [48, -2],
     [65, 0],
 
     [76, -1.6],
     [87, -4],
-    [98, -12],
+    [98, -11.5],
     [108, -5],
 
-    [118, 13.5],
-    [126, -6.2],
-    [135, 2.6],
-    [145, -0.8],
-    [155, 0],
+    [118, 12.5],
+    [128, -5.8],
+    [138, 2.1],
+    [148, -0.6],
+    [157, 0],
 
-    [166, 2],
-    [176, 5],
-    [190, 3],
+    [166, 2.5],
+    [177, 5.0],
+    [192, 4.0],
     [201, 0],
 
     [211, -2.5],
-    [223, -9],
+    [223, -8.5],
     [233, -2],
 
-    [242, 9],
-    [251, -3.4],
-    [264, 0],
+    [242, 8.5],
+    [252, -2.8],
+    [265, 0],
+
     [END, 0],
   ]);
 
@@ -4052,56 +4497,69 @@ export function buildChar(
     [104, 0.035],
     [110, 0],
 
-    [118, -0.085],
-    [128, 0.028],
-    [139, -0.01],
+    [118, -0.08],
+    [128, 0.025],
+    [139, -0.008],
     [151, 0],
 
     [208, 0],
-    [221, 0.055],
+    [221, 0.05],
     [232, 0],
 
-    [242, -0.06],
-    [252, 0.02],
+    [242, -0.055],
+    [252, 0.018],
     [265, 0],
 
     [END, 0],
   ];
 
-  tr("bunny-tail", "scaleY", drive(tailStretch, 1, 1));
-  tr("bunny-tail", "scaleX", drive(tailStretch, 1, -0.8));
+  tr(
+    "bunny-tail",
+    "scaleY",
+    drive(tailStretch, 1, 1),
+  );
+
+  tr(
+    "bunny-tail",
+    "scaleX",
+    drive(tailStretch, 1, -0.8),
+  );
 
   // ==========================================================
-  // 40. Ribbon follow-through
+  // 42. Ribbon follow-through
   //
-  // The knot follows the head.
-  // The tails respond with additional time delay.
-  // Their oscillation decays after the first overshoot.
+  // The knot is restrained.
+  // The ribbon tails receive larger, delayed motion.
+  //
+  // The damping sequence is intentionally shorter than that
+  // of the long ears.
   // ==========================================================
 
   tr("bunny-ribbon", "rotation", [
     [0, 0],
+
     [30, 0.55],
     [55, -0.4],
     [72, 0],
 
-    [83, -1.2],
-    [93, -2.6],
-    [104, 0.9],
+    [83, -1.1],
+    [93, -2.4],
+    [104, 0.8],
 
-    [117, 3.7],
-    [127, -1.8],
-    [137, 0.75],
-    [149, 0],
+    [117, 3.3],
+    [127, -1.45],
+    [138, 0.45],
+    [150, 0],
 
-    [170, 0.8],
-    [188, 0.5],
+    [165, 0.8],
+    [190, 0.7],
     [201, 0],
 
-    [212, -1.1],
-    [224, -2.0],
-    [238, 3.0],
-    [249, -1.1],
+    [212, -1.0],
+    [224, -1.8],
+
+    [238, 2.7],
+    [249, -0.8],
     [264, 0],
 
     [END, 0],
@@ -4109,32 +4567,33 @@ export function buildChar(
 
   tr("bunny-ribbon-tail", "rotation", [
     [0, 0],
+
     [31, 1.5],
     [55, -1.2],
     [72, 0],
 
     [84, 0],
-    [94, -8],
-    [102, -14],
-    [111, -4],
+    [94, -7.5],
+    [102, -13.0],
+    [111, -4.0],
 
-    [121, 15],
-    [129, 8],
-    [138, -6.7],
-    [147, 2.8],
-    [158, -0.8],
-    [169, 0],
+    [121, 13.5],
+    [131, -6.0],
+    [142, 2.4],
+    [153, -0.65],
+    [166, 0],
 
-    [180, 2.5],
-    [196, 0],
+    [177, 2.5],
+    [191, 1.5],
+    [201, 0],
 
     [211, -2],
-    [224, -8.5],
+    [224, -8.0],
     [234, -2.2],
 
-    [245, 10.5],
-    [254, -3.8],
-    [267, 0],
+    [245, 9.5],
+    [255, -3.2],
+    [269, 0],
 
     [END, 0],
   ]);
@@ -4143,30 +4602,27 @@ export function buildChar(
     [0, 1],
 
     [82, 1],
-    [101, 0.935],
+    [101, 0.94],
     [111, 0.98],
 
-    [121, 1.055],
-    [133, 0.97],
-    [146, 1.015],
+    [121, 1.05],
+    [133, 0.98],
+    [146, 1.008],
     [162, 1],
 
     [208, 1],
-    [224, 0.96],
+    [224, 0.965],
     [234, 0.985],
-    [245, 1.035],
-    [257, 0.99],
+
+    [245, 1.03],
+    [257, 0.995],
     [269, 1],
 
     [END, 1],
   ]);
 
   // ==========================================================
-  // 41. Final hierarchy and geometry validation
-  //
-  // Validate only newly generated character objects.
-  // The caller's existing root and other scene content
-  // remain outside this character's geometry validation.
+  // 43. Final hierarchy and geometry validation
   // ==========================================================
 
   const knownParents = new Set<string>([
@@ -4185,7 +4641,10 @@ export function buildChar(
       );
     }
 
-    if (group.parent && !knownParents.has(group.parent)) {
+    if (
+      group.parent &&
+      !knownParents.has(group.parent)
+    ) {
       throw new Error(
         `Bunny: unknown group parent ${group.id}:${group.parent}`,
       );
@@ -4194,6 +4653,31 @@ export function buildChar(
     if (group.parent === group.id) {
       throw new Error(
         `Bunny: self-parented group ${group.id}`,
+      );
+    }
+
+    for (const value of [
+      group.rotation,
+      group.scaleX,
+      group.scaleY,
+      group.opacity,
+    ]) {
+      if (
+        value !== undefined &&
+        !Number.isFinite(value)
+      ) {
+        throw new Error(
+          `Bunny: invalid group transform ${group.id}`,
+        );
+      }
+    }
+
+    if (
+      (group.scaleX !== undefined && group.scaleX <= 0) ||
+      (group.scaleY !== undefined && group.scaleY <= 0)
+    ) {
+      throw new Error(
+        `Bunny: invalid group scale ${group.id}`,
       );
     }
   }
@@ -4208,9 +4692,25 @@ export function buildChar(
       );
     }
 
-    if (shape.parent && !knownParents.has(shape.parent)) {
+    if (
+      shape.parent &&
+      !knownParents.has(shape.parent)
+    ) {
       throw new Error(
         `Bunny: unknown shape parent ${shape.id}:${shape.parent}`,
+      );
+    }
+
+    if (
+      shape.opacity !== undefined &&
+      (
+        !Number.isFinite(shape.opacity) ||
+        shape.opacity < 0 ||
+        shape.opacity > 1
+      )
+    ) {
+      throw new Error(
+        `Bunny: invalid shape opacity ${shape.id}`,
       );
     }
 
@@ -4258,7 +4758,10 @@ export function buildChar(
           );
         }
 
-        if (p.radius !== undefined && p.cubic) {
+        if (
+          p.radius !== undefined &&
+          p.cubic
+        ) {
           throw new Error(
             `Bunny: mixed radius/cubic vertex ${shape.id}`,
           );
@@ -4272,8 +4775,15 @@ export function buildChar(
           );
         }
 
-        const inD = c.inDistance ?? c.distance ?? 0;
-        const outD = c.outDistance ?? c.distance ?? 0;
+        const inD =
+          c.inDistance ??
+          c.distance ??
+          0;
+
+        const outD =
+          c.outDistance ??
+          c.distance ??
+          0;
 
         if (
           !Number.isFinite(c.rotation) ||
@@ -4295,21 +4805,28 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 42. Final animation validation
+  // 44. Final animation validation
   //
-  // Validate:
-  // - Unique target/property identities.
-  // - Actual path topology.
-  // - Allowed vertex properties.
-  // - Finite ordered keyframes.
-  // - Exact loop boundary equality.
-  // - Valid opacity, scale and handle lengths.
+  // Every animated vertex must use:
+  //
+  //   <shapeId>#p<subpathIndex>_<pointIndex>
+  //
+  // Only these vertex properties may be emitted:
+  //
+  //   x
+  //   y
+  //   rotation
+  //   inDistance
+  //   outDistance
+  //
+  // No nonexistent vertices or unsupported properties.
   // ==========================================================
 
   const finalTrackIds = new Set<string>();
 
   for (const track of tracks) {
-    const identity = `${track.target}:${track.property}`;
+    const identity =
+      `${track.target}:${track.property}`;
 
     if (finalTrackIds.has(identity)) {
       throw new Error(
@@ -4381,7 +4898,10 @@ export function buildChar(
 
       if (
         track.property === "opacity" &&
-        (key.value < 0 || key.value > 1)
+        (
+          key.value < 0 ||
+          key.value > 1
+        )
       ) {
         throw new Error(
           `Bunny: invalid opacity ${identity}`,
@@ -4411,11 +4931,28 @@ export function buildChar(
           `Bunny: invalid handle distance ${identity}`,
         );
       }
+
+      if (Array.isArray(key.easing)) {
+        if (
+          key.easing.length !== 4 ||
+          key.easing.some(
+            (value) => !Number.isFinite(value),
+          ) ||
+          key.easing[0] < 0 ||
+          key.easing[0] > 1 ||
+          key.easing[2] < 0 ||
+          key.easing[2] > 1
+        ) {
+          throw new Error(
+            `Bunny: invalid easing ${identity}`,
+          );
+        }
+      }
     }
   }
 
   // ==========================================================
-  // 43. Register the complete looping animation
+  // 45. Register the complete animation
   // ==========================================================
 
   animations.push({
