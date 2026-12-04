@@ -1,20 +1,17 @@
 // rive-mcp by ODU33104.
 // Original vector character: bee.
-// Revision 6.
-// Based on chars-wip, commit 28fc0c3.
+// Revision 8, based on chars-wip commit a59c83a.
 //
-// Revision 6 changes:
-// - Preserve the thick organic limbs from revision 5.
-// - Improve separation between front, middle and rear limbs.
-// - Smooth the inner arm curves and rear toe silhouettes.
-// - Keep limb roots embedded in the abdomen.
-// - Refine contact shadows and surface illumination.
-// - Strengthen curious gaze and asymmetric eyebrow acting.
-// - Preserve wing flutter, hover, antenna follow-through,
-//   expression timing and synchronized blinking.
-// - Preserve bounding-box height validation.
+// Changes:
+// - Preserve the approved character silhouette and six organic limbs.
+// - Improve curious expression through visible iris contrast,
+//   asymmetric eyebrows, gaze anticipation and head acting.
+// - Add a restrained anticipation and recovery motion to hovering.
+// - Improve blink acceleration and recovery.
+// - Maintain synchronized eyelids and periodic follow-through.
+// - Validate minimum vertical bounding-box occupancy.
 //
-// Runtime rendering and repository type checking are unverified.
+// Runtime rendering and repository type checking remain unverified.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
@@ -24,6 +21,11 @@ type Stroke = NonNullable<ShapeSpec["stroke"]>;
 type Group = NonNullable<SceneSpec["groups"]>[number];
 type Keyframe = TrackSpec["keyframes"][number];
 
+type Vec = {
+  x: number;
+  y: number;
+};
+
 type Pose = {
   x?: number;
   y?: number;
@@ -31,11 +33,6 @@ type Pose = {
   scaleX?: number;
   scaleY?: number;
   opacity?: number;
-};
-
-type Vec = {
-  x: number;
-  y: number;
 };
 
 type WingPose = {
@@ -437,7 +434,7 @@ export function buildChar(
   g("tilt", "hover", 0, 0);
 
   // ------------------------------------------------------------------
-  // Wings — preserved from revision 5
+  // Wings — preserved geometry
   // ------------------------------------------------------------------
 
   const hindOutline: Point[] = [
@@ -559,7 +556,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Abdomen and stinger
+  // Abdomen and stinger — preserved geometry
   // ------------------------------------------------------------------
 
   g("body", "tilt", 0, 21);
@@ -690,13 +687,7 @@ export function buildChar(
   ], "#FFF0AD", WIDTH.highlight, { opacity: 0.43 });
 
   // ------------------------------------------------------------------
-  // Revision 6: organic limbs
-  //
-  // Each limb remains a single closed cubic silhouette.
-  // No separate spherical joints.
-  // Front limbs are slightly shorter vertically.
-  // Middle limbs extend outward to improve their readability.
-  // Rear limbs have a more continuous, rounded toe.
+  // Organic limbs — preserve the approved revision 7 geometry.
   // ------------------------------------------------------------------
 
   type LimbArtwork = {
@@ -729,7 +720,6 @@ export function buildChar(
       c(-5, 16, -91, 4.5, 4.5),
       c(-5.5, 6, -103, 4.8, 4.5),
     ],
-
     shade: [
       c(4, -12, 22, 4, 5),
       c(13, -5, 66, 5, 6),
@@ -743,7 +733,6 @@ export function buildChar(
       c(7, 10, -99, 5, 5),
       c(4, 0, -112, 4.5, 4),
     ],
-
     lightPatch: [
       c(-6, -3, -61, 2.5, 3.2),
       c(-0.5, -7, 3, 3, 3.2),
@@ -756,7 +745,6 @@ export function buildChar(
       c(-2.2, 7, -100, 4, 4),
       c(-4, 1, -117, 3.2, 2.5),
     ],
-
     contact: [
       c(-13, -7, -48, 5, 6),
       c(-3, -13, 0, 6, 6),
@@ -765,7 +753,6 @@ export function buildChar(
       c(2, 13, 169, 5.5, 6),
       c(-11, 9, -126, 6, 5),
     ],
-
     width: 28,
     height: 42,
     contactRadius: 15.5,
@@ -790,7 +777,6 @@ export function buildChar(
       c(0, 8, -133, 4, 4.5),
       c(-8, 3, -126, 4.5, 4),
     ],
-
     shade: [
       c(4, -11, 22, 4, 5),
       c(18, -3, 43, 5, 6),
@@ -804,7 +790,6 @@ export function buildChar(
       c(13, 8, -126, 4.5, 5),
       c(1, 0, -151, 4.5, 4),
     ],
-
     lightPatch: [
       c(-5.5, -4, -40, 2.5, 3.2),
       c(2, -5.8, 13, 3.5, 4),
@@ -816,7 +801,6 @@ export function buildChar(
       c(4, 5, -135, 3.8, 4),
       c(-3, 1, -135, 3, 2.5),
     ],
-
     contact: [
       c(-12, -8, -42, 5, 6),
       c(0, -12, 2, 6, 6),
@@ -825,7 +809,6 @@ export function buildChar(
       c(1, 13, 176, 6, 6),
       c(-12, 7, -123, 5.5, 5),
     ],
-
     width: 35,
     height: 37,
     contactRadius: 16,
@@ -852,7 +835,6 @@ export function buildChar(
       c(-3, 6.5, -110, 2.8, 3),
       c(-7, 1.5, -125, 3.2, 3.8),
     ],
-
     shade: [
       c(3, -13, 24, 4, 6),
       c(15, -4, 55, 6, 6),
@@ -867,7 +849,6 @@ export function buildChar(
       c(6, 4, -126, 5, 5),
       c(-1, -4, -119, 4.5, 4),
     ],
-
     lightPatch: [
       c(-5.8, -5, -38, 2.8, 3.8),
       c(2.5, -6, 16, 4, 4),
@@ -881,7 +862,6 @@ export function buildChar(
       c(0.5, 2.5, -126, 3.5, 3.5),
       c(-5, -1, -115, 3, 2.8),
     ],
-
     contact: [
       c(-14, -8, -48, 5.5, 5.5),
       c(-3, -13, 0, 6.5, 6.5),
@@ -890,7 +870,6 @@ export function buildChar(
       c(3, 14, 164, 6, 6),
       c(-11, 11, -134, 6, 5.5),
     ],
-
     width: 40,
     height: 39,
     contactRadius: 18,
@@ -901,11 +880,6 @@ export function buildChar(
     tipRotation: -15,
     front: true,
   };
-
-  // Roots remain inside the abdomen.
-  // Middle legs are moved slightly outward and downward.
-  // Front arms are shortened without thinning their main section.
-  // Rear legs are slightly lower to distinguish all three limb pairs.
 
   const limbPlacements = [
     {
@@ -930,9 +904,6 @@ export function buildChar(
 
   // ------------------------------------------------------------------
   // Abdomen-side contact shadows
-  //
-  // Shadows are fixed to the abdomen and clipped to its silhouette.
-  // The tighter radial falloff avoids muddying the yellow stripe.
   // ------------------------------------------------------------------
 
   for (const placement of limbPlacements) {
@@ -997,11 +968,8 @@ export function buildChar(
       points, limbMid, {
         fill: {
           gradient: gradient(
-            limbLight,
-            limbMid,
-            limbDark,
-            art.width,
-            art.height
+            limbLight, limbMid, limbDark,
+            art.width, art.height
           ),
         },
       });
@@ -1013,8 +981,7 @@ export function buildChar(
     });
 
     path(`${name}-form-shade`, paint, 0, 0,
-      mirrorX(art.shade, side),
-      limbDark, {
+      mirrorX(art.shade, side), limbDark, {
         opacity: art.front ? 0.38 : 0.43,
       });
 
@@ -1034,15 +1001,11 @@ export function buildChar(
       });
 
     path(`${name}-surface-light`, paint, 0, 0,
-      mirrorX(art.lightPatch, side),
-      limbLight, {
+      mirrorX(art.lightPatch, side), limbLight, {
         fill: {
           gradient: gradient(
-            "#F0C792",
-            "#DDB17C",
-            "#B88359",
-            art.width,
-            art.height
+            "#F0C792", "#DDB17C", "#B88359",
+            art.width, art.height
           ),
         },
         opacity: 0.56,
@@ -1096,10 +1059,9 @@ export function buildChar(
         mirrorX([
           c(-13.5, 19.5, 71, 0, 1.5),
           c(-12.8, 22.3, 78, 1.5, 0),
-        ], side),
-        limbCrease,
-        WIDTH.fine,
-        { opacity: 0.24 });
+        ], side), limbCrease, WIDTH.fine, {
+          opacity: 0.24,
+        });
     } else {
       oval(`${name}-toe-warmth`, paint,
         side * art.tipX,
@@ -1151,7 +1113,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Head and antennae — preserved geometry
+  // Head and antennae
   // ------------------------------------------------------------------
 
   g("head", "tilt", 0, -29);
@@ -1290,6 +1252,10 @@ export function buildChar(
 
   // ------------------------------------------------------------------
   // Eyebrows
+  //
+  // Keep the original curved brow artwork.
+  // Curiosity is expressed through animation rather than a permanent
+  // change to the neutral face.
   // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -1308,7 +1274,14 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Eyes and synchronized eyelids
+  // Revision 8: eyes
+  //
+  // The dark eye silhouette remains unchanged.
+  // A warm iris is introduced beneath the moving pupil.
+  // Its visibility increases only during curious acting.
+  //
+  // This solves the previous low-contrast problem: moving a nearly
+  // black pupil inside a nearly black eye was barely perceptible.
   // ------------------------------------------------------------------
 
   const eyeMask: Point[] = [
@@ -1348,6 +1321,37 @@ export function buildChar(
     g(eyePaint, eye, 0, 0, {
       clipBy: id(`eye-mask-${suffix}`),
     });
+
+    // Stationary iris under the moving pupil.
+    // The amber color appears as an asymmetric crescent when
+    // the pupil looks toward the upper-right.
+
+    oval(`eye-iris-base-${suffix}`, eyePaint,
+      0, 1.5, 18.2, 23.5,
+      "#946047", {
+        opacity: 0.15,
+        fill: {
+          gradient: gradient(
+            "#60404B",
+            "#976047",
+            "#C28A55",
+            18.2, 23.5
+          ),
+        },
+      });
+
+    oval(`eye-iris-crescent-${suffix}`, eyePaint,
+      -2.4, 5.8, 13.5, 11.5,
+      "#D69A58", {
+        opacity: 0,
+        fill: {
+          gradient: softGradient(
+            "#D0D69A58",
+            "#00D69A58",
+            8.5
+          ),
+        },
+      });
 
     g(pupil, eyePaint, 0, 0);
 
@@ -1390,7 +1394,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Cheeks — preserved
+  // Cheeks — preserved artwork
   // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -1433,13 +1437,11 @@ export function buildChar(
         c(-5, -1, -16, 0, 2),
         c(-1, -2, -7, 2, 0),
       ], side),
-      cream,
-      WIDTH.fine,
-      { opacity: 0.72 });
+      cream, WIDTH.fine, { opacity: 0.72 });
   }
 
   // ------------------------------------------------------------------
-  // Mouth poses — preserved
+  // Mouth poses
   // ------------------------------------------------------------------
 
   g("mouth", "head", 0, 18);
@@ -1582,7 +1584,10 @@ export function buildChar(
     step = 3
   ): void => {
     const keyframes: Keyframe[] = [];
-    const segments = Math.ceil(duration / Math.max(1, step));
+
+    const segments = Math.ceil(
+      duration / Math.max(1, step)
+    );
 
     for (let i = 0; i < segments; i++) {
       const f = Math.round((i / segments) * duration);
@@ -1702,7 +1707,56 @@ export function buildChar(
   };
 
   // ------------------------------------------------------------------
-  // Hover and body movement — preserved
+  // Revision 8: coordinated acting envelopes
+  //
+  // Eyes notice first.
+  // Head reacts next.
+  // Body and antennae follow later.
+  //
+  // All envelopes return to zero before the loop boundary.
+  // ------------------------------------------------------------------
+
+  const happy = (f: number): number =>
+    expressionEnvelope(f, 4, 13, 23, 40);
+
+  const curiosity = (f: number): number =>
+    expressionEnvelope(f, 43, 64, 80, 105);
+
+  const delight = (f: number): number =>
+    expressionEnvelope(f, 108, 128, 153, 176);
+
+  const pleased = (f: number): number =>
+    expressionEnvelope(f, 181, 203, 230, 262);
+
+  const notice = (f: number): number =>
+    expressionEnvelope(f, 33, 43, 53, 68);
+
+  const gazeInterest = (f: number): number =>
+    expressionEnvelope(f, 35, 56, 82, 106);
+
+  const gazeLead = (f: number): number =>
+    gesture(f, 35, 45, 59);
+
+  const leanInterest = (f: number): number =>
+    expressionEnvelope(f, 45, 64, 81, 110);
+
+  const liftAnticipation = (f: number): number =>
+    gesture(f, 96, 109, 119);
+
+  const liftRelease = (f: number): number =>
+    gesture(f, 112, 132, 161);
+
+  const settle = (f: number): number =>
+    gesture(f, 164, 181, 205);
+
+  const originalCuriosity = (f: number): number =>
+    gesture(f, 84, 123, 166);
+
+  // ------------------------------------------------------------------
+  // Revision 8: hovering
+  //
+  // Preserve the original two-cycle vertical trajectory.
+  // Add small anticipation, lift and recovery accents.
   // ------------------------------------------------------------------
 
   const hoverPhase = (f: number): number =>
@@ -1712,13 +1766,18 @@ export function buildChar(
 
   const hoverX = (f: number): number =>
     6.3 * wave(f, 1, -0.15) +
-    1.8 * wave(f, 2, -0.3);
+    1.8 * wave(f, 2, -0.3) +
+    1.8 * leanInterest(f) -
+    0.9 * settle(f);
 
   const hoverY = (f: number): number =>
     -4 -
     9.4 * Math.sin(hoverPhase(f)) -
     1.2 * wave(f, 3, 0.35) +
-    1.3 * gesture(f, 97, 113, 139);
+    1.3 * gesture(f, 97, 113, 139) +
+    2.1 * liftAnticipation(f) -
+    3.2 * liftRelease(f) +
+    1.3 * settle(f);
 
   const verticalSpeed = (f: number): number =>
     clamp(velocity(hoverY, f) / 0.56, -1, 1);
@@ -1735,20 +1794,30 @@ export function buildChar(
   const bodyTilt = (f: number): number =>
     clamp(
       3.4 * horizontalSpeed(f - 3) +
-      1.1 * wave(f, 2, -0.45),
+      1.1 * wave(f, 2, -0.45) +
+      0.8 * leanInterest(f - 5),
       -4.5,
       4.5
     );
 
   periodic("tilt", "rotation", bodyTilt, 2);
 
+  // ------------------------------------------------------------------
+  // Squash and stretch
+  //
+  // Compression precedes the upward release.
+  // The inverse X scale approximately preserves projected area.
+  // ------------------------------------------------------------------
+
   const stretch = (f: number): number =>
     1 + clamp(
       -0.046 * verticalSpeed(f - 3) +
       0.016 * verticalAcceleration(f - 2) +
-      0.007 * wave(f, 3, -0.4),
-      -0.06,
-      0.06
+      0.007 * wave(f, 3, -0.4) -
+      0.023 * liftAnticipation(f) +
+      0.026 * liftRelease(f - 2),
+      -0.075,
+      0.075
     );
 
   periodic("body", "scaleY", stretch, 2);
@@ -1763,7 +1832,11 @@ export function buildChar(
     ), 3);
 
   periodic("abdomen", "y",
-    f => 1.45 * verticalSpeed(f - 7), 3);
+    f =>
+      1.45 * verticalSpeed(f - 7) +
+      0.6 * liftAnticipation(f - 3) -
+      0.7 * liftRelease(f - 5),
+    2);
 
   periodic("stinger", "rotation",
     f => clamp(
@@ -1774,51 +1847,51 @@ export function buildChar(
     ), 3);
 
   // ------------------------------------------------------------------
-  // Expression timing — preserved
+  // Revision 8: head acting
   //
-  // Frame 18: happy open smile
-  // Frame 72: curiosity
-  // Frame 144: synchronized blink
-  // Frame 216: relaxed smile
+  // Head turns after the gaze has acquired its target.
+  // The curious tilt is visibly larger than neutral flight tilt.
   // ------------------------------------------------------------------
-
-  const happy = (f: number): number =>
-    expressionEnvelope(f, 4, 13, 23, 40);
-
-  const curiosity = (f: number): number =>
-    expressionEnvelope(f, 43, 64, 80, 105);
-
-  const delight = (f: number): number =>
-    expressionEnvelope(f, 108, 128, 153, 176);
-
-  const pleased = (f: number): number =>
-    expressionEnvelope(f, 181, 203, 230, 262);
-
-  const originalCuriosity = (f: number): number =>
-    gesture(f, 84, 123, 166);
 
   periodic("head", "rotation",
     f => clamp(
       -0.55 * bodyTilt(f - 4) +
-      3.2 * curiosity(f) -
-      1.7 * pleased(f),
-      -4.8,
-      4.8
+      5.6 * leanInterest(f) -
+      1.7 * pleased(f) +
+      dampedPulse(f, 84, 117, 1.1, 2.5),
+      -6.5,
+      6.5
     ), 2);
 
+  periodic("head", "x",
+    f =>
+      1.6 * leanInterest(f) -
+      0.4 * pleased(f),
+    2);
+
   periodic("head", "y",
-    f => -29 + 1.8 * verticalSpeed(f - 6), 2);
+    f =>
+      -29 +
+      1.8 * verticalSpeed(f - 6) -
+      1.2 * leanInterest(f) +
+      0.6 * liftAnticipation(f - 4),
+    2);
 
   const headStretch = (f: number): number =>
     1 -
     0.016 * verticalSpeed(f - 7) +
-    0.013 * originalCuriosity(f);
+    0.013 * originalCuriosity(f) +
+    0.009 * leanInterest(f) -
+    0.007 * liftAnticipation(f - 3);
 
   periodic("head", "scaleY", headStretch, 2);
   periodic("head", "scaleX", f => 1 / headStretch(f), 2);
 
   // ------------------------------------------------------------------
-  // Wing flutter — preserved
+  // Wing flutter
+  //
+  // Preserve the original 35-cycle wing phase.
+  // Thrust follows the revised hovering acceleration.
   // ------------------------------------------------------------------
 
   const wingPhase = (f: number): number =>
@@ -1834,7 +1907,8 @@ export function buildChar(
     clamp(
       0.9 -
       0.13 * verticalSpeed(f + 2) -
-      0.045 * verticalAcceleration(f + 1),
+      0.045 * verticalAcceleration(f + 1) +
+      0.035 * liftRelease(f + 3),
       0.75,
       1.07
     );
@@ -1991,7 +2065,11 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Antenna follow-through — preserved
+  // Revision 8: antenna acting and follow-through
+  //
+  // The two antennae react at different times.
+  // Distal motion follows the proximal stem.
+  // The tip has the latest response.
   // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -2010,8 +2088,19 @@ export function buildChar(
         dampedPulse(f, 87 + delay, 151 + delay, 2.0, 17) +
         dampedPulse(f, 201 + delay, 264 + delay, 1.8, 12);
 
-      return side * clamp(
-        inertial + sway + reaction,
+      const interest =
+        (side === 1 ? 4.5 : -2.0) *
+        expressionEnvelope(
+          f,
+          48 + delay,
+          66 + delay,
+          82 + delay,
+          113 + delay
+        );
+
+      return clamp(
+        side * (inertial + sway + reaction) +
+        interest,
         -12,
         12
       );
@@ -2065,19 +2154,18 @@ export function buildChar(
     const tipStretch = (f: number): number =>
       1 + 0.028 * verticalAcceleration(f - 13 - delay);
 
-    periodic(`antenna-tip-${suffix}`, "scaleY", tipStretch, 3);
+    periodic(`antenna-tip-${suffix}`, "scaleY",
+      tipStretch, 3);
 
     periodic(`antenna-tip-${suffix}`, "scaleX",
       f => 1 / tipStretch(f), 3);
   }
 
   // ------------------------------------------------------------------
-  // Revision 6 limb motion
+  // Limb motion
   //
-  // Roots remain stationary relative to the abdomen.
-  // The front gesture is retained, but the range is reduced.
-  // Middle limbs have a slight outward rest angle.
-  // Rear limbs retain their delayed follow-through.
+  // Preserve the approved attachment points and separated leg pose.
+  // No animated translation of the limb roots.
   // ------------------------------------------------------------------
 
   const greeting = (f: number): number =>
@@ -2098,7 +2186,8 @@ export function buildChar(
           0.9 * wave(f, 3, -0.9 - phase) +
           (
             side === 1
-              ? 14.0 * greeting(f) + 0.65 * greetingBounce(f)
+              ? 14.0 * greeting(f) +
+                0.65 * greetingBounce(f)
               : -3.5 * greeting(f - 5)
           )
         ),
@@ -2175,14 +2264,25 @@ export function buildChar(
       0.024 * verticalSpeed(f - 14) +
       0.009 * wave(f, 2, -1.5 - phase);
 
-    periodic(`rear-leg-${suffix}`, "scaleY", rearElasticity, 3);
+    periodic(`rear-leg-${suffix}`, "scaleY",
+      rearElasticity, 3);
 
     periodic(`rear-leg-${suffix}`, "scaleX",
       f => 1 / rearElasticity(f), 3);
   }
 
   // ------------------------------------------------------------------
-  // Synchronized blinking — preserved
+  // Revision 8: synchronized blink timing
+  //
+  // Ordinary blinks:
+  //   close in 3 frames
+  //   hold for 1 frame
+  //   reopen over 8–9 frames
+  //
+  // The central delighted blink remains closed at frame 144.
+  //
+  // Closing and opening use different acceleration profiles.
+  // Both profiles have zero endpoint velocity.
   // ------------------------------------------------------------------
 
   interface Blink {
@@ -2193,9 +2293,9 @@ export function buildChar(
   }
 
   const blinks: Blink[] = [
-    { start: 32, closed: 36, release: 37, end: 44 },
-    { start: 138, closed: 142, release: 145, end: 153 },
-    { start: 251, closed: 255, release: 256, end: 264 },
+    { start: 33, closed: 36, release: 37, end: 46 },
+    { start: 139, closed: 142, release: 145, end: 155 },
+    { start: 252, closed: 255, release: 256, end: 265 },
   ];
 
   const blinkOpenness = (inputFrame: number): number => {
@@ -2212,7 +2312,7 @@ export function buildChar(
           1
         );
 
-        return 1 - t * t * (3 - 2 * t);
+        return 1 - smootherstep(t);
       }
 
       if (f <= blink.release) return 0;
@@ -2224,7 +2324,9 @@ export function buildChar(
         1
       );
 
-      return 1 - Math.pow(1 - t, 2.8);
+      return smootherstep(
+        1 - Math.pow(1 - t, 1.65)
+      );
     }
 
     return 1;
@@ -2234,66 +2336,60 @@ export function buildChar(
     1 - blinkOpenness(f);
 
   const eyeOpacity = (f: number): number =>
-    smootherstep((blinkOpenness(f) - 0.15) / 0.36);
+    smootherstep((blinkOpenness(f) - 0.10) / 0.30);
 
   const lidOpacity = (f: number): number =>
     1 - eyeOpacity(f);
 
   const glintOpacity = (f: number): number =>
-    smootherstep((blinkOpenness(f) - 0.42) / 0.43);
+    smootherstep((blinkOpenness(f) - 0.38) / 0.46);
 
   // ------------------------------------------------------------------
-  // Revision 6: curious gaze
+  // Revision 8: gaze
   //
-  // The gaze shifts before the mouth reaches its curious pose.
-  // Both eyes remain synchronized.
-  // The highlights stay inside the clipped eye silhouette.
+  // A short acquisition motion is followed by a stable gaze.
+  // The head and mouth react after the eyes.
   // ------------------------------------------------------------------
-
-  const gazeInterest = (f: number): number =>
-    expressionEnvelope(f, 39, 61, 79, 101);
-
-  const gazeLead = (f: number): number =>
-    gesture(f, 39, 49, 63);
 
   const gazeX = (f: number): number =>
     clamp(
-      3.6 * gazeInterest(f) +
-      0.6 * gazeLead(f) -
+      4.1 * gazeInterest(f) +
+      0.65 * gazeLead(f) -
       0.65 * pleased(f) +
       0.20 * wave(f, 1, 0.1),
-      -3.6,
-      3.6
+      -4.3,
+      4.3
     );
 
   const gazeY = (f: number): number =>
     clamp(
-      -3.2 * gazeInterest(f) -
-      0.3 * gazeLead(f) +
+      -3.3 * gazeInterest(f) -
+      0.55 * gazeLead(f) +
       0.75 * pleased(f),
-      -3.2,
+      -3.8,
       0.75
     );
 
   const eyeExpression = (f: number): number =>
     1 +
     0.035 * happy(f) +
-    0.15 * curiosity(f) +
+    0.13 * curiosity(f) +
     0.045 * delight(f) -
-    0.15 * pleased(f);
+    0.15 * pleased(f) +
+    0.035 * notice(f);
 
   for (const [suffix] of SIDES) {
     periodic(`eye-${suffix}`, "scaleX",
       f =>
         1 -
         0.025 * blinkAmount(f) +
-        0.04 * curiosity(f) +
+        0.025 * curiosity(f) +
         0.035 * pleased(f),
       1);
 
     periodic(`eye-${suffix}`, "scaleY",
       f => lerp(
-        0.16,
+        0.12,
         eyeExpression(f),
         blinkOpenness(f)
       ),
@@ -2309,6 +2405,46 @@ export function buildChar(
 
     periodic(`eye-${suffix}`, "opacity", eyeOpacity, 1);
 
+    // Iris contrast becomes readable while looking aside.
+    // Neutral eyes keep their original dark appearance.
+
+    periodic(
+      `eye-iris-base-${suffix}`,
+      "opacity",
+      f =>
+        0.15 +
+        0.58 * gazeInterest(f) *
+        blinkOpenness(f),
+      1
+    );
+
+    periodic(
+      `eye-iris-crescent-${suffix}`,
+      "opacity",
+      f =>
+        0.58 *
+        gazeInterest(f) *
+        blinkOpenness(f),
+      1
+    );
+
+    // The pupil is subtly smaller during the curious pose,
+    // revealing a readable crescent of the amber iris.
+
+    periodic(
+      `eye-pupil-${suffix}`,
+      "scaleX",
+      f => 1 - 0.14 * gazeInterest(f),
+      1
+    );
+
+    periodic(
+      `eye-pupil-${suffix}`,
+      "scaleY",
+      f => 1 - 0.075 * gazeInterest(f),
+      1
+    );
+
     periodic(
       `eye-glints-${suffix}`,
       "opacity",
@@ -2322,6 +2458,37 @@ export function buildChar(
     periodic(`pupil-${suffix}`, "y",
       f => gazeY(f) * blinkOpenness(f), 1);
 
+    // Slight counter-motion keeps the main catchlight from
+    // moving as rigidly as a sticker attached to the pupil.
+
+    periodic(
+      `eye-glints-${suffix}`,
+      "x",
+      f => -0.75 * gazeInterest(f),
+      1
+    );
+
+    periodic(
+      `eye-glints-${suffix}`,
+      "y",
+      f => 0.40 * gazeInterest(f),
+      1
+    );
+
+    periodic(
+      `eye-primary-glint-${suffix}`,
+      "scaleX",
+      f => 1 - 0.12 * gazeInterest(f),
+      1
+    );
+
+    periodic(
+      `eye-primary-glint-${suffix}`,
+      "scaleY",
+      f => 1 - 0.08 * gazeInterest(f),
+      1
+    );
+
     periodic(`eyelid-${suffix}`, "opacity", lidOpacity, 1);
 
     periodic(`eyelid-${suffix}`, "y",
@@ -2332,23 +2499,24 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Revision 6 eyebrow acting
+  // Revision 8: eyebrow acting
   //
-  // Curiosity produces more visible left/right asymmetry.
-  // Happy and relaxed eyebrow poses remain unchanged.
+  // Screen-left brow stays relatively low.
+  // Screen-right brow rises and rotates independently.
+  // Vertical and horizontal offsets reinforce the expression.
   // ------------------------------------------------------------------
 
   const curiosityBrowL = (f: number): number =>
-    expressionEnvelope(f, 44, 64, 79, 103);
+    expressionEnvelope(f, 42, 60, 82, 105);
 
   const curiosityBrowR = (f: number): number =>
-    expressionEnvelope(f, 47, 67, 82, 106);
+    expressionEnvelope(f, 38, 58, 84, 109);
 
   periodic("brow-L", "y",
     f =>
       -19 -
       0.8 * happy(f) -
-      2.4 * curiosityBrowL(f) -
+      1.6 * curiosityBrowL(f) -
       1.4 * delight(f) +
       2.1 * blinkAmount(f) +
       1.0 * pleased(f),
@@ -2358,31 +2526,39 @@ export function buildChar(
     f =>
       -19 -
       0.8 * happy(f) -
-      8.0 * curiosityBrowR(f) -
+      9.5 * curiosityBrowR(f) -
       1.4 * delight(f) +
       2.1 * blinkAmount(f) +
       1.0 * pleased(f),
     1);
 
+  periodic("brow-L", "x",
+    f => -21 + 0.9 * curiosityBrowL(f),
+    1);
+
+  periodic("brow-R", "x",
+    f => 21 + 1.8 * curiosityBrowR(f),
+    1);
+
   periodic("brow-L", "rotation",
     f =>
       -2.0 * happy(f) -
-      5.5 * curiosityBrowL(f) -
+      8.0 * curiosityBrowL(f) -
       2.3 * delight(f) +
       2.0 * pleased(f),
-    2);
+    1);
 
   periodic("brow-R", "rotation",
     f =>
       2.0 * happy(f) +
-      14.0 * curiosityBrowR(f) +
+      17.0 * curiosityBrowR(f) +
       2.3 * delight(f) -
       2.0 * pleased(f),
-    2);
+    1);
 
   periodic("brow-L", "scaleX",
     f =>
-      1 +
+      1 -
       0.035 * curiosityBrowL(f) +
       0.04 * pleased(f),
     2);
@@ -2390,12 +2566,19 @@ export function buildChar(
   periodic("brow-R", "scaleX",
     f =>
       1 +
-      0.12 * curiosityBrowR(f) +
+      0.14 * curiosityBrowR(f) +
       0.04 * pleased(f),
     2);
 
+  periodic("brow-R", "scaleY",
+    f => 1 + 0.10 * curiosityBrowR(f),
+    2);
+
   // ------------------------------------------------------------------
-  // Mouth animation — preserved
+  // Mouth animation
+  //
+  // Preserve the four approved expressions.
+  // Mouth position now follows the direction of the curious gaze.
   // ------------------------------------------------------------------
 
   const curiousMouthAmount = (f: number): number =>
@@ -2410,6 +2593,10 @@ export function buildChar(
       0,
       1
     );
+
+  periodic("mouth", "x",
+    f => 1.2 * curiosity(f),
+    2);
 
   periodic("mouth", "y",
     f =>
@@ -2460,19 +2647,28 @@ export function buildChar(
       1
     ), 1);
 
-  periodic("mouth-curious", "opacity", curiousMouthAmount, 1);
+  periodic("mouth-curious", "opacity",
+    curiousMouthAmount, 1);
 
   periodic("mouth-curious", "scaleX",
-    f => 0.72 + 0.28 * curiousMouthAmount(f), 1);
+    f =>
+      0.72 +
+      0.24 * curiousMouthAmount(f),
+    1);
 
   periodic("mouth-curious", "scaleY",
     f =>
       0.66 +
-      0.34 * curiousMouthAmount(f) +
-      0.035 * curiosity(f) * wave(f, 3, 0.7),
+      0.40 * curiousMouthAmount(f) +
+      0.025 * curiosity(f) * wave(f, 3, 0.7),
     1);
 
-  periodic("smile-soft", "opacity", softSmileAmount, 1);
+  periodic("mouth-curious", "rotation",
+    f => -3.5 * curiosity(f),
+    2);
+
+  periodic("smile-soft", "opacity",
+    softSmileAmount, 1);
 
   periodic("smile-soft", "scaleX",
     f => 0.9 + 0.16 * softSmileAmount(f), 1);
@@ -2481,15 +2677,27 @@ export function buildChar(
     f => 0.8 + 0.2 * softSmileAmount(f), 1);
 
   // ------------------------------------------------------------------
-  // Cheek acting — preserved
+  // Cheek acting
+  //
+  // Curiosity slightly relaxes the cheeks.
+  // Delight raises them to support the closed-eye smile.
   // ------------------------------------------------------------------
 
-  for (const [suffix] of SIDES) {
+  for (const [suffix, side] of SIDES) {
+    periodic(`cheek-rig-${suffix}`, "x",
+      f =>
+        side * (
+          38 -
+          0.6 * delight(f) +
+          0.35 * curiosity(f)
+        ),
+      2);
+
     periodic(`cheek-rig-${suffix}`, "y",
       f =>
         14 -
         0.55 * happy(f) +
-        0.45 * curiosity(f) -
+        0.75 * curiosity(f) -
         1.25 * delight(f) -
         1.7 * pleased(f) -
         1.15 * blinkAmount(f),
@@ -2499,7 +2707,7 @@ export function buildChar(
       f =>
         1 +
         0.025 * happy(f) -
-        0.045 * curiosity(f) +
+        0.065 * curiosity(f) +
         0.055 * delight(f) +
         0.04 * pleased(f),
       2);
@@ -2508,7 +2716,7 @@ export function buildChar(
       f =>
         1 +
         0.035 * happy(f) -
-        0.035 * curiosity(f) +
+        0.055 * curiosity(f) +
         0.075 * delight(f) +
         0.085 * pleased(f) +
         0.05 * blinkAmount(f),
@@ -2518,7 +2726,7 @@ export function buildChar(
       f => clamp(
         0.71 +
         0.04 * happy(f) -
-        0.06 * curiosity(f) +
+        0.09 * curiosity(f) +
         0.12 * delight(f) +
         0.11 * pleased(f) +
         0.045 * blinkAmount(f),
@@ -2528,13 +2736,14 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Ground shadow response — preserved
+  // Ground shadow response
   // ------------------------------------------------------------------
 
   const altitude = (f: number): number =>
     clamp((-hoverY(f) + 8) / 24, 0, 1);
 
-  periodic("shadow", "x", f => hoverX(f) * 0.61, 3);
+  periodic("shadow", "x",
+    f => hoverX(f) * 0.61, 3);
 
   periodic("shadow", "scaleX",
     f => 0.84 + altitude(f) * 0.32, 3);
@@ -2641,7 +2850,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Validate limb hierarchy and continuous cubic geometry.
+  // Validate continuous limb geometry and fixed attachments.
   // ------------------------------------------------------------------
 
   for (const placement of limbPlacements) {
@@ -2729,7 +2938,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Validate animation and synchronize initial static pose.
+  // Validate animation and synchronize the static initial pose.
   // ------------------------------------------------------------------
 
   const poseProperties = new Set<string>([
@@ -2793,7 +3002,10 @@ export function buildChar(
 
       if (
         track.property === "opacity" &&
-        (keyframe.value < 0 || keyframe.value > 1)
+        (
+          keyframe.value < 0 ||
+          keyframe.value > 1
+        )
       ) {
         throw new Error(`Invalid bee opacity: ${trackId}`);
       }
@@ -2820,7 +3032,7 @@ export function buildChar(
   }
 
   // ------------------------------------------------------------------
-  // Verify synchronized blink tracks.
+  // Validate synchronized eye and eyelid tracks.
   // ------------------------------------------------------------------
 
   const validateMatchingTracks = (
@@ -2860,7 +3072,12 @@ export function buildChar(
 
   validateMatchingTracks("eye-L", "eye-R", "opacity");
   validateMatchingTracks("eye-L", "eye-R", "scaleY");
-  validateMatchingTracks("eyelid-L", "eyelid-R", "opacity");
+
+  validateMatchingTracks(
+    "eyelid-L",
+    "eyelid-R",
+    "opacity"
+  );
 
   validateMatchingTracks(
     "eye-glints-L",
@@ -2868,8 +3085,26 @@ export function buildChar(
     "opacity"
   );
 
+  validateMatchingTracks(
+    "pupil-L",
+    "pupil-R",
+    "x"
+  );
+
+  validateMatchingTracks(
+    "pupil-L",
+    "pupil-R",
+    "y"
+  );
+
+  validateMatchingTracks(
+    "eye-iris-base-L",
+    "eye-iris-base-R",
+    "opacity"
+  );
+
   // ------------------------------------------------------------------
-  // Verify the four established expression states.
+  // Validate facial acting on the base timeline.
   // ------------------------------------------------------------------
 
   if (
@@ -2883,8 +3118,10 @@ export function buildChar(
   if (
     curiosity(72) < 0.99 ||
     curiousMouthAmount(72) < 0.99 ||
-    gazeY(72) > -2 ||
-    gazeX(72) < 3
+    gazeY(72) > -3 ||
+    gazeX(72) < 3.8 ||
+    gazeInterest(72) < 0.99 ||
+    leanInterest(72) < 0.99
   ) {
     throw new Error("Invalid bee curious expression");
   }
@@ -2928,7 +3165,8 @@ export function buildChar(
         Math.abs(key.value - expected) > 0.0001
       ) {
         throw new Error(
-          `Unexpected bee expression key: ${target}:${property}:${frame}`
+          `Unexpected bee expression key: ` +
+          `${target}:${property}:${frame}`
         );
       }
     };
@@ -2943,18 +3181,20 @@ export function buildChar(
     checkKey("eyelid-R", "opacity", 144, 1);
 
     checkKey("smile-soft", "opacity", 216, 1);
+
+    checkKey("eye-iris-base-L", "opacity", 72, 0.73);
+    checkKey("eye-iris-base-R", "opacity", 72, 0.73);
   }
 
   // ------------------------------------------------------------------
-  // Bounding-box height validation.
+  // Bounding-box height validation
   //
-  // Occupancy is measured by vertical character extent divided
-  // by artboard height. It is NOT measured by filled-pixel area.
-  //
-  // Antenna tip centers and the stinger tip provide a conservative
-  // lower bound on the actual character bounding-box height.
+  // Required occupancy:
+  // character vertical extent / artboard height >= 0.55.
   //
   // The ground shadow is excluded.
+  // The antenna tip centers and stinger tip form a conservative
+  // lower bound on visible character height.
   // ------------------------------------------------------------------
 
   const trackMap = new Map<string, TrackSpec>(
@@ -3102,7 +3342,10 @@ export function buildChar(
 
   let minimumHeightRatio = Infinity;
 
-  for (let frame = 0; frame <= duration; frame++) {
+  // Half-frame sampling also checks intermediate transforms between
+  // the integer animation frames.
+
+  for (let frame = 0; frame <= duration; frame += 0.5) {
     const antennaL = toArtboard(
       transformToRoot(
         id("antenna-tip-L"),
@@ -3161,15 +3404,31 @@ export function buildChar(
   // ------------------------------------------------------------------
   // Register the complete idle loop.
   //
-  // Default: 288 frames, 60 fps, 4.8 seconds.
-  // All animated tracks share matching first and last values.
+  // Default duration: 288 frames at 60fps.
+  // All animated properties return to their initial value.
   //
-  // Revision 6 runtime inspection should focus on:
-  // - separation of front and middle limbs
-  // - smooth rear toe contours
-  // - limb attachment during the greeting gesture
-  // - visibility of the asymmetric curious expression
-  // - preservation of the established four flight poses
+  // Revision 8 inspection targets:
+  //
+  // t0.3:
+  //   Preserve the established cheerful smile.
+  //
+  // t1.2:
+  //   Readable upper-right gaze.
+  //   Visible warm iris crescent.
+  //   Raised right brow and lowered left brow.
+  //   Head tilt follows the gaze.
+  //
+  // t2.4:
+  //   Synchronized closed-eye smile.
+  //   Body releases the preceding compression.
+  //   Antennae follow with different delays.
+  //
+  // t3.6:
+  //   Relaxed smile and softer gaze.
+  //   Stable separated limb silhouette.
+  //
+  // Continuous playback must still be inspected in the Rive runtime
+  // before awarding a final motion-quality score.
   // ------------------------------------------------------------------
 
   animations.push({
