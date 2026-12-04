@@ -1,172 +1,43 @@
-// rive-mcp — dino v4
+// rive-mcp — dino v5
 // Original vector character: a sleepy baby dinosaur.
 //
-// ============================================================
-// 第3周版の自己採点
-// ============================================================
+// 修正元: ODU33104/rive-mcp / chars-wip / 2aa6f7b
+// Blob: 2872e3b8ca3dc6a09567068a07fa9a0691620b92
+// GitHubからブランチ版・コミット版を取得し、SHAの一致を確認済み。
 //
-// Repository: ODU33104/rive-mcp
-// Branch: chars-wip
-// Commit: 940eb43
-// File: src/chars/dino.ts
-// Blob: 5b7ff910a72b9172e67e0a6fb28ae235924f2444
+// 第4周 → 第5周の変更点:
 //
-// GitHub接続でブランチ版と指定コミット版を再取得。
-// 両者のblob SHAが一致することを確認済み。
+// 1. 口腔と舌の立体感
+//    口腔を暗い基底色・奥壁・咽頭・上顎の落ち影・
+//    下側の反射光に分離。舌は丸い立体的な輪郭とし、
+//    根元の陰影、中央の膨らみ、柔らかな反射光を追加。
+//    舌の下端は下顎で隠し、口腔外には出さない。
 //
-// (1) 輪郭が滑らか                         4 / 5
-//     前周4 → 今回4
+// 2. 閉眼の表情
+//    固定幅のstrokeによる閉眼線を廃止。
+//    中央が太く両端が細くなる、塗りのあるcubic曲線に変更。
+//    あくび中は弧の深さを強め、まぶたの薄い陰影も連動。
+//    眼球は変形させず、眼裂マスクによって開閉する。
 //
-//     下顎先端の尖りが改善し、尻尾も滑らかになった。
-//     ベジェハンドルの追従は適切な改善だった。
-//     ただし、あくび時の口の左端が直線的で、
-//     上顎と下顎の間に硬い膜を張ったように見える。
-//     ここはまだ有機的な輪郭として完成していない。
+// 3. 下顎の板状の形
+//    前端を丸く、下面を膨らませた非対称ベジェ輪郭に変更。
+//    inDistance/outDistanceを個別調整し、顎の肉付きを表現。
+//    下顎の上縁を口腔境界と共有し、回転時の接続を維持。
+//    頬側・下面の陰影と、前面の丸いハイライトを追加。
 //
-// (2) パーツのずれ・離れがない             4 / 5
-//     前周4 → 今回4
+// 頂点アニメーションの互換性:
+//    動的頂点はすべてCubicAsymmetricVertexに統一。
+//    初期ハンドル長が等しい場合は微小差を設ける。
+//    使用する頂点propertyは次の5種類のみ。
+//      x / y / rotation / inDistance / outDistance
+//    distance / radius / inRotation / outRotation は生成しない。
+//    頂点IDは <shapeId>#p<subpathIndex>_<pointIndex>。
 //
-//     通常時の接続には大きな問題がない。
-//     尻尾の影とハイライトの接続も改善している。
-//     ただし、開口時の舌と下顎の境界が不自然。
-//     舌が口の中に収まるというより、
-//     下顎の上に貼り付いたように見える。
-//
-// (3) 外形の高さが画面の55%以上            5 / 5
-//     前周5 → 今回5
-//
-//     添付の384×384px画像では、接地影を除いた
-//     背びれ上端から足裏までの高さは目視で約300px。
-//     高さ基準で約78〜81%。
-//     面積は判定に使用していない。
-//     現在のサイズを維持する。
-//
-// (4) 表情が生きている                     4 / 5
-//     前周3 → 今回4
-//
-//     半閉眼時に虹彩が潰れなくなった。
-//     固定された眼球の丸い外周線も解消されている。
-//     あくび時に舌が確認できるようになった。
-//
-//     ただし、t2.4では眼球が上方に寄って見え、
-//     眠気というより上目遣いに見える。
-//     t3.6では目が細い楕円形になっており、
-//     あくびの表情としては力が弱い。
-//
-//     舌も明るいピンクの平面的な帯に見える。
-//     口腔の奥行き、舌の丸み、上下の唇の関係を
-//     さらに調整する必要がある。
-//
-// (5) 動きが自然                           4 / 5
-//     前周4 → 今回4
-//
-//     尻尾の頂点と接線が連動している。
-//     頭、胴体、背びれの時間差も設計されている。
-//
-//     一方、足踏みの重心移動が小さく、
-//     足だけを持ち上げる動きに見える可能性がある。
-//
-//     また、現行sampleKeysは出発側のeasingを使うが、
-//     writerは到着側のeasingを採用する。
-//     通常トラックとサンプリングトラックの補間規則が
-//     一致していない。これはコード上の改善対象。
-//
-//     静止画4時点とコードによる暫定評価。
-//     動画全体の再生確認をしていないため満点にはしない。
-//
-// (6) 他キャラとのシルエットの差           5 / 5
-//     前周5 → 今回5
-//
-//     大きな吻、連続した背びれ、短い前脚、
-//     太い後脚、上向きの尻尾で十分に識別できる。
-//     他キャラ全種類の最新版との横並び比較は未実施。
-//
-// ------------------------------------------------------------
-// 第2周: 4 / 4 / 5 / 3 / 4 / 5 = 25 / 30
-// 第3周: 4 / 4 / 5 / 4 / 4 / 5 = 26 / 30
-//
-// 改善幅: +1点
-//
-// 第3周で表情の構造的な問題はかなり解消された。
-// ただし、完成度の改善幅は小さくなっている。
-//
-// 次の改善ではパーツを増やすよりも、
-// 表情と動きの意味を明確にすることが重要。
-//
-// ============================================================
-// 第3周 → 第4周の変更点
-// ============================================================
-//
-// 01. 半閉眼時の眼裂形状を修正。
-//     上まぶたを下降させ、下まぶたの移動を抑える。
-//     左右の目尻の位置も自然に追従させる。
-//
-// 02. 眠気が強まると視線もわずかに下がる。
-//     半閉眼時の不自然な上目遣いを抑える。
-//
-// 03. 完全閉眼時には目尻から目尻までの柔らかな曲線を
-//     表示する。眼球外周や白目は残さない。
-//
-// 04. あくび終盤まで閉眼を保持する。
-//     口が大きく開いている間に目が先に開く問題を抑える。
-//
-// 05. 眉をあくび中に持ち上げすぎない。
-//     眠そうな眉から満足げな眉へ変化させる。
-//
-// 06. 口腔左端を丸くし、下顎の実際の回転に追従。
-//     開口部分が三角形の膜のようになる現象を抑える。
-//
-// 07. 舌を少し小さくし、口腔下部へ配置。
-//     舌の根元を暗く、中央を明るくする。
-//
-// 08. 舌の描画を下顎より奥、上顎より奥に配置。
-//     舌が下顎の外側へ重なることを防ぐ。
-//
-// 09. 口腔と舌の位置・表示量を同じ開口量から計算。
-//
-// 10. 足踏みの前に反対側の支持脚へ重心を移す。
-//     接地の反動を胴体・頭・背びれへ順番に伝える。
-//
-// 11. 接地影を各足の実際の中心位置に近づける。
-//
-// 12. 胴体の潰れと伸びをわずかに強調する。
-//     頭の変形は控えめにして元の顔を維持する。
-//
-// 13. 全トラックのイージング規則を統一する。
-//     内部Keyは出発側easingとして定義し、
-//     TrackSpecに変換する際に到着側へ移す。
-//     writer側の仕様に合わせる。
-//
-// 14. 高密度サンプリングは実際の出力フレーム数に
-//     合わせる。丸めによる重複フレームを避ける。
-//
-// 15. 頂点型を実際のハンドル長から判定する。
-//     Mirrored / Asymmetric の不一致を再発させない。
-//
-// 16. 初期形状とフレーム0を同期した後、
-//     writerと同じ許可リストで全頂点トラックを検証する。
-//
-// 17. 変化しないプロパティのトラックは生成しない。
-//     不必要なキーフレームと.rivの肥大化を抑える。
-//
-// 18. 既存デザイン、配色、主な輪郭座標、ID体系、
-//     60fps、240〜300フレームの契約を維持する。
-//
-// ============================================================
-// 検証上の注意
-// ============================================================
-//
-// ・940eb43のコードと添付画像に基づく修正版。
-// ・以下は1ファイル完結の完全置換用コード。
-// ・既存の形状と演出を維持しながら、共通処理を整理した。
-// ・イージングの統一と口腔のレイヤー変更は今回の設計判断。
-// ・頂点型判定は確認済みのwriter仕様に合わせている。
-// ・第4周のtsc、createRiv、実ランタイム描画は未実施。
-// ・今回の採点は第3周の実画像に対する評価であり、
-//   第4周の完成度を保証するものではない。
-// ・GitHubへの書き込みは実施していない。
-//
-// ============================================================
+// 今回は画像を使用していないため採点は行わない。
+// 第4周のコードを基に共通処理を整理し、完全置換版として構成。
+// 口腔・閉眼・下顎の具体的な形状と配色は今回の設計判断。
+// tsc、createRiv、実ランタイム描画は未実施。
+// GitHubへの書き込みは行っていない。
 
 import type {
   SceneSpec,
@@ -175,18 +46,13 @@ import type {
 } from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
-
 type Group = NonNullable<SceneSpec["groups"]>[number];
-
-type Gradient = NonNullable<
-  NonNullable<ShapeSpec["fill"]>["gradient"]
->;
-
+type Fill = NonNullable<ShapeSpec["fill"]>;
+type Gradient = NonNullable<Fill["gradient"]>;
 type Easing = NonNullable<
   TrackSpec["keyframes"][number]["easing"]
 >;
 
-// Internal convention: easing belongs to the outgoing segment.
 type Key = [number, number, Easing?];
 
 type Vec = {
@@ -201,27 +67,44 @@ type CP = [
   distance: number
 ];
 
-type VertexType =
-  | "StraightVertex"
-  | "CubicMirroredVertex"
-  | "CubicAsymmetricVertex"
-  | "CubicDetachedVertex";
+type ACP = [
+  x: number,
+  y: number,
+  rotation: number,
+  inDistance: number,
+  outDistance: number
+];
 
 type VertexProperty =
   | "x"
   | "y"
-  | "radius"
   | "rotation"
-  | "distance"
-  | "inRotation"
-  | "outRotation"
   | "inDistance"
   | "outDistance";
+
+type NodeProperty =
+  | "x"
+  | "y"
+  | "rotation"
+  | "scaleX"
+  | "scaleY"
+  | "opacity";
 
 const END = 288;
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
-const EPSILON = 0.0001;
+
+// A visible difference is unnecessary, but the initial
+// serialized handle lengths must not be exactly equal.
+const ASYMMETRY_EPSILON = 0.0001;
+
+const VERTEX_PROPS: readonly VertexProperty[] = [
+  "x",
+  "y",
+  "rotation",
+  "inDistance",
+  "outDistance"
+];
 
 const SOFT: Easing = [0.42, 0, 0.58, 1];
 const LIFT: Easing = [0.18, 0.72, 0.32, 1];
@@ -231,36 +114,12 @@ const CLOSE: Easing = [0.55, 0, 0.82, 0.45];
 const OPEN: Easing = [0.16, 0.72, 0.34, 1];
 const SLEEPY: Easing = [0.45, 0.02, 0.62, 1];
 
-const VERTEX_TYPE_PROPS: Record<
-  VertexType,
-  readonly VertexProperty[]
-> = {
-  StraightVertex: [
-    "x", "y", "radius"
-  ],
-
-  CubicMirroredVertex: [
-    "x", "y", "rotation", "distance"
-  ],
-
-  CubicAsymmetricVertex: [
-    "x", "y", "rotation",
-    "inDistance", "outDistance"
-  ],
-
-  CubicDetachedVertex: [
-    "x", "y",
-    "inRotation", "outRotation",
-    "inDistance", "outDistance"
-  ]
-};
-
 function clamp(
-  value: number,
-  min: number,
-  max: number
+  n: number,
+  lo: number,
+  hi: number
 ): number {
-  return Math.max(min, Math.min(max, value));
+  return Math.max(lo, Math.min(hi, n));
 }
 
 function lerp(
@@ -283,7 +142,7 @@ function mix(
 ): string {
   const t = clamp(amount, 0, 1);
 
-  const parse = (c: string): number[] =>
+  const parse = (c: string) =>
     [1, 3, 5].map(i =>
       parseInt(c.slice(i, i + 2), 16)
     );
@@ -291,57 +150,12 @@ function mix(
   const aa = parse(a);
   const bb = parse(b);
 
-  return "#" + aa.map((v, i) =>
-    Math.round(lerp(v, bb[i], t))
-      .toString(16)
-      .padStart(2, "0")
+  return "#" + aa.map(
+    (v, i) =>
+      Math.round(lerp(v, bb[i], t))
+        .toString(16)
+        .padStart(2, "0")
   ).join("");
-}
-
-function smooth(
-  x: number,
-  y: number,
-  rotation: number,
-  distance: number
-): Point {
-  return {
-    x,
-    y,
-    cubic: { rotation, distance }
-  };
-}
-
-function curve(
-  x: number,
-  y: number,
-  rotation: number,
-  inDistance: number,
-  outDistance: number
-): Point {
-  return {
-    x,
-    y,
-    cubic: {
-      rotation,
-      inDistance,
-      outDistance
-    }
-  };
-}
-
-function points(...vertices: CP[]): Point[] {
-  return vertices.map(
-    ([x, y, r, d]) => smooth(x, y, r, d)
-  );
-}
-
-function clonePoint(p: Point): Point {
-  return {
-    ...p,
-    ...(p.cubic
-      ? { cubic: { ...p.cubic } }
-      : {})
-  };
 }
 
 function rotate(
@@ -374,44 +188,64 @@ function unwrapAngle(
   return angle;
 }
 
-function gradient(
-  light: string,
-  dark: string,
-  width: number,
-  height: number,
-  middle?: string
-): Gradient {
+function smooth(
+  x: number,
+  y: number,
+  rotation: number,
+  distance: number
+): Point {
   return {
-    type: "linear",
-
-    start: {
-      x: -width * 0.34,
-      y: -height * 0.48
-    },
-
-    end: {
-      x: width * 0.35,
-      y: height * 0.48
-    },
-
-    stops: middle
-      ? [
-          { color: light, position: 0 },
-          { color: middle, position: 0.48 },
-          { color: dark, position: 1 }
-        ]
-      : [
-          { color: light, position: 0 },
-          { color: dark, position: 1 }
-        ]
+    x,
+    y,
+    cubic: {
+      rotation,
+      distance
+    }
   };
 }
 
-// ============================================================
-// 01. Writer-compatible vertex classification
-// ============================================================
+function curve(
+  x: number,
+  y: number,
+  rotation: number,
+  inDistance: number,
+  outDistance: number
+): Point {
+  return {
+    x,
+    y,
+    cubic: {
+      rotation,
+      inDistance,
+      outDistance
+    }
+  };
+}
 
-function getDistances(p: Point): {
+function points(...vertices: CP[]): Point[] {
+  return vertices.map(
+    ([x, y, r, d]) =>
+      smooth(x, y, r, d)
+  );
+}
+
+function curves(...vertices: ACP[]): Point[] {
+  return vertices.map(
+    ([x, y, r, di, dout]) =>
+      curve(x, y, r, di, dout)
+  );
+}
+
+function clonePoint(p: Point): Point {
+  return {
+    ...p,
+    ...(p.cubic
+      ? { cubic: { ...p.cubic } }
+      : {})
+  };
+}
+
+function distances(p: Point): {
   inDistance: number;
   outDistance: number;
 } {
@@ -428,150 +262,76 @@ function getDistances(p: Point): {
   };
 }
 
-function classifyVertex(p: Point): VertexType {
+// Convert every animated point to the same handle structure.
+// No detached or mirrored vertex properties are animated.
+function asymmetric(
+  p: Point,
+  initial = false
+): Point {
   if (!p.cubic) {
-    return "StraightVertex";
-  }
-
-  if (p.cubic.inRotation !== undefined) {
-    return "CubicDetachedVertex";
-  }
-
-  const d = getDistances(p);
-
-  return d.inDistance === d.outDistance
-    ? "CubicMirroredVertex"
-    : "CubicAsymmetricVertex";
-}
-
-function requiredVertexType(
-  samples: Point[]
-): VertexType {
-  if (samples.length === 0) {
-    throw new Error("dino: empty vertex samples");
-  }
-
-  if (samples.every(p => !p.cubic)) {
-    return "StraightVertex";
-  }
-
-  if (samples.some(p => !p.cubic)) {
     throw new Error(
-      "dino: mixed straight/cubic animation"
+      "dino: animated path requires cubic vertices"
     );
   }
 
-  if (
-    samples.some(
-      p => p.cubic?.inRotation !== undefined
-    )
-  ) {
-    return "CubicDetachedVertex";
+  if (p.cubic.inRotation !== undefined) {
+    throw new Error(
+      "dino: detached cubic is not supported in animated paths"
+    );
   }
-
-  return samples.some(p => {
-    const d = getDistances(p);
-    return d.inDistance !== d.outDistance;
-  })
-    ? "CubicAsymmetricVertex"
-    : "CubicMirroredVertex";
-}
-
-function normalizeVertex(
-  source: Point,
-  type: VertexType,
-  initial: boolean
-): Point {
-  const p = clonePoint(source);
-
-  if (type === "StraightVertex") {
-    return {
-      x: p.x,
-      y: p.y,
-      ...(p.radius !== undefined
-        ? { radius: p.radius }
-        : {})
-    };
-  }
-
-  if (!p.cubic) {
-    throw new Error("dino: missing cubic handles");
-  }
-
-  const rotation = p.cubic.rotation;
 
   let {
     inDistance,
     outDistance
-  } = getDistances(p);
+  } = distances(p);
 
   if (
-    !Number.isFinite(rotation) ||
+    !Number.isFinite(p.x) ||
+    !Number.isFinite(p.y) ||
+    !Number.isFinite(p.cubic.rotation) ||
     !Number.isFinite(inDistance) ||
     !Number.isFinite(outDistance) ||
     inDistance < 0 ||
     outDistance < 0
   ) {
-    throw new Error("dino: invalid cubic handles");
+    throw new Error(
+      "dino: invalid animated cubic geometry"
+    );
   }
 
-  switch (type) {
-    case "CubicMirroredVertex":
-      if (inDistance !== outDistance) {
-        throw new Error(
-          "dino: mirrored vertex has unequal handles"
-        );
-      }
-
-      return {
-        x: p.x,
-        y: p.y,
-        cubic: {
-          rotation,
-          distance: inDistance
-        }
-      };
-
-    case "CubicAsymmetricVertex":
-      if (
-        initial &&
-        inDistance === outDistance
-      ) {
-        outDistance += EPSILON;
-      }
-
-      return {
-        x: p.x,
-        y: p.y,
-        cubic: {
-          rotation,
-          inDistance,
-          outDistance
-        }
-      };
-
-    case "CubicDetachedVertex":
-      return {
-        x: p.x,
-        y: p.y,
-        cubic: {
-          rotation,
-          inRotation:
-            p.cubic.inRotation ??
-            rotation + 180,
-          inDistance,
-          outDistance
-        }
-      };
+  if (
+    initial &&
+    inDistance === outDistance
+  ) {
+    outDistance += ASYMMETRY_EPSILON;
   }
+
+  return curve(
+    p.x,
+    p.y,
+    p.cubic.rotation,
+    inDistance,
+    outDistance
+  );
+}
+
+function isAsymmetric(p: Point): boolean {
+  if (
+    !p.cubic ||
+    p.cubic.inRotation !== undefined
+  ) {
+    return false;
+  }
+
+  const d = distances(p);
+
+  return d.inDistance !== d.outDistance;
 }
 
 function vertexValue(
   p: Point,
   property: VertexProperty
 ): number {
-  const d = getDistances(p);
-
   switch (property) {
     case "x":
       return p.x;
@@ -579,28 +339,109 @@ function vertexValue(
     case "y":
       return p.y;
 
-    case "radius":
-      return p.radius ?? 0;
-
     case "rotation":
-    case "outRotation":
       return p.cubic?.rotation ?? 0;
 
-    case "inRotation":
-      return p.cubic?.inRotation ??
-        (p.cubic?.rotation ?? 0) + 180;
-
-    case "distance":
     case "inDistance":
-      return d.inDistance;
+      return distances(p).inDistance;
 
     case "outDistance":
-      return d.outDistance;
+      return distances(p).outDistance;
   }
 }
 
+function gradient(
+  light: string,
+  dark: string,
+  w: number,
+  h: number,
+  middle?: string
+): Gradient {
+  return {
+    type: "linear",
+
+    start: {
+      x: -w * 0.34,
+      y: -h * 0.48
+    },
+
+    end: {
+      x: w * 0.35,
+      y: h * 0.48
+    },
+
+    stops: middle
+      ? [
+          { color: light, position: 0 },
+          { color: middle, position: 0.48 },
+          { color: dark, position: 1 }
+        ]
+      : [
+          { color: light, position: 0 },
+          { color: dark, position: 1 }
+        ]
+  };
+}
+
+function directedGradient(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  stops: Array<[string, number]>
+): Gradient {
+  return {
+    type: "linear",
+
+    start: {
+      x: x1,
+      y: y1
+    },
+
+    end: {
+      x: x2,
+      y: y2
+    },
+
+    stops: stops.map(
+      ([color, position]) => ({
+        color,
+        position
+      })
+    )
+  };
+}
+
+function radialGradient(
+  cx: number,
+  cy: number,
+  radius: number,
+  stops: Array<[string, number]>
+): Gradient {
+  return {
+    type: "radial",
+
+    start: {
+      x: cx,
+      y: cy
+    },
+
+    end: {
+      x: cx + radius,
+      y: cy
+    },
+
+    stops: stops.map(
+      ([color, position]) => ({
+        color,
+        position
+      })
+    )
+  };
+}
+
 // ============================================================
-// 02. Timing
+// Timing helpers
 // ============================================================
 
 function cubicBezier(
@@ -684,6 +525,8 @@ function easingValue(
   }
 }
 
+// Internal Key convention:
+// easing describes the segment leaving that keyframe.
 function sampleKeys(
   keys: Key[],
   f: number
@@ -713,7 +556,7 @@ function sampleKeys(
 }
 
 // ============================================================
-// 03. Character builder
+// Character builder
 // ============================================================
 
 export function buildChar(
@@ -731,11 +574,8 @@ export function buildChar(
   const localShapes = new Map<string, ShapeSpec>();
   const localGroups = new Map<string, Group>();
 
-  const animatedTypes =
-    new Map<string, VertexType>();
-
-  const trackRegistry =
-    new Set<string>();
+  const animatedVertices = new Set<string>();
+  const trackRegistry = new Set<string>();
 
   const existingIds = new Set<string>([
     ...shapes.map(s => s.id),
@@ -743,6 +583,10 @@ export function buildChar(
   ]);
 
   void pal;
+
+  // ==========================================================
+  // 01. Art-directed palette
+  // ==========================================================
 
   const C = {
     ink: theme === "dark"
@@ -763,6 +607,12 @@ export function buildChar(
     belly: "#F4DDA6",
     bellyShade: "#D6B67A",
 
+    jawLight: "#FFF8DF",
+    jawMid: "#DCEBB6",
+    jawShade: "#91BF89",
+    jawDeep: "#6EA680",
+    jawBounce: "#E3E9B4",
+
     plateLight: "#FFD8A3",
     plate: "#F4AE73",
     plateShade: "#D4865B",
@@ -771,13 +621,19 @@ export function buildChar(
     blushWarm: "#F5B09A",
     blushLight: "#FFD0AC",
 
-    mouthDeep: "#392B38",
-    mouth: "#653D49",
-    throat: "#975B69",
+    mouthDeep: "#251D2B",
+    mouth: "#4B2B3C",
+    mouthWall: "#754052",
+    mouthBounce: "#A66370",
+    mouthRoof: "#372331",
+    throat: "#211925",
+    throatRim: "#603548",
 
-    tongue: "#E9939E",
-    tongueLight: "#FFD0C5",
-    tongueShade: "#B95E79",
+    tongue: "#E693A1",
+    tongueLight: "#FFD0C6",
+    tongueMid: "#F0ABB0",
+    tongueShade: "#B85C79",
+    tongueDeep: "#8B3E5D",
 
     sclera: "#FFFCEB",
     scleraShade: "#E8E9CC",
@@ -843,9 +699,11 @@ export function buildChar(
   ): void {
     const node: Group = {
       id: id(name),
+
       parent: parent === "root"
         ? "root"
         : id(parent),
+
       x,
       y,
       ...extra
@@ -875,9 +733,11 @@ export function buildChar(
     w: number,
     h: number,
     middle?: string
-  ): NonNullable<ShapeSpec["fill"]> {
+  ): Fill {
     return {
-      gradient: gradient(a, b, w, h, middle)
+      gradient: gradient(
+        a, b, w, h, middle
+      )
     };
   }
 
@@ -966,7 +826,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 04. Animation generation
+  // 02. Animation generation
   // ==========================================================
 
   const safeSpeed =
@@ -993,57 +853,55 @@ export function buildChar(
     property: TrackSpec["property"],
     keys: Key[]
   ): void {
-    if (keys.length < 2) {
-      throw new Error(
-        `dino: insufficient keys '${target}/${property}'`
-      );
-    }
+    const registryKey =
+      `${target}/${property}`;
 
     if (
+      keys.length < 2 ||
       keys[0][0] !== 0 ||
       keys[keys.length - 1][0] !== END
     ) {
       throw new Error(
-        `dino: invalid source timeline '${target}/${property}'`
+        `dino: invalid timeline '${registryKey}'`
       );
     }
 
     for (let i = 0; i < keys.length; i++) {
+      const [f, value] = keys[i];
+
       if (
-        !Number.isFinite(keys[i][0]) ||
-        !Number.isFinite(keys[i][1]) ||
-        (i > 0 && keys[i][0] <= keys[i - 1][0])
+        !Number.isFinite(f) ||
+        !Number.isFinite(value) ||
+        (
+          i > 0 &&
+          f <= keys[i - 1][0]
+        )
       ) {
         throw new Error(
-          `dino: invalid source key '${target}/${property}'`
+          `dino: invalid key '${registryKey}'`
         );
       }
     }
 
-    const first = keys[0][1];
+    const initial = keys[0][1];
 
     if (
       Math.abs(
-        first - keys[keys.length - 1][1]
+        initial - keys[keys.length - 1][1]
       ) > 1e-7
     ) {
       throw new Error(
-        `dino: source loop discontinuity '${target}/${property}'`
+        `dino: discontinuous loop '${registryKey}'`
       );
     }
 
-    // Static properties are already represented by ShapeSpec
-    // or GroupSpec. Avoid emitting redundant animation tracks.
     if (
       keys.every(
-        key => Math.abs(key[1] - first) < 1e-9
+        k => Math.abs(k[1] - initial) < 1e-9
       )
     ) {
       return;
     }
-
-    const registryKey =
-      `${target}/${property}`;
 
     if (trackRegistry.has(registryKey)) {
       throw new Error(
@@ -1058,13 +916,14 @@ export function buildChar(
     for (let i = 0; i < keys.length; i++) {
       const [f, value] = keys[i];
 
-      // Internal keys specify outgoing interpolation.
-      // Writer consumes easing on the destination key.
+      // Preserve the interpolation convention used in v4.
       const entry: TrackSpec["keyframes"][number] = {
         frame: frame(f),
         value,
         ...(i > 0
-          ? { easing: keys[i - 1][2] ?? SOFT }
+          ? {
+              easing: keys[i - 1][2] ?? SOFT
+            }
           : {})
       };
 
@@ -1075,7 +934,6 @@ export function buildChar(
         previous &&
         previous.frame === entry.frame
       ) {
-        // Preserve the segment entering this output frame.
         keyframes[keyframes.length - 1] = {
           ...entry,
           easing: previous.easing
@@ -1085,11 +943,9 @@ export function buildChar(
       }
     }
 
-    // The beginning and end of the animation must be identical.
-    keyframes[0].value = first;
-
+    keyframes[0].value = initial;
     keyframes[keyframes.length - 1].value =
-      first;
+      initial;
 
     tracks.push({
       target,
@@ -1098,46 +954,9 @@ export function buildChar(
     });
   }
 
-  function setNodeValue(
-    node: Group | ShapeSpec,
-    property: TrackSpec["property"],
-    value: number
-  ): void {
-    switch (property) {
-      case "x":
-        node.x = value;
-        break;
-
-      case "y":
-        node.y = value;
-        break;
-
-      case "rotation":
-        node.rotation = value;
-        break;
-
-      case "scaleX":
-        node.scaleX = value;
-        break;
-
-      case "scaleY":
-        node.scaleY = value;
-        break;
-
-      case "opacity":
-        node.opacity = value;
-        break;
-
-      default:
-        throw new Error(
-          `dino: unsupported node property '${property}'`
-        );
-    }
-  }
-
   function tr(
     name: string,
-    property: TrackSpec["property"],
+    property: NodeProperty,
     keys: Key[]
   ): void {
     const target = id(name);
@@ -1148,21 +967,14 @@ export function buildChar(
 
     if (!node) {
       throw new Error(
-        `dino: missing node '${target}'`
+        `dino: missing target '${target}'`
       );
     }
 
-    setNodeValue(
-      node,
-      property,
-      keys[0][1]
-    );
+    // Synchronize the static pose even when no track is needed.
+    node[property] = keys[0][1];
 
-    addTrack(
-      target,
-      property,
-      keys
-    );
+    addTrack(target, property, keys);
   }
 
   function sampleFrames(
@@ -1194,14 +1006,12 @@ export function buildChar(
 
   function sampledTrack(
     name: string,
-    property: TrackSpec["property"],
+    property: NodeProperty,
     fn: (f: number) => number,
     step = 1
   ): void {
-    const frames = sampleFrames(step);
-
     const keys: Key[] =
-      frames.map(f => [
+      sampleFrames(step).map(f => [
         f,
         fn(f === END ? 0 : f),
         "linear"
@@ -1215,11 +1025,12 @@ export function buildChar(
     subpathIndex: number,
     pointIndex: number
   ): Point {
-    const shape = localShapes.get(shapeId);
+    const shape =
+      localShapes.get(shapeId);
 
     if (!shape || shape.type !== "polygon") {
       throw new Error(
-        `dino: missing polygon '${shapeId}'`
+        `dino: unknown polygon '${shapeId}'`
       );
     }
 
@@ -1237,7 +1048,7 @@ export function buildChar(
 
     if (!p) {
       throw new Error(
-        `dino: missing vertex ` +
+        `dino: unknown vertex ` +
         `'${shapeId}#p${subpathIndex}_${pointIndex}'`
       );
     }
@@ -1247,42 +1058,31 @@ export function buildChar(
 
   function vertexTrack(
     name: string,
-    pointIndex: number,
+    index: number,
     property: VertexProperty,
-    keys: Key[],
-    subpathIndex = 0
+    keys: Key[]
   ): void {
     const shapeId = id(name);
 
     const target =
-      `${shapeId}#p${subpathIndex}_${pointIndex}`;
+      `${shapeId}#p0_${index}`;
 
-    const p = resolveVertex(
-      shapeId,
-      subpathIndex,
-      pointIndex
-    );
+    const p =
+      resolveVertex(shapeId, 0, index);
 
-    const vType = classifyVertex(p);
-
-    if (
-      !VERTEX_TYPE_PROPS[vType].includes(property)
-    ) {
+    if (!isAsymmetric(p)) {
       throw new Error(
-        `dino: vertex '${target}' (${vType}) ` +
-        `does not support '${property}'`
+        `dino: '${target}' must be CubicAsymmetricVertex`
       );
     }
 
-    const expected = animatedTypes.get(target);
-
-    if (expected && expected !== vType) {
+    if (!VERTEX_PROPS.includes(property)) {
       throw new Error(
-        `dino: vertex type changed '${target}'`
+        `dino: incompatible property '${property}'`
       );
     }
 
-    animatedTypes.set(target, vType);
+    animatedVertices.add(target);
 
     addTrack(
       target,
@@ -1291,6 +1091,8 @@ export function buildChar(
     );
   }
 
+  // Every dynamic path uses exactly the same permitted
+  // asymmetric vertex structure, including the clipping paths.
   function animatePath(
     name: string,
     base: Point[],
@@ -1299,95 +1101,64 @@ export function buildChar(
       index: number,
       f: number
     ) => Point,
-    step = 2
+    step = 1
   ): void {
     const frames = sampleFrames(step);
-
-    // Snapshot the entire original path before changing any
-    // ShapeSpec point.
     const original = base.map(clonePoint);
 
     original.forEach((p, index) => {
-      const samples = frames.map(f =>
-        clonePoint(
-          transform(
-            clonePoint(p),
-            index,
-            f === END ? 0 : f
-          )
-        )
-      );
+      const samples = frames.map(
+        (f, sampleIndex) =>
+          asymmetric(
+            transform(
+              clonePoint(p),
+              index,
+              f === END ? 0 : f
+            ),
 
-      const type =
-        requiredVertexType(samples);
-
-      const normalized = samples.map(
-        (q, sampleIndex) =>
-          normalizeVertex(
-            q,
-            type,
             sampleIndex === 0 ||
-              sampleIndex === samples.length - 1
+              sampleIndex === frames.length - 1
           )
       );
 
-      const first = normalized[0];
+      const first = samples[0];
 
-      // Commit the actual initial vertex type before creating
-      // tracks. This prevents Mirrored/Asymmetric mismatch.
-      const destination = resolveVertex(
-        id(name),
-        0,
-        index
-      );
+      const destination =
+        resolveVertex(
+          id(name),
+          0,
+          index
+        );
 
       destination.x = first.x;
       destination.y = first.y;
 
       delete destination.radius;
-      delete destination.cubic;
 
-      if (first.radius !== undefined) {
-        destination.radius = first.radius;
-      }
+      destination.cubic = {
+        ...first.cubic!
+      };
 
-      if (first.cubic) {
-        destination.cubic = {
-          ...first.cubic
-        };
-      }
-
-      const target =
-        `${id(name)}#p0_${index}`;
-
-      const actualType =
-        classifyVertex(destination);
-
-      if (actualType !== type) {
+      if (!isAsymmetric(destination)) {
         throw new Error(
-          `dino: failed to establish '${target}' type`
+          `dino: failed asymmetric normalization ` +
+          `'${id(name)}#p0_${index}'`
         );
       }
 
-      animatedTypes.set(target, type);
-
-      for (
-        const property of VERTEX_TYPE_PROPS[type]
-      ) {
-        const isAngle =
-          property === "rotation" ||
-          property === "inRotation" ||
-          property === "outRotation";
-
+      for (const property of VERTEX_PROPS) {
         let previous =
           vertexValue(first, property);
 
         const keys: Key[] =
-          normalized.map((q, i) => {
+          samples.map((q, i) => {
             let value =
               vertexValue(q, property);
 
-            if (isAngle && i > 0) {
+            if (
+              property === "rotation" &&
+              i > 0
+            ) {
               value = unwrapAngle(
                 value,
                 previous
@@ -1417,7 +1188,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 05. Performance timing
+  // 03. Shared performance timing
   // ==========================================================
 
   const jawAngle: Key[] = [
@@ -1443,7 +1214,17 @@ export function buildChar(
   }
 
   function mouthAmount(f: number): number {
-    return clamp(-jawAt(f) / 35, 0, 1);
+    return clamp(
+      -jawAt(f) / 35,
+      0,
+      1
+    );
+  }
+
+  function mouthVisibility(f: number): number {
+    return smoothstep(
+      mouthAmount(f) / 0.10
+    );
   }
 
   const closure: Key[] = [
@@ -1469,9 +1250,9 @@ export function buildChar(
     [165, 1, "hold"],
 
     [210, 1, "hold"],
-    [218, 1, OPEN],
-    [228, 0.70, SLEEPY],
-    [238, 0.30, OPEN],
+    [220, 1, OPEN],
+    [230, 0.72, SLEEPY],
+    [240, 0.28, OPEN],
     [250, 0],
 
     [264, 0, CLOSE],
@@ -1483,7 +1264,7 @@ export function buildChar(
   ];
 
   // ==========================================================
-  // 06. Hierarchy
+  // 04. Hierarchy
   // ==========================================================
 
   g("shadow", "root", 0, 98);
@@ -1514,6 +1295,8 @@ export function buildChar(
     clipBy: id("mouth-clip")
   });
 
+  g("mouth-depth", "mouth-interior", 0, 0);
+
   g("tongue", "mouth-interior", -35, 32, {
     opacity: 0
   });
@@ -1529,7 +1312,7 @@ export function buildChar(
   g("arm-near", "upper", -6, -38);
 
   // ==========================================================
-  // 07. Ground shadows
+  // 05. Ground shadows
   // ==========================================================
 
   const shadowOpacity =
@@ -1580,7 +1363,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 08. Continuous tail
+  // 06. Continuous tail
   // ==========================================================
 
   const tailPoints = points(
@@ -1601,7 +1384,9 @@ export function buildChar(
 
   path(
     "tail-main", "tail",
-    0, 0, tailPoints, C.skin,
+    0, 0,
+    tailPoints,
+    C.skin,
     {
       fill: shaded(
         C.skinLight,
@@ -1628,7 +1413,9 @@ export function buildChar(
 
   path(
     "tail-form-shadow", "tail",
-    0, 0, tailShadePoints, C.skinDeep,
+    0, 0,
+    tailShadePoints,
+    C.skinDeep,
     {
       opacity: 0.18,
       clipBy: id("tail-main")
@@ -1644,8 +1431,10 @@ export function buildChar(
 
   line(
     "tail-highlight", "tail",
-    0, 0, tailLightPoints,
-    C.light, 2.6,
+    0, 0,
+    tailLightPoints,
+    C.light,
+    2.6,
     {
       opacity: 0.49,
       clipBy: id("tail-main")
@@ -1653,7 +1442,7 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 09. Dorsal plates
+  // 07. Dorsal plates
   // ==========================================================
 
   function plate(
@@ -1670,12 +1459,16 @@ export function buildChar(
     });
 
     path(
-      `${name}-outline`, name,
+      `${name}-outline`,
+      name,
       0, 0,
       [
         curve(
-          -w * 0.48, 4,
-          -78, 4, h * 0.25
+          -w * 0.48,
+          4,
+          -78,
+          4,
+          h * 0.25
         ),
 
         smooth(
@@ -1700,12 +1493,16 @@ export function buildChar(
         ),
 
         curve(
-          w * 0.49, 4,
-          111, h * 0.22, 4
+          w * 0.49,
+          4,
+          111,
+          h * 0.22,
+          4
         ),
 
         smooth(
-          0, 10,
+          0,
+          10,
           180,
           w * 0.22
         )
@@ -1715,7 +1512,8 @@ export function buildChar(
         fill: shaded(
           C.plateLight,
           C.plateShade,
-          w, h * 1.5,
+          w,
+          h * 1.5,
           C.plate
         ),
         stroke: stroke()
@@ -1723,7 +1521,8 @@ export function buildChar(
     );
 
     path(
-      `${name}-light`, name,
+      `${name}-light`,
+      name,
       0, 0,
       points(
         [-w * 0.25, -h * 0.29, -68, h * 0.10],
@@ -1733,7 +1532,9 @@ export function buildChar(
         [-w * 0.17, -h * 0.19, 157, w * 0.08]
       ),
       "#FFF0C9",
-      { opacity: 0.50 }
+      {
+        opacity: 0.50
+      }
     );
   }
 
@@ -1745,7 +1546,7 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 10. Hind feet
+  // 08. Hind feet
   // ==========================================================
 
   function makeFoot(
@@ -1759,7 +1560,8 @@ export function buildChar(
       near ? C.skinShade : C.skinDeep;
 
     path(
-      `${parent}-outline`, parent,
+      `${parent}-outline`,
+      parent,
       0, 0,
       points(
         [-17, -57, -43, 10],
@@ -1786,7 +1588,8 @@ export function buildChar(
     );
 
     path(
-      `${parent}-sole-shade`, parent,
+      `${parent}-sole-shade`,
+      parent,
       0, 0,
       points(
         [-32, -10, 5, 8],
@@ -1797,11 +1600,14 @@ export function buildChar(
         [-29, -5, -145, 5]
       ),
       C.skinDeep,
-      { opacity: 0.23 }
+      {
+        opacity: 0.23
+      }
     );
 
     oval(
-      `${parent}-haunch-light`, parent,
+      `${parent}-haunch-light`,
+      parent,
       -1, -43, 25, 13, C.light,
       {
         opacity: near ? 0.31 : 0.15,
@@ -1810,7 +1616,8 @@ export function buildChar(
     );
 
     oval(
-      `${parent}-haunch-pin-light`, parent,
+      `${parent}-haunch-pin-light`,
+      parent,
       -8, -46, 9, 4, C.white,
       {
         opacity: near ? 0.20 : 0.08,
@@ -1856,7 +1663,9 @@ export function buildChar(
         ],
         C.skinDeep,
         DETAIL,
-        { opacity: 0.63 }
+        {
+          opacity: 0.63
+        }
       );
     }
   }
@@ -1864,7 +1673,7 @@ export function buildChar(
   makeFoot("foot-far", false);
 
   // ==========================================================
-  // 11. Forearms
+  // 09. Forearms
   // ==========================================================
 
   function makeArm(
@@ -1872,7 +1681,8 @@ export function buildChar(
     near: boolean
   ): void {
     path(
-      `${parent}-outline`, parent,
+      `${parent}-outline`,
+      parent,
       0, 0,
       points(
         [-8, -13, -36, 6],
@@ -1896,7 +1706,8 @@ export function buildChar(
     );
 
     oval(
-      `${parent}-light`, parent,
+      `${parent}-light`,
+      parent,
       0, -4, 12, 16, C.light,
       {
         opacity: near ? 0.31 : 0.13,
@@ -1906,7 +1717,8 @@ export function buildChar(
 
     for (let i = 0; i < 2; i++) {
       path(
-        `${parent}-claw-${i}`, parent,
+        `${parent}-claw-${i}`,
+        parent,
         -12 + i * 7,
         17 + i,
         points(
@@ -1932,7 +1744,7 @@ export function buildChar(
   makeArm("arm-far", false);
 
   // ==========================================================
-  // 12. Body
+  // 10. Body and back plates
   // ==========================================================
 
   const backPlates: Array<
@@ -1945,10 +1757,13 @@ export function buildChar(
   ];
 
   for (
-    const [name, x, y, w, h, r]
-    of backPlates
+    const [name, x, y, w, h, r] of backPlates
   ) {
-    plate(name, "back-plates", x, y, w, h, r);
+    plate(
+      name,
+      "back-plates",
+      x, y, w, h, r
+    );
   }
 
   path(
@@ -2021,8 +1836,10 @@ export function buildChar(
 
   for (let i = 0; i < 3; i++) {
     line(
-      `belly-fold-${i}`, "body",
-      -11, -56 + i * 15,
+      `belly-fold-${i}`,
+      "body",
+      -11,
+      -56 + i * 15,
       [
         curve(-22 + i, -3, 19, 0, 8),
         smooth(-5, 2, 4, 9),
@@ -2065,8 +1882,10 @@ export function buildChar(
   bodySpots.forEach(
     ([x, y, w, h, r], i) => {
       oval(
-        `body-scale-${i}`, "body",
-        x, y, w, h, C.skinDeep,
+        `body-scale-${i}`,
+        "body",
+        x, y, w, h,
+        C.skinDeep,
         {
           opacity: 0.24,
           rotation: r
@@ -2078,7 +1897,7 @@ export function buildChar(
   makeFoot("foot-near", true);
 
   // ==========================================================
-  // 13. Head crest
+  // 11. Head crest
   // ==========================================================
 
   const crestPlates: Array<
@@ -2090,28 +1909,58 @@ export function buildChar(
   ];
 
   for (
-    const [name, x, y, w, h, r]
-    of crestPlates
+    const [name, x, y, w, h, r] of crestPlates
   ) {
-    plate(name, "crest", x, y, w, h, r);
+    plate(
+      name,
+      "crest",
+      x, y, w, h, r
+    );
   }
 
   // ==========================================================
-  // 14. Mouth cavity
+  // 12. Shared anatomical jaw geometry
   // ==========================================================
   //
-  // Painter order:
+  // v4:
+  //   Almost parallel top and bottom contours.
   //
-  // cavity
-  //   -> throat
-  //   -> tongue
-  //   -> lower jaw
-  //   -> upper head
-  //   -> upper teeth
+  // v5:
+  //   Thick rounded chin, broad convex underside,
+  //   soft front nose and continuous rear cheek.
   //
-  // Lower jaw covers the bottom edge of the tongue.
-  // The cavity extends slightly beneath the jaw so that
-  // opening the mouth cannot expose a background-colored gap.
+  // The first five points form the upper jaw boundary.
+  // The cavity derives its lower boundary from these same
+  // points, reversed and slightly inset under the painted jaw.
+  //
+  // All handles are explicit. There are no radius-based corners.
+
+  const JAW_X = 6;
+  const JAW_Y = 24;
+
+  const jawPoints = curves(
+    // Rounded front lip.
+    [-71, 0, -38, 4.8, 7.2],
+
+    // Convex upper lip.
+    [-53, -5, -3, 8.0, 12.0],
+    [-29, -5.5, 3, 12.0, 11.0],
+
+    // Slight upward turn toward the jaw hinge.
+    [-7, -7, -8, 8.0, 6.2],
+
+    // Rounded rear cheek and hinge.
+    [10, 2, 83, 7.0, 9.0],
+    [5, 19, 127, 7.5, 9.5],
+
+    // Full, convex lower cheek.
+    [-17, 28, 168, 11.0, 12.0],
+    [-42, 29, 186, 13.0, 11.0],
+
+    // Rounded chin, rather than a thin plate.
+    [-64, 22, -146, 9.5, 8.0],
+    [-76, 10, -91, 6.5, 5.5]
+  );
 
   function jawWorld(
     x: number,
@@ -2121,87 +1970,135 @@ export function buildChar(
     const q = rotate(x, y, angle);
 
     return {
-      x: 6 + q.x,
-      y: 24 + q.y
+      x: JAW_X + q.x,
+      y: JAW_Y + q.y
     };
   }
+
+  function reversedJawVertex(
+    index: number,
+    angle: number,
+    inset = 2
+  ): Point {
+    const p = jawPoints[index];
+    const d = distances(p);
+
+    const q = jawWorld(
+      p.x,
+      p.y + inset,
+      angle
+    );
+
+    return curve(
+      q.x,
+      q.y,
+      (p.cubic?.rotation ?? 0) +
+        angle + 180,
+      d.outDistance,
+      d.inDistance
+    );
+  }
+
+  // ==========================================================
+  // 13. Mouth cavity and depth
+  // ==========================================================
+  //
+  // Mouth painter order:
+  //
+  //  1. Dark cavity
+  //  2. Internal wall
+  //  3. Recessed throat
+  //  4. Roof shadow
+  //  5. Lower reflected light
+  //  6. Tongue cast shadow
+  //  7. Rounded tongue
+  //  8. Lower jaw
+  //  9. Upper head
+  // 10. Teeth and lip details
+  //
+  // All interior shapes are clipped by the dynamic cavity.
+  // The lower jaw intentionally covers the tongue's bottom.
 
   function cavityAt(
     angle: number
   ): Point[] {
-    const amount =
-      clamp(-angle / 35, 0, 1);
+    const a = clamp(
+      -angle / 35,
+      0,
+      1
+    );
 
-    const front =
-      jawWorld(-72, 4, angle);
+    const front = jawWorld(
+      jawPoints[0].x,
+      jawPoints[0].y + 2,
+      angle
+    );
 
-    const middle =
-      jawWorld(-47, -1, angle);
-
-    const rear =
-      jawWorld(-19, -3, angle);
-
-    const cornerX =
-      lerp(-73, -69, amount);
-
-    const cornerY =
-      lerp(25, 37, amount);
-
+    // A convex rear corner preserves the cheek connection.
+    // A round concave transition at the front avoids a
+    // rigid triangular membrane between the upper/lower lips.
     return [
       curve(
-        -72, 21.5,
-        -9,
+        -73, 21,
+        -6,
         4, 10
       ),
 
-      smooth(
-        -50, 20,
-        0, 10
-      ),
-
-      smooth(
-        -23, 20,
-        -5, 11
-      ),
-
-      smooth(
-        2, 17,
-        26, 7
-      ),
-
-      smooth(
-        12, 28,
-        95,
-        5 + 3 * amount
-      ),
-
-      smooth(
-        rear.x,
-        rear.y + 5,
-        151 + angle * 0.35,
-        6 + 2 * amount
-      ),
-
-      smooth(
-        middle.x,
-        middle.y + 5,
-        180 + angle,
-        9
-      ),
-
-      smooth(
-        front.x,
-        front.y + 2.5,
-        -158 + angle * 0.4,
-        6
+      curve(
+        -50, 19.5,
+        0,
+        11, 12
       ),
 
       curve(
-        cornerX,
-        cornerY,
-        -94,
-        5 + 3 * amount,
-        4 + 3 * amount
+        -24, 20,
+        -3,
+        12, 11
+      ),
+
+      curve(
+        -2, 19,
+        6,
+        8, 6
+      ),
+
+      curve(
+        13, 27,
+        91,
+        6 + a * 2,
+        7 + a * 3
+      ),
+
+      reversedJawVertex(
+        3,
+        angle,
+        3
+      ),
+
+      reversedJawVertex(
+        2,
+        angle,
+        3
+      ),
+
+      reversedJawVertex(
+        1,
+        angle,
+        3
+      ),
+
+      reversedJawVertex(
+        0,
+        angle,
+        2
+      ),
+
+      curve(
+        lerp(-74, front.x - 4.5, 0.45 + a * 0.20),
+        lerp(24, front.y, 0.49),
+        -98,
+        3 + a * 7,
+        3 + a * 7
       )
     ];
   }
@@ -2210,17 +2107,24 @@ export function buildChar(
   const mouthClipPoints = cavityAt(0);
 
   path(
-    "mouth-cavity", "mouth",
+    "mouth-cavity",
+    "mouth",
     0, 0,
     cavityPoints,
     C.mouthDeep,
     {
-      fill: shaded(
-        "#302632",
-        "#754755",
-        90, 65,
-        "#4B303F"
-      ),
+      fill: {
+        gradient: directedGradient(
+          -30, 16,
+          -20, 66,
+          [
+            ["#211925", 0],
+            ["#342232", 0.27],
+            ["#503044", 0.65],
+            ["#794657", 1]
+          ]
+        )
+      },
       stroke: stroke(INNER),
       opacity: 0
     }
@@ -2232,184 +2136,610 @@ export function buildChar(
     mouthClipPoints
   );
 
-  // ==========================================================
-  // 15. Mouth interior and rounded tongue
-  // ==========================================================
+  // ----------------------------------------------------------
+  // 13a. Internal wall
+  // ----------------------------------------------------------
+  //
+  // The cavity must not be uniformly dark.
+  // A muted warm wall surrounds the deepest recess.
+
+  path(
+    "mouth-inner-wall",
+    "mouth-depth",
+    0, 0,
+    curves(
+      [-64, 30, -23, 7, 13],
+      [-39, 24, -4, 12, 14],
+      [-10, 25, 12, 10, 10],
+      [8, 34, 82, 7, 10],
+      [-4, 56, 145, 12, 12],
+      [-31, 64, 177, 13, 13],
+      [-56, 54, -136, 11, 9],
+      [-69, 42, -91, 6, 5]
+    ),
+    C.mouthWall,
+    {
+      fill: {
+        gradient: directedGradient(
+          -47, 25,
+          -17, 61,
+          [
+            ["#392435", 0],
+            ["#633747", 0.5],
+            ["#945363", 1]
+          ]
+        )
+      },
+      opacity: 0.82
+    }
+  );
+
+  // ----------------------------------------------------------
+  // 13b. Deep throat recess
+  // ----------------------------------------------------------
 
   oval(
-    "throat", "mouth-interior",
-    -5, 33, 27, 26, C.throat,
+    "throat-rim",
+    "mouth-depth",
+    -8, 38,
+    31, 30,
+    C.throatRim,
     {
-      opacity: 0.29,
-      rotation: 12
-    }
-  );
-
-  oval(
-    "throat-depth", "mouth-interior",
-    0, 30, 16, 19, C.mouthDeep,
-    {
-      opacity: 0.64,
-      rotation: 15
+      rotation: 17,
+      fill: {
+        gradient: radialGradient(
+          1, 0, 18,
+          [
+            ["#281D2B", 0],
+            ["#4A2A3D", 0.65],
+            ["#764254", 1]
+          ]
+        )
+      },
+      opacity: 0.95
     }
   );
 
   path(
-    "tongue-shape", "tongue",
-    0, 0,
-    points(
-      [-20, 1, -64, 4],
-      [-12, -7, -18, 6],
-      [-2, -8, 5, 5],
-      [8, -7, 16, 5],
-      [18, -1, 65, 4],
-      [16, 7, 148, 6],
-      [-1, 10, 180, 8],
-      [-17, 7, -140, 5]
+    "throat-depth",
+    "mouth-depth",
+    -6, 36,
+    curves(
+      [-10, -7, -42, 4, 4.5],
+      [0, -11, 2, 4.5, 4.5],
+      [9, -5, 67, 4.5, 5],
+      [10, 6, 110, 4.5, 4.5],
+      [2, 12, 174, 4.5, 4.5],
+      [-8, 8, -132, 4.5, 4.5],
+      [-12, 0, -87, 3, 3]
     ),
-    C.tongue,
+    C.throat,
     {
-      fill: shaded(
-        C.tongueLight,
-        C.tongueShade,
-        40, 23,
-        C.tongue
-      ),
-      stroke: stroke(
-        FINE,
-        "#8D4B61"
-      )
+      fill: {
+        gradient: radialGradient(
+          1, -2, 14,
+          [
+            ["#17131E", 0],
+            ["#241926", 0.65],
+            ["#382132", 1]
+          ]
+        )
+      },
+      opacity: 0.98
     }
   );
 
+  // ----------------------------------------------------------
+  // 13c. Upper jaw occlusion shadow
+  // ----------------------------------------------------------
+
   path(
-    "tongue-form-light", "tongue",
+    "mouth-roof-shadow",
+    "mouth-interior",
     0, 0,
-    points(
-      [-15, -1, -37, 4],
-      [-6, -5, -3, 5],
-      [5, -4, 22, 5],
-      [9, 0, 110, 3],
-      [0, 3, 180, 6],
-      [-11, 2, -156, 4]
+    curves(
+      [-77, 16, -4, 4, 13],
+      [-44, 15, 1, 14, 15],
+      [-9, 16, 9, 12, 10],
+      [14, 26, 96, 8, 8],
+      [-4, 34, 176, 9, 11],
+      [-32, 29, -169, 13, 12],
+      [-62, 32, 160, 9, 7],
+      [-75, 26, -99, 5, 4]
     ),
-    C.tongueLight,
+    C.mouthRoof,
     {
-      opacity: 0.34
+      fill: {
+        gradient: directedGradient(
+          0, 17,
+          0, 35,
+          [
+            ["#1C1622", 0],
+            ["#2B1D2D", 0.45],
+            ["#513044", 1]
+          ]
+        )
+      },
+      opacity: 0.90
     }
   );
 
-  oval(
-    "tongue-shine", "tongue",
-    -10, -3, 9, 2.7, "#FFE1D5",
-    {
-      opacity: 0.58,
-      rotation: -12
-    }
-  );
+  // ----------------------------------------------------------
+  // 13d. Reflected light along the mouth floor
+  // ----------------------------------------------------------
 
-  line(
-    "tongue-fold", "tongue",
-    0, 0,
-    [
-      curve(0, -6, 90, 0, 2.5),
-      smooth(1, -1, 80, 2),
-      curve(2, 3, 75, 2, 0)
-    ],
-    C.tongueShade,
-    FINE,
-    {
-      opacity: 0.62
-    }
-  );
-
-  // ==========================================================
-  // 16. Lower jaw
-  // ==========================================================
-
-  path(
-    "jaw-outline", "jaw",
-    0, 0,
-    [
-      smooth(-70, -1, -12, 9),
-      smooth(-48, -4, 0, 12),
-      smooth(-22, -5, -2, 12),
-      smooth(0, -7, 35, 8),
-      smooth(10, 3, 92, 7),
-      smooth(-2, 17, 145, 9),
-      smooth(-27, 24, 177, 12),
-      smooth(-52, 22, -166, 11),
-      smooth(-70, 14, -142, 7),
-      smooth(-76, 6, -90, 4)
-    ],
-    C.muzzle,
-    {
-      fill: shaded(
-        C.bellyLight,
-        C.muzzleShade,
-        92, 47,
-        C.muzzleLight
-      ),
-      stroke: stroke()
-    }
+  g(
+    "mouth-floor",
+    "mouth-interior",
+    -37, 39
   );
 
   path(
-    "jaw-light", "jaw",
+    "mouth-floor-bounce",
+    "mouth-floor",
     0, 0,
-    points(
-      [-67, 9, 12, 8],
-      [-46, 13, 0, 11],
-      [-20, 8, -18, 9],
-      [-13, 12, 137, 5],
-      [-34, 19, 176, 11],
-      [-59, 17, -159, 9]
+    curves(
+      [-30, -3, -28, 4, 8],
+      [-11, -8, 0, 8, 10],
+      [13, -5, 18, 8, 9],
+      [29, 4, 84, 5, 5],
+      [15, 13, 170, 7, 9],
+      [-9, 12, -174, 10, 9],
+      [-29, 7, -132, 6, 4]
     ),
-    C.bellyLight,
+    C.mouthBounce,
     {
+      fill: {
+        gradient: radialGradient(
+          -8, -1, 30,
+          [
+            ["#B97782", 0],
+            ["#9D5B6C", 0.48],
+            ["#704052", 1]
+          ]
+        )
+      },
       opacity: 0.46
     }
   );
 
+  // ==========================================================
+  // 14. Rounded tongue volume
+  // ==========================================================
+  //
+  // The tongue is a raised organic volume, not a pink band.
+  //
+  // Geometry:
+  //   - Full rounded tip.
+  //   - Slight central groove.
+  //   - Broad lobes.
+  //   - Darker root toward the back of the mouth.
+  //
+  // Its coordinate system is independent of the jaw, but its
+  // position follows the same jaw-angle function.
+
+  oval(
+    "tongue-contact-shadow",
+    "tongue",
+    2, 5,
+    48, 17,
+    "#321C2B",
+    {
+      opacity: 0.65,
+      rotation: -3
+    }
+  );
+
+  const tonguePoints = curves(
+    // Left/front rounded tip.
+    [-23, 0, -91, 5.2, 5.5],
+
+    // Upper convex surface.
+    [-15, -10, -25, 5.5, 7.0],
+
+    // Shallow groove between tongue lobes.
+    [-4, -10.5, 16, 4.0, 3.4],
+    [1, -8.8, 0, 2.7, 3.0],
+
+    // Rear lobe.
+    [11, -10, 5, 4.5, 6.0],
+    [22, -4, 67, 5.5, 5.0],
+
+    // Root and underside.
+    [20, 7, 133, 4.8, 5.5],
+    [8, 13, 174, 5.5, 8.0],
+    [-9, 12, 190, 7.5, 7.0],
+    [-20, 7, -132, 5.0, 4.5]
+  );
+
   path(
-    "jaw-lower-shade", "jaw",
+    "tongue-shape",
+    "tongue",
     0, 0,
-    points(
-      [-62, 18, 10, 9],
-      [-32, 20, -4, 11],
-      [-8, 13, -30, 6],
-      [-12, 18, 151, 5],
-      [-34, 22, 180, 8],
-      [-59, 21, -150, 5]
+    tonguePoints,
+    C.tongue,
+    {
+      fill: {
+        gradient: radialGradient(
+          -11, -6, 33,
+          [
+            ["#FFD1C7", 0],
+            ["#F3ABB0", 0.34],
+            ["#E28A9C", 0.62],
+            ["#B85C79", 0.84],
+            ["#913D5D", 1]
+          ]
+        )
+      },
+      stroke: stroke(
+        1.1,
+        "#824057"
+      )
+    }
+  );
+
+  // Root shadow: a curved volumetric band at the back.
+  path(
+    "tongue-root-shadow",
+    "tongue",
+    0, 0,
+    curves(
+      [13, -8, 20, 3.4, 4.2],
+      [20, -3, 65, 4.0, 4.2],
+      [18, 7, 140, 4.0, 5.0],
+      [6, 11, 178, 5.0, 5.0],
+      [2, 7, -86, 3.0, 3.5],
+      [10, 0, -46, 4.0, 3.2]
     ),
-    C.skinDeep,
+    C.tongueDeep,
     {
-      opacity: 0.10
+      fill: {
+        gradient: directedGradient(
+          3, -7,
+          22, 7,
+          [
+            ["#C4778A", 0],
+            ["#9A4665", 0.65],
+            ["#78354F", 1]
+          ]
+        )
+      },
+      opacity: 0.48,
+      clipBy: id("tongue-shape")
     }
   );
 
-  line(
-    "jaw-inner-rim", "jaw",
+  // Soft lower form shadow.
+  path(
+    "tongue-underside",
+    "tongue",
     0, 0,
-    [
-      curve(-67, 2.2, -5, 0, 9),
-      smooth(-44, -0.5, -4, 11),
-      smooth(-22, -1.5, -4, 9),
-      curve(-5, -3.8, -14, 6, 0)
-    ],
-    "#B3C994",
-    1.55,
+    curves(
+      [-20, 4, 25, 3.5, 6.0],
+      [-8, 8, 3, 6.0, 8.0],
+      [9, 6, -12, 7.0, 5.5],
+      [19, 3, 88, 3.5, 3.0],
+      [14, 10, 154, 4.0, 5.0],
+      [2, 12.5, 180, 6.0, 7.0],
+      [-13, 10, -157, 6.0, 5.0]
+    ),
+    C.tongueShade,
     {
-      opacity: 0
+      opacity: 0.37,
+      clipBy: id("tongue-shape")
+    }
+  );
+
+  // Broad light on the rounded front lobe.
+  path(
+    "tongue-form-light",
+    "tongue",
+    0, 0,
+    curves(
+      [-19, -2, -77, 2.5, 3.5],
+      [-13, -7, -24, 3.5, 4.5],
+      [-5, -7.5, 16, 4.0, 4.0],
+      [-1, -3, 85, 3.0, 3.0],
+      [-7, 2.5, 161, 4.5, 4.5],
+      [-15, 3, -142, 3.5, 3.0]
+    ),
+    C.tongueLight,
+    {
+      fill: {
+        gradient: radialGradient(
+          -12, -5, 13,
+          [
+            ["#FFE1D5", 0],
+            ["#FFC9C3", 0.55],
+            ["#F0A4AE", 1]
+          ]
+        )
+      },
+      opacity: 0.55,
+      clipBy: id("tongue-shape")
+    }
+  );
+
+  // Second lobe light, deliberately weaker than the front.
+  oval(
+    "tongue-rear-lobe-light",
+    "tongue",
+    8, -5,
+    14, 8,
+    "#F4B3B9",
+    {
+      opacity: 0.34,
+      rotation: 12,
+      clipBy: id("tongue-shape")
+    }
+  );
+
+  // The central groove is a tapered filled curve, not a
+  // uniform stroke. It ends before the rounded tongue tip.
+  path(
+    "tongue-fold",
+    "tongue",
+    0, 0,
+    curves(
+      [0.2, -8.4, 91, 0, 2.7],
+      [0.6, -2.1, 78, 2.4, 2.0],
+      [2.7, 3.5, 90, 2.0, 0],
+      [-0.3, -1.7, -105, 2.5, 2.5],
+      [-1.0, -6.2, -89, 2.0, 1.0]
+    ),
+    C.tongueDeep,
+    {
+      opacity: 0.43,
+      clipBy: id("tongue-shape")
+    }
+  );
+
+  // Small soft reflection rather than a white hard stripe.
+  oval(
+    "tongue-shine",
+    "tongue",
+    -13, -5.5,
+    10.0, 3.4,
+    "#FFE8DF",
+    {
+      opacity: 0.61,
+      rotation: -18,
+      clipBy: id("tongue-shape")
+    }
+  );
+
+  oval(
+    "tongue-shine-pin",
+    "tongue",
+    -17, -2.8,
+    3.6, 2.0,
+    "#FFF2E9",
+    {
+      opacity: 0.43,
+      rotation: -25,
+      clipBy: id("tongue-shape")
     }
   );
 
   // ==========================================================
-  // 17. Main upper head
+  // 15. Thick rounded lower jaw
+  // ==========================================================
+  //
+  // The primary gradient is oriented vertically through the
+  // jaw's actual local geometry, instead of treating it as a
+  // flat rectangle with parallel shaded edges.
+
+  path(
+    "jaw-outline",
+    "jaw",
+    0, 0,
+    jawPoints,
+    C.jawMid,
+    {
+      fill: {
+        gradient: directedGradient(
+          -43, -8,
+          -28, 30,
+          [
+            [C.jawLight, 0],
+            ["#F1F1C9", 0.22],
+            [C.jawMid, 0.49],
+            [C.jawShade, 0.83],
+            [C.jawDeep, 1]
+          ]
+        )
+      },
+      stroke: stroke()
+    }
+  );
+
+  // ----------------------------------------------------------
+  // 15a. Rounded chin highlight
+  // ----------------------------------------------------------
+
+  path(
+    "jaw-light",
+    "jaw",
+    0, 0,
+    curves(
+      [-69, 5, -68, 3.0, 4.0],
+      [-57, 0, -6, 5.5, 9.0],
+      [-35, 1, 3, 9.0, 8.0],
+      [-14, 0, 10, 6.0, 5.0],
+      [-6, 6, 96, 3.5, 4.5],
+      [-20, 17, 151, 7.0, 8.0],
+      [-42, 20, 182, 10.0, 9.0],
+      [-62, 14, -145, 7.0, 5.0]
+    ),
+    C.jawLight,
+    {
+      fill: {
+        gradient: radialGradient(
+          -48, 4, 35,
+          [
+            ["#FFF9E5", 0],
+            ["#F6F4D1", 0.48],
+            ["#DDE9B4", 1]
+          ]
+        )
+      },
+      opacity: 0.56,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // ----------------------------------------------------------
+  // 15b. Rear cheek turns into shadow
+  // ----------------------------------------------------------
+
+  path(
+    "jaw-cheek-form",
+    "jaw",
+    0, 0,
+    curves(
+      [-3, -2, 7, 3.5, 4.0],
+      [7, 3, 75, 4.5, 5.0],
+      [2, 17, 126, 6.0, 6.5],
+      [-15, 24, 163, 7.5, 7.5],
+      [-29, 25, -171, 5.5, 4.5],
+      [-20, 17, -37, 5.0, 5.5],
+      [-10, 6, -57, 4.5, 4.0]
+    ),
+    C.jawDeep,
+    {
+      fill: {
+        gradient: directedGradient(
+          -23, 4,
+          8, 18,
+          [
+            ["#C4D9A1", 0],
+            ["#8CB987", 0.55],
+            ["#5C9779", 1]
+          ]
+        )
+      },
+      opacity: 0.39,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // ----------------------------------------------------------
+  // 15c. Soft underside form shadow
+  // ----------------------------------------------------------
+
+  path(
+    "jaw-lower-shade",
+    "jaw",
+    0, 0,
+    curves(
+      [-69, 13, 49, 3.5, 5.5],
+      [-55, 21, 17, 6.0, 8.0],
+      [-32, 24, -2, 9.0, 9.0],
+      [-11, 19, -26, 7.0, 5.0],
+      [1, 13, 103, 3.5, 4.0],
+      [-8, 23, 145, 6.0, 8.0],
+      [-27, 28, 177, 8.5, 10.0],
+      [-48, 27, -164, 9.0, 7.0],
+      [-65, 22, -132, 5.5, 5.0]
+    ),
+    C.jawDeep,
+    {
+      fill: {
+        gradient: directedGradient(
+          -40, 16,
+          -37, 30,
+          [
+            ["#B8D3A0", 0],
+            ["#8BB78A", 0.55],
+            ["#659A78", 1]
+          ]
+        )
+      },
+      opacity: 0.54,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // Reflected light at the underside of the rounded chin.
+  path(
+    "jaw-bounce",
+    "jaw",
+    0, 0,
+    curves(
+      [-59, 20, 24, 4.0, 6.0],
+      [-42, 24, 2, 7.0, 7.0],
+      [-25, 23, -13, 6.0, 4.0],
+      [-18, 24, 159, 2.0, 3.0],
+      [-37, 26, 181, 7.0, 7.0],
+      [-55, 24, -151, 5.0, 3.0]
+    ),
+    C.jawBounce,
+    {
+      opacity: 0.28,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // Small highlight on the convex front of the chin.
+  oval(
+    "jaw-chin-glow",
+    "jaw",
+    -60, 5.5,
+    16, 7,
+    "#FFF9E5",
+    {
+      opacity: 0.44,
+      rotation: 16,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // ----------------------------------------------------------
+  // 15d. Inner lip transition
+  // ----------------------------------------------------------
+  //
+  // A tapered shape adds thickness to the inner lip.
+  // It appears only when the jaw opens.
+
+  path(
+    "jaw-inner-rim",
+    "jaw",
+    0, 0,
+    curves(
+      [-68, 0.5, -17, 0, 7.0],
+      [-47, -2.5, 0, 9.0, 10.0],
+      [-24, -3.2, -5, 10.0, 8.0],
+      [-6, -5.1, 0, 6.0, 0],
+
+      [-23, 0.6, 174, 7.0, 9.0],
+      [-47, 1.2, 180, 10.0, 8.0],
+      [-65, 2.6, -166, 4.5, 2.0]
+    ),
+    "#90AA7A",
+    {
+      fill: {
+        gradient: directedGradient(
+          -40, -4,
+          -40, 4,
+          [
+            ["#738B66", 0],
+            ["#B5C691", 0.60],
+            ["#DFE6B4", 1]
+          ]
+        )
+      },
+      opacity: 0,
+      clipBy: id("jaw-outline")
+    }
+  );
+
+  // ==========================================================
+  // 16. Main upper head
   // ==========================================================
 
   path(
-    "head-outline", "head",
+    "head-outline",
+    "head",
     0, 0,
     [
       smooth(-49, -49, -38, 16),
@@ -2439,7 +2769,8 @@ export function buildChar(
   );
 
   path(
-    "head-rim-shadow", "head",
+    "head-rim-shadow",
+    "head",
     0, 0,
     points(
       [30, -49, 40, 10],
@@ -2457,7 +2788,8 @@ export function buildChar(
   );
 
   path(
-    "forehead-light", "head",
+    "forehead-light",
+    "head",
     0, 0,
     points(
       [-43, -45, -35, 10],
@@ -2475,8 +2807,11 @@ export function buildChar(
   );
 
   oval(
-    "forehead-pin-light", "head",
-    -34, -45, 12, 5, C.white,
+    "forehead-pin-light",
+    "head",
+    -34, -45,
+    12, 5,
+    C.white,
     {
       opacity: 0.46,
       rotation: -24
@@ -2484,7 +2819,8 @@ export function buildChar(
   );
 
   path(
-    "muzzle", "head",
+    "muzzle",
+    "head",
     0, 0,
     points(
       [-67, -12, -29, 12],
@@ -2509,8 +2845,11 @@ export function buildChar(
   );
 
   oval(
-    "muzzle-highlight", "head",
-    -56, -5, 34, 11, C.light,
+    "muzzle-highlight",
+    "head",
+    -56, -5,
+    34, 11,
+    C.light,
     {
       opacity: 0.38,
       rotation: -8
@@ -2518,24 +2857,33 @@ export function buildChar(
   );
 
   oval(
-    "nostril-far", "head",
-    -67, 4, 6, 8, C.skinDeep,
+    "nostril-far",
+    "head",
+    -67, 4,
+    6, 8,
+    C.skinDeep,
     {
       rotation: -27
     }
   );
 
   oval(
-    "nostril-near", "head",
-    -49, 3, 8, 10, C.ink,
+    "nostril-near",
+    "head",
+    -49, 3,
+    8, 10,
+    C.ink,
     {
       rotation: -23
     }
   );
 
   oval(
-    "nostril-light", "head",
-    -50, 0, 2.7, 2.2, C.muzzleLight,
+    "nostril-light",
+    "head",
+    -50, 0,
+    2.7, 2.2,
+    C.muzzleLight,
     {
       opacity: 0.52
     }
@@ -2553,8 +2901,10 @@ export function buildChar(
   headSpots.forEach(
     ([x, y, w, h, r], i) => {
       oval(
-        `head-scale-${i}`, "head",
-        x, y, w, h, C.skinDeep,
+        `head-scale-${i}`,
+        "head",
+        x, y, w, h,
+        C.skinDeep,
         {
           opacity: 0.24,
           rotation: r
@@ -2564,7 +2914,7 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 18. Teeth and smile
+  // 17. Teeth and upper lip
   // ==========================================================
 
   function tooth(
@@ -2577,14 +2927,34 @@ export function buildChar(
     opacity = 1
   ): void {
     path(
-      name, parent,
+      name,
+      parent,
       x, y,
-      points(
-        [-5 * size, -2 * size, -18, 3 * size],
-        [5 * size, -2 * size, 18, 3 * size],
-        [5 * size, 3 * size, 110, 2.5 * size],
-        [0, 9 * size, 180, 2 * size],
-        [-5 * size, 3 * size, -105, 2.5 * size]
+      curves(
+        [
+          -5 * size, -2 * size,
+          -18, 2.5 * size, 3.0 * size
+        ],
+
+        [
+          5 * size, -2 * size,
+          18, 3.0 * size, 2.4 * size
+        ],
+
+        [
+          5 * size, 3 * size,
+          110, 2.5 * size, 2.3 * size
+        ],
+
+        [
+          0, 9 * size,
+          180, 2.3 * size, 2.3 * size
+        ],
+
+        [
+          -5 * size, 3 * size,
+          -105, 2.5 * size, 2.5 * size
+        ]
       ),
       C.ivory,
       {
@@ -2597,6 +2967,20 @@ export function buildChar(
         stroke: stroke(FINE),
         rotation,
         opacity
+      }
+    );
+
+    oval(
+      `${name}-light`,
+      parent,
+      x - 1.5 * size,
+      y + 0.8 * size,
+      2.5 * size,
+      3.3 * size,
+      C.white,
+      {
+        opacity: opacity * 0.38,
+        rotation
       }
     );
   }
@@ -2615,8 +2999,28 @@ export function buildChar(
     0.66, 5, 0
   );
 
+  // Thin soft lip highlight above the mouth cavity.
+  path(
+    "upper-lip-light",
+    "head",
+    0, 0,
+    curves(
+      [-69, 19, -9, 0, 6],
+      [-49, 18.2, 2, 8, 9],
+      [-25, 18.7, -5, 9, 7],
+      [-8, 17.5, -14, 5, 0],
+      [-25, 21.3, 177, 7, 9],
+      [-49, 21, 183, 9, 8]
+    ),
+    C.muzzleLight,
+    {
+      opacity: 0.24
+    }
+  );
+
   line(
-    "smile-dimple", "head",
+    "smile-dimple",
+    "head",
     -1, 21,
     [
       curve(-5, -5, 12, 0, 3),
@@ -2627,33 +3031,31 @@ export function buildChar(
     INNER
   );
 
-  line(
-    "satisfied-smile", "head",
+  path(
+    "satisfied-smile",
+    "head",
     -29, 23,
-    [
-      curve(-23, 0, 6, 0, 7),
-      smooth(0, 2, 0, 9),
-      curve(22, -3, -25, 7, 0)
-    ],
+    curves(
+      [-23, 0, 7, 0, 7],
+      [0, 2, 0, 9, 9],
+      [22, -3, -25, 7, 0],
+      [0, 3.5, 179, 9, 9]
+    ),
     C.ink,
-    DETAIL,
     {
       opacity: 0
     }
   );
 
   // ==========================================================
-  // 19. Anatomical eye aperture
+  // 18. Anatomical eye aperture
   // ==========================================================
   //
-  // Four cubic vertices form the visible eye opening.
+  // The pupil and iris retain their dimensions.
+  // Only the visible aperture and eyelid geometry change.
   //
-  // Upper lid closes first.
-  // Lower lid remains almost fixed during the early stages.
-  // The final closure converges toward a gentle curved seam.
-  //
-  // Iris, pupil and catchlights are independent shapes.
-  // They are never flattened by a scaleY blink.
+  // The upper and lower boundaries converge toward the
+  // same curved seam before the filled closed lid takes over.
 
   function aperture(
     w: number,
@@ -2682,7 +3084,7 @@ export function buildChar(
       lerp(-ry, 3.2, c);
 
     const lowerY =
-      lerp(ry, 3.8, late);
+      lerp(ry, 3.9, late);
 
     const upperDistance =
       Math.max(
@@ -2696,42 +3098,196 @@ export function buildChar(
         Math.abs(lowerY - sideY) * 0.5523
       );
 
-    // Near closure, the side tangent gradually becomes
-    // more horizontal to produce a soft almond-like aperture.
     const sideRotation =
       90 - 48 * late;
 
-    return [
-      smooth(
+    return curves(
+      [
         0,
         upperY,
         0,
+        sideX * 0.5523,
         sideX * 0.5523
-      ),
+      ],
 
-      curve(
+      [
         sideX,
         sideY,
         sideRotation,
         upperDistance,
         lowerDistance
-      ),
+      ],
 
-      smooth(
+      [
         0,
         lowerY,
         180,
+        sideX * 0.5523,
         sideX * 0.5523
-      ),
+      ],
 
-      curve(
+      [
         -sideX,
         sideY,
         -sideRotation,
         lowerDistance,
         upperDistance
-      )
-    ];
+      ]
+    );
+  }
+
+  // ==========================================================
+  // 19. Tapered closed eyelid
+  // ==========================================================
+  //
+  // A stroke with round caps cannot express natural taper.
+  // Construct the entire eyelid as a narrow filled cubic ribbon.
+  //
+  // The upper and lower ribbon contours share their endpoints.
+  // Thickness grows toward the middle of the eye and becomes
+  // almost zero at both ends.
+  //
+  // Endpoint handles have zero length on the cusp side.
+  // Adjacent handles produce a smooth, pointed termination.
+
+  function closedLidAt(
+    w: number,
+    amount: number,
+    near: boolean
+  ): Point[] {
+    const a = smoothstep(amount);
+
+    const rx =
+      w * lerp(0.455, 0.425, a);
+
+    const edgeY = 1.3;
+
+    const bend =
+      lerp(
+        near ? 3.4 : 2.9,
+        near ? 5.7 : 4.8,
+        a
+      );
+
+    const thickness =
+      lerp(
+        near ? 2.1 : 1.8,
+        near ? 3.25 : 2.65,
+        a
+      );
+
+    const cy = edgeY + bend;
+
+    return curves(
+      // Left tapered endpoint.
+      [
+        -rx,
+        edgeY,
+        25,
+        0,
+        rx * 0.20
+      ],
+
+      // Upper edge, left half.
+      [
+        -rx * 0.48,
+        edgeY + bend * 0.68 - thickness * 0.36,
+        18,
+        rx * 0.18,
+        rx * 0.22
+      ],
+
+      // Upper edge at the center.
+      [
+        0,
+        cy - thickness * 0.50,
+        0,
+        rx * 0.26,
+        rx * 0.26
+      ],
+
+      // Upper edge, right half.
+      [
+        rx * 0.48,
+        edgeY + bend * 0.68 - thickness * 0.36,
+        -18,
+        rx * 0.22,
+        rx * 0.18
+      ],
+
+      // Right tapered endpoint.
+      [
+        rx,
+        edgeY,
+        -25,
+        rx * 0.20,
+        0
+      ],
+
+      // Lower edge, right half.
+      [
+        rx * 0.48,
+        edgeY + bend * 0.78 + thickness * 0.38,
+        160,
+        rx * 0.18,
+        rx * 0.22
+      ],
+
+      // Lower edge at the center.
+      [
+        0,
+        cy + thickness * 0.50,
+        180,
+        rx * 0.26,
+        rx * 0.26
+      ],
+
+      // Lower edge, left half.
+      [
+        -rx * 0.48,
+        edgeY + bend * 0.78 + thickness * 0.38,
+        -160,
+        rx * 0.22,
+        rx * 0.18
+      ]
+    );
+  }
+
+  // A soft eyelid volume above the closed seam.
+  // This is not an eye-shaped oval or a painted eye cover.
+  function closedLidVolumeAt(
+    w: number,
+    amount: number
+  ): Point[] {
+    const a = smoothstep(amount);
+
+    const rx =
+      w * lerp(0.41, 0.39, a);
+
+    const h =
+      lerp(3.4, 5.2, a);
+
+    return curves(
+      [
+        -rx, 0.2,
+        -18, 0, rx * 0.26
+      ],
+
+      [
+        0, -h,
+        0, rx * 0.46, rx * 0.46
+      ],
+
+      [
+        rx, 0.2,
+        18, rx * 0.26, 0
+      ],
+
+      [
+        0, h * 0.67,
+        180, rx * 0.42, rx * 0.42
+      ]
+    );
   }
 
   function makeEye(
@@ -2740,6 +3296,25 @@ export function buildChar(
   ): void {
     const w = near ? 29 : 23;
     const h = near ? 36 : 30;
+
+    const delay = near ? 0 : 1;
+
+    function closedAt(f: number): number {
+      return sampleKeys(
+        closure,
+        Math.max(0, f - delay)
+      );
+    }
+
+    function eyeVisible(f: number): number {
+      return 1 - smoothstep(
+        (closedAt(f) - 0.84) / 0.13
+      );
+    }
+
+    function lidVisible(f: number): number {
+      return 1 - eyeVisible(f);
+    }
 
     g(`${parent}-open`, parent);
 
@@ -2789,10 +3364,13 @@ export function buildChar(
       }
     );
 
+    const gazeX =
+      near ? -3 : -2.5;
+
     g(
       `${parent}-gaze`,
       `${parent}-visible`,
-      near ? -3 : -2.5,
+      gazeX,
       1.5
     );
 
@@ -2883,7 +3461,7 @@ export function buildChar(
       stroke: stroke(INNER)
     });
 
-    // A softly shaded crease above the descending upper lid.
+    // Upper eyelid crease during partial closure.
     g(
       `${parent}-lid-fold`,
       parent,
@@ -2894,23 +3472,53 @@ export function buildChar(
       }
     );
 
-    line(
+    path(
       `${parent}-lid-fold-line`,
       `${parent}-lid-fold`,
       0, 0,
-      [
-        curve(-w * 0.36, 1.3, -17, 0, 3),
-        smooth(0, -0.7, 0, w * 0.22),
-        curve(w * 0.36, 1, 17, 3, 0)
-      ],
+      curves(
+        [
+          -w * 0.37,
+          1.5,
+          -17,
+          0,
+          w * 0.15
+        ],
+
+        [
+          0,
+          -0.9,
+          0,
+          w * 0.22,
+          w * 0.22
+        ],
+
+        [
+          w * 0.37,
+          1.0,
+          17,
+          w * 0.15,
+          0
+        ],
+
+        [
+          0,
+          0.25,
+          180,
+          w * 0.22,
+          w * 0.22
+        ]
+      ),
       C.skinDeep,
-      FINE,
       {
         opacity: 0.58
       }
     );
 
-    // No ellipse or eye-socket border in the fully closed pose.
+    // --------------------------------------------------------
+    // Closed-eye group
+    // --------------------------------------------------------
+
     g(
       `${parent}-closed`,
       parent,
@@ -2920,80 +3528,80 @@ export function buildChar(
       }
     );
 
-    line(
-      `${parent}-closed-line`,
+    const lidVolumePoints =
+      closedLidVolumeAt(w, 0);
+
+    path(
+      `${parent}-closed-volume`,
       `${parent}-closed`,
       0, 0,
-      [
-        curve(
-          -w * 0.44,
-          1.3,
-          18, 0, w * 0.16
-        ),
-
-        smooth(
-          0,
-          3.5,
-          0,
-          w * 0.23
-        ),
-
-        curve(
-          w * 0.44,
-          1.3,
-          -18,
-          w * 0.16, 0
-        )
-      ],
-      C.ink,
-      2.3
-    );
-
-    line(
-      `${parent}-closed-fold`,
-      `${parent}-closed`,
-      0, -3.8,
-      [
-        curve(
-          -w * 0.29,
-          0.8,
-          15, 0, 3
-        ),
-
-        smooth(
-          0,
-          2.0,
-          0, 4
-        ),
-
-        curve(
-          w * 0.29,
-          0.5,
-          -20, 3, 0
-        )
-      ],
-      C.skinDeep,
-      FINE,
+      lidVolumePoints,
+      C.skinMid,
       {
-        opacity: 0.36
+        fill: {
+          gradient: directedGradient(
+            0, -5,
+            0, 4,
+            [
+              [C.skinLight, 0],
+              [C.skin, 0.52],
+              [C.skinShade, 1]
+            ]
+          )
+        },
+        opacity: 0.34
       }
     );
 
-    // Far eye follows one nominal frame later.
-    const delay = near ? 0 : 1;
+    // Reflected eyelid light, positioned above the seam.
+    path(
+      `${parent}-closed-light`,
+      `${parent}-closed`,
+      0, 0,
+      curves(
+        [-w * 0.30, -1.1, -20, 0, w * 0.12],
+        [0, -3.0, 0, w * 0.16, w * 0.16],
+        [w * 0.30, -1.2, 20, w * 0.12, 0],
+        [0, -1.6, 180, w * 0.16, w * 0.16]
+      ),
+      C.skinLight,
+      {
+        opacity: 0.42
+      }
+    );
 
-    function closedAt(f: number): number {
-      return sampleKeys(
-        closure,
-        Math.max(0, f - delay)
-      );
-    }
+    const closedPoints =
+      closedLidAt(w, 0, near);
 
-    function eyeVisible(f: number): number {
-      return 1 - smoothstep(
-        (closedAt(f) - 0.84) / 0.13
-      );
-    }
+    // Actual tapered eyelid ribbon: no stroke.
+    path(
+      `${parent}-closed-line`,
+      `${parent}-closed`,
+      0, 0,
+      closedPoints,
+      C.ink
+    );
+
+    // Delicate fold below the seam.
+    // Both ends taper to zero rather than using a round cap.
+    path(
+      `${parent}-closed-fold`,
+      `${parent}-closed`,
+      0, 0,
+      curves(
+        [-w * 0.24, 6.3, 15, 0, w * 0.10],
+        [0, 7.5, 0, w * 0.15, w * 0.15],
+        [w * 0.24, 6.3, -15, w * 0.10, 0],
+        [0, 8.25, 180, w * 0.15, w * 0.15]
+      ),
+      C.skinDeep,
+      {
+        opacity: 0.24
+      }
+    );
+
+    // The aperture mask and painted outline must always
+    // use identical geometry and animation sampling.
 
     animatePath(
       `${parent}-clip`,
@@ -3019,6 +3627,32 @@ export function buildChar(
       1
     );
 
+    // Closed eyelid curvature and thickness follow the yawn.
+    // Both paths use only asymmetric cubic vertex properties.
+
+    animatePath(
+      `${parent}-closed-line`,
+      closedPoints,
+      (_p, index, f) =>
+        closedLidAt(
+          w,
+          mouthAmount(f),
+          near
+        )[index],
+      1
+    );
+
+    animatePath(
+      `${parent}-closed-volume`,
+      lidVolumePoints,
+      (_p, index, f) =>
+        closedLidVolumeAt(
+          w,
+          mouthAmount(f)
+        )[index],
+      1
+    );
+
     sampledTrack(
       `${parent}-open`,
       "opacity",
@@ -3028,7 +3662,7 @@ export function buildChar(
     sampledTrack(
       `${parent}-closed`,
       "opacity",
-      f => 1 - eyeVisible(f)
+      lidVisible
     );
 
     sampledTrack(
@@ -3046,15 +3680,12 @@ export function buildChar(
     sampledTrack(
       `${parent}-lid-fold`,
       "y",
-      f => {
-        const c = closedAt(f);
-
-        return lerp(
+      f =>
+        lerp(
           -h / 2 - 3,
           -1.8,
-          c
-        );
-      }
+          closedAt(f)
+        )
     );
 
     sampledTrack(
@@ -3079,7 +3710,9 @@ export function buildChar(
       `${parent}-closed`,
       "scaleX",
       f =>
-        1 - mouthAmount(f) * 0.065,
+        1 -
+        0.035 *
+        mouthAmount(f),
       2
     );
 
@@ -3088,13 +3721,40 @@ export function buildChar(
       "rotation",
       f =>
         (near ? -1 : 1) *
-        mouthAmount(f) *
-        2.2,
+        2.0 *
+        mouthAmount(f),
       2
     );
 
-    const gazeX =
-      near ? -3 : -2.5;
+    sampledTrack(
+      `${parent}-closed-fold`,
+      "y",
+      f =>
+        mouthAmount(f) *
+        (near ? 1.9 : 1.6)
+    );
+
+    sampledTrack(
+      `${parent}-closed-fold`,
+      "opacity",
+      f =>
+        0.24 +
+        0.08 *
+        smoothstep(
+          mouthAmount(f)
+        )
+    );
+
+    sampledTrack(
+      `${parent}-closed-volume`,
+      "opacity",
+      f =>
+        0.28 +
+        0.12 *
+        smoothstep(
+          mouthAmount(f)
+        )
+    );
 
     const gazeXKeys: Key[] = [
       [0, gazeX],
@@ -3108,7 +3768,7 @@ export function buildChar(
       [128, gazeX],
       [145, gazeX - 0.5],
       [165, gazeX],
-      [218, gazeX],
+      [220, gazeX],
       [234, gazeX + 0.5],
       [250, gazeX - 0.6],
       [264, gazeX],
@@ -3132,35 +3792,48 @@ export function buildChar(
       [125, 1.5],
       [145, 2.3],
       [165, 2.8],
-      [218, 2.8],
+      [220, 2.8],
       [234, 2.4],
       [250, 1.5],
       [END, 1.5]
     ];
 
-    // During partial closure, the gaze shifts slightly downward.
-    // The iris dimensions and catchlights remain unchanged.
+    // The eye remains a rigid eyeball.
+    // Only gaze position and the eyelid aperture change.
+
     sampledTrack(
       `${parent}-gaze`,
       "y",
       f =>
-        sampleKeys(gazeYKeys, f) +
+        sampleKeys(
+          gazeYKeys,
+          f
+        ) +
         2.4 *
         Math.sin(
-          Math.PI * closedAt(f)
+          Math.PI *
+          closedAt(f)
         )
     );
   }
 
-  makeEye("eye-far", false);
-  makeEye("eye-near", true);
+  makeEye(
+    "eye-far",
+    false
+  );
+
+  makeEye(
+    "eye-near",
+    true
+  );
 
   // ==========================================================
   // 20. Eyebrows
   // ==========================================================
 
   line(
-    "brow-far-shape", "brow-far",
+    "brow-far-shape",
+    "brow-far",
     0, 0,
     [
       curve(-8, 2, -33, 0, 4),
@@ -3172,7 +3845,8 @@ export function buildChar(
   );
 
   line(
-    "brow-near-shape", "brow-near",
+    "brow-near-shape",
+    "brow-near",
     0, 0,
     [
       curve(-11, 2, -28, 0, 5),
@@ -3188,8 +3862,11 @@ export function buildChar(
   // ==========================================================
 
   oval(
-    "cheek-near-soft", "head",
-    29, 13, 27, 17, C.blushWarm,
+    "cheek-near-soft",
+    "head",
+    29, 13,
+    27, 17,
+    C.blushWarm,
     {
       opacity: 0.27,
       rotation: -15
@@ -3197,8 +3874,11 @@ export function buildChar(
   );
 
   oval(
-    "cheek-near-core", "head",
-    28, 13, 19, 10, C.blush,
+    "cheek-near-core",
+    "head",
+    28, 13,
+    19, 10,
+    C.blush,
     {
       opacity: 0.44,
       rotation: -15
@@ -3206,8 +3886,11 @@ export function buildChar(
   );
 
   oval(
-    "cheek-near-light", "head",
-    25, 10, 10, 4, C.blushLight,
+    "cheek-near-light",
+    "head",
+    25, 10,
+    10, 4,
+    C.blushLight,
     {
       opacity: 0.54,
       rotation: -15
@@ -3215,8 +3898,11 @@ export function buildChar(
   );
 
   oval(
-    "cheek-far", "head",
-    -66, 16, 14, 7, C.blushWarm,
+    "cheek-far",
+    "head",
+    -66, 16,
+    14, 7,
+    C.blushWarm,
     {
       opacity: 0.45,
       rotation: 13
@@ -3236,7 +3922,8 @@ export function buildChar(
   freckles.forEach(
     ([x, y, size], i) => {
       oval(
-        `freckle-${i}`, "head",
+        `freckle-${i}`,
+        "head",
         x, y,
         size, size,
         mix(
@@ -3251,18 +3938,20 @@ export function buildChar(
     }
   );
 
-  makeArm("arm-near", true);
+  makeArm(
+    "arm-near",
+    true
+  );
 
   // ==========================================================
   // 22. Continuous tail deformation
   // ==========================================================
   //
-  // Shared deformation field for silhouette, shading,
-  // highlights and the small tail plate.
+  // Apply the same deformation field to the silhouette,
+  // form shadow, highlight and small dorsal plate.
   //
-  // The root remains stationary.
-  // Distal motion increases quadratically.
-  // Tangent vectors follow the local deformation gradient.
+  // All animated cubic vertices are normalized by animatePath.
+  // No mirrored distance tracks are emitted.
 
   function tailField(
     x: number,
@@ -3271,7 +3960,8 @@ export function buildChar(
   ): Vec {
     const u = clamp(
       (x + 12) / 94,
-      0, 1
+      0,
+      1
     );
 
     const phase =
@@ -3282,13 +3972,16 @@ export function buildChar(
 
     const amplitude =
       11.4 -
-      2.2 * mouthAmount(f);
+      2.2 *
+      mouthAmount(f);
 
     const dy =
       Math.sin(phase) *
         amplitude *
         bend +
-      Math.sin(phase * 2 + 0.3) *
+      Math.sin(
+        phase * 2 + 0.3
+      ) *
         bend;
 
     const dx =
@@ -3311,14 +4004,16 @@ export function buildChar(
     p: Point,
     f: number
   ): Point {
-    const q =
-      tailField(p.x, p.y, f);
+    const q = tailField(
+      p.x,
+      p.y,
+      f
+    );
 
     if (!p.cubic) {
-      return {
-        ...p,
-        ...q
-      };
+      throw new Error(
+        "dino: tail requires cubic vertices"
+      );
     }
 
     const angle =
@@ -3349,7 +4044,7 @@ export function buildChar(
       (b.y - a.y) /
       (2 * epsilon);
 
-    const r = unwrapAngle(
+    const rotation = unwrapAngle(
       Math.atan2(vy, vx) / DEG,
       p.cubic.rotation
     );
@@ -3360,41 +4055,37 @@ export function buildChar(
       1.35
     );
 
-    const d = getDistances(p);
+    const d = distances(p);
 
-    if (
-      d.inDistance === d.outDistance
-    ) {
-      return {
-        x: q.x,
-        y: q.y,
-        cubic: {
-          rotation: r,
-          distance:
-            d.inDistance * scale
-        }
-      };
-    }
-
-    return {
-      x: q.x,
-      y: q.y,
-      cubic: {
-        rotation: r,
-        inDistance:
-          d.inDistance * scale,
-        outDistance:
-          d.outDistance * scale
-      }
-    };
+    return curve(
+      q.x,
+      q.y,
+      rotation,
+      d.inDistance * scale,
+      d.outDistance * scale
+    );
   }
 
+  const animatedTailPaths: Array<
+    [string, Point[]]
+  > = [
+    [
+      "tail-main",
+      tailPoints
+    ],
+    [
+      "tail-form-shadow",
+      tailShadePoints
+    ],
+    [
+      "tail-highlight",
+      tailLightPoints
+    ]
+  ];
+
   for (
-    const [name, vertices] of [
-      ["tail-main", tailPoints],
-      ["tail-form-shadow", tailShadePoints],
-      ["tail-highlight", tailLightPoints]
-    ] as Array<[string, Point[]]>
+    const [name, vertices]
+    of animatedTailPaths
   ) {
     animatePath(
       name,
@@ -3408,61 +4099,81 @@ export function buildChar(
   sampledTrack(
     "tail-plate",
     "x",
-    f => tailField(12, -14, f).x,
+    f =>
+      tailField(
+        12, -14, f
+      ).x,
     3
   );
 
   sampledTrack(
     "tail-plate",
     "y",
-    f => tailField(12, -14, f).y,
+    f =>
+      tailField(
+        12, -14, f
+      ).y,
     3
   );
 
-  tr("tail", "rotation", [
-    [0, 0],
-    [27, -3],
-    [48, 2],
-    [62, 5, SETTLE],
-    [73, -2],
-    [84, -3],
-    [100, 2],
-    [106, 5, SETTLE],
-    [118, -2],
-    [140, 0],
-    [163, -3],
-    [188, 2],
-    [203, 3],
-    [224, -2],
-    [248, 1],
-    [270, -2],
-    [END, 0]
-  ]);
+  tr(
+    "tail",
+    "rotation",
+    [
+      [0, 0],
+      [27, -3],
+      [48, 2],
+      [62, 5, SETTLE],
+      [73, -2],
+      [84, -3],
+      [100, 2],
+      [106, 5, SETTLE],
+      [118, -2],
+      [140, 0],
+      [163, -3],
+      [188, 2],
+      [203, 3],
+      [224, -2],
+      [248, 1],
+      [270, -2],
+      [END, 0]
+    ]
+  );
 
-  tr("tail", "y", [
-    [0, 48],
-    [41, 48],
-    [55, 46],
-    [64, 50, SETTLE],
-    [79, 48],
-    [98, 46],
-    [108, 50, SETTLE],
-    [124, 48],
-    [165, 46],
-    [190, 45],
-    [220, 49],
-    [241, 48],
-    [END, 48]
-  ]);
+  tr(
+    "tail",
+    "y",
+    [
+      [0, 48],
+      [41, 48],
+      [55, 46],
+      [64, 50, SETTLE],
+      [79, 48],
+      [98, 46],
+      [108, 50, SETTLE],
+      [124, 48],
+      [165, 46],
+      [190, 45],
+      [220, 49],
+      [241, 48],
+      [END, 48]
+    ]
+  );
 
   // ==========================================================
-  // 23. Foot stomps
+  // 23. Grounded foot stomps
   // ==========================================================
   //
-  // Anticipation -> lift -> short suspension -> fast impact.
-  // Recovery is deliberately slower than the impact.
+  // Anticipation:
+  //   body weight shifts onto the supporting foot.
   //
-  // Supporting foot has independent sole-based transforms.
+  // Lift:
+  //   the active foot leaves the floor.
+  //
+  // Impact:
+  //   fast descent, compression, rebound.
+  //
+  // The supporting foot remains independently grounded.
 
   function stomp(
     name: string,
@@ -3472,81 +4183,118 @@ export function buildChar(
   ): void {
     const floor = 96;
 
-    tr(name, "y", [
-      [0, floor],
-      [start, floor],
-      [start + 8, floor, LIFT],
-      [start + 18, floor - liftHeight],
+    tr(
+      name,
+      "y",
       [
-        start + 22,
-        floor - liftHeight * 1.035,
-        FALL
-      ],
-      [start + 29, floor, "hold"],
-      [start + 42, floor],
-      [END, floor]
-    ]);
+        [0, floor],
+        [start, floor],
+        [start + 8, floor, LIFT],
+        [start + 18, floor - liftHeight],
+        [
+          start + 22,
+          floor - liftHeight * 1.035,
+          FALL
+        ],
+        [
+          start + 29,
+          floor,
+          "hold"
+        ],
+        [start + 42, floor],
+        [END, floor]
+      ]
+    );
 
-    tr(name, "rotation", [
-      [0, 0],
-      [start + 8, 0, LIFT],
-      [start + 16, -7],
-      [start + 22, -9, FALL],
-      [start + 29, 0],
-      [END, 0]
-    ]);
+    tr(
+      name,
+      "rotation",
+      [
+        [0, 0],
+        [start + 8, 0, LIFT],
+        [start + 16, -7],
+        [start + 22, -9, FALL],
+        [start + 29, 0],
+        [END, 0]
+      ]
+    );
 
-    tr(name, "scaleY", [
-      [0, 1],
-      [start, 1],
-      [start + 6, 0.975, LIFT],
-      [start + 18, 1.025],
-      [start + 22, 1.055, FALL],
-      [start + 29, 0.87, SETTLE],
-      [start + 35, 1.025],
-      [start + 43, 1],
-      [END, 1]
-    ]);
+    tr(
+      name,
+      "scaleY",
+      [
+        [0, 1],
+        [start, 1],
+        [start + 6, 0.975, LIFT],
+        [start + 18, 1.025],
+        [start + 22, 1.055, FALL],
+        [start + 29, 0.87, SETTLE],
+        [start + 35, 1.025],
+        [start + 43, 1],
+        [END, 1]
+      ]
+    );
 
-    tr(name, "scaleX", [
-      [0, 1],
-      [start, 1],
-      [start + 6, 1.025, LIFT],
-      [start + 18, 0.985],
-      [start + 22, 0.96, FALL],
-      [start + 29, 1.105, SETTLE],
-      [start + 35, 0.985],
-      [start + 43, 1],
-      [END, 1]
-    ]);
+    tr(
+      name,
+      "scaleX",
+      [
+        [0, 1],
+        [start, 1],
+        [start + 6, 1.025, LIFT],
+        [start + 18, 0.985],
+        [start + 22, 0.96, FALL],
+        [start + 29, 1.105, SETTLE],
+        [start + 35, 0.985],
+        [start + 43, 1],
+        [END, 1]
+      ]
+    );
 
-    tr(shadowName, "opacity", [
-      [0, 1],
-      [start + 8, 1],
-      [start + 18, 0.32],
-      [start + 22, 0.27, FALL],
-      [start + 29, 1, SETTLE],
-      [start + 42, 1],
-      [END, 1]
-    ]);
+    tr(
+      shadowName,
+      "opacity",
+      [
+        [0, 1],
+        [start + 8, 1],
+        [start + 18, 0.32],
+        [start + 22, 0.27, FALL],
+        [start + 29, 1, SETTLE],
+        [start + 42, 1],
+        [END, 1]
+      ]
+    );
 
-    tr(shadowName, "scaleX", [
-      [0, 1],
-      [start + 8, 1],
-      [start + 18, 0.87],
-      [start + 22, 0.82, FALL],
-      [start + 29, 1.12, SETTLE],
-      [start + 42, 1],
-      [END, 1]
-    ]);
+    tr(
+      shadowName,
+      "scaleX",
+      [
+        [0, 1],
+        [start + 8, 1],
+        [start + 18, 0.87],
+        [start + 22, 0.82, FALL],
+        [start + 29, 1.12, SETTLE],
+        [start + 42, 1],
+        [END, 1]
+      ]
+    );
 
     tr(
       `${shadowName}-contact`,
       "opacity",
       [
-        [0, 0.21 * shadowOpacity],
-        [start + 8, 0.21 * shadowOpacity],
-        [start + 18, 0.02 * shadowOpacity],
+        [
+          0,
+          0.21 * shadowOpacity
+        ],
+        [
+          start + 8,
+          0.21 * shadowOpacity
+        ],
+        [
+          start + 18,
+          0.02 * shadowOpacity
+        ],
         [
           start + 22,
           0.01 * shadowOpacity,
@@ -3557,8 +4305,14 @@ export function buildChar(
           0.29 * shadowOpacity,
           SETTLE
         ],
-        [start + 42, 0.21 * shadowOpacity],
-        [END, 0.21 * shadowOpacity]
+        [
+          start + 42,
+          0.21 * shadowOpacity
+        ],
+        [
+          END,
+          0.21 * shadowOpacity
+        ]
       ]
     );
   }
@@ -3578,80 +4332,92 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 24. Weight transfer
+  // 24. Body weight transfer
   // ==========================================================
 
-  tr("upper", "x", [
-    [0, 0],
-    [27, 0],
-    [36, 3.5, LIFT],
-    [43, 7.5],
-    [53, 8, FALL],
-    [62, 2.0, SETTLE],
-    [70, -1.0],
-    [76, 0],
-    [83, -3.5, LIFT],
-    [91, -7.5],
-    [98, -8, FALL],
-    [105, -2.0, SETTLE],
-    [114, 1.0],
-    [125, 0],
-    [144, -0.5],
-    [181, 1.5],
-    [199, 1.8],
-    [228, -0.8],
-    [250, 0],
-    [END, 0]
-  ]);
+  tr(
+    "upper",
+    "x",
+    [
+      [0, 0],
+      [27, 0],
+      [36, 3.5, LIFT],
+      [43, 7.5],
+      [53, 8, FALL],
+      [62, 2.0, SETTLE],
+      [70, -1.0],
+      [76, 0],
+      [83, -3.5, LIFT],
+      [91, -7.5],
+      [98, -8, FALL],
+      [105, -2.0, SETTLE],
+      [114, 1.0],
+      [125, 0],
+      [144, -0.5],
+      [181, 1.5],
+      [199, 1.8],
+      [228, -0.8],
+      [250, 0],
+      [END, 0]
+    ]
+  );
 
-  tr("upper", "y", [
-    [0, 57],
-    [24, 56],
-    [33, 57],
-    [41, 60, LIFT],
-    [51, 53],
-    [55, 52.5, FALL],
-    [62, 62, SETTLE],
-    [70, 55.2],
-    [80, 57],
-    [84, 60, LIFT],
-    [94, 53],
-    [98, 52.5, FALL],
-    [105, 62, SETTLE],
-    [113, 55.2],
-    [124, 57],
-    [144, 59],
-    [166, 55],
-    [190, 53.5],
-    [201, 54],
-    [218, 57],
-    [233, 59, SETTLE],
-    [250, 57],
-    [267, 56],
-    [END, 57]
-  ]);
+  tr(
+    "upper",
+    "y",
+    [
+      [0, 57],
+      [24, 56],
+      [33, 57],
+      [41, 60, LIFT],
+      [51, 53],
+      [55, 52.5, FALL],
+      [62, 62, SETTLE],
+      [70, 55.2],
+      [80, 57],
+      [84, 60, LIFT],
+      [94, 53],
+      [98, 52.5, FALL],
+      [105, 62, SETTLE],
+      [113, 55.2],
+      [124, 57],
+      [144, 59],
+      [166, 55],
+      [190, 53.5],
+      [201, 54],
+      [218, 57],
+      [233, 59, SETTLE],
+      [250, 57],
+      [267, 56],
+      [END, 57]
+    ]
+  );
 
-  tr("upper", "rotation", [
-    [0, 0],
-    [30, 0],
-    [44, 3.6],
-    [53, 4.0, FALL],
-    [63, -1.6, SETTLE],
-    [73, 0.7],
-    [80, 0],
-    [93, -3.6],
-    [98, -4.0, FALL],
-    [106, 1.6, SETTLE],
-    [116, -0.6],
-    [127, 0],
-    [145, -1.4],
-    [171, 2.0],
-    [193, 2.4],
-    [208, 1.4],
-    [233, -1.2],
-    [250, 0],
-    [END, 0]
-  ]);
+  tr(
+    "upper",
+    "rotation",
+    [
+      [0, 0],
+      [30, 0],
+      [44, 3.6],
+      [53, 4.0, FALL],
+      [63, -1.6, SETTLE],
+      [73, 0.7],
+      [80, 0],
+      [93, -3.6],
+      [98, -4.0, FALL],
+      [106, 1.6, SETTLE],
+      [116, -0.6],
+      [127, 0],
+      [145, -1.4],
+      [171, 2.0],
+      [193, 2.4],
+      [208, 1.4],
+      [233, -1.2],
+      [250, 0],
+      [END, 0]
+    ]
+  );
 
   // ==========================================================
   // 25. Torso squash and stretch
@@ -3688,258 +4454,367 @@ export function buildChar(
     bodyScaleY
   );
 
-  tr("body", "scaleX", [
-    [0, 1],
-    [24, 1.012],
-    [33, 1],
-    [41, 1.032, LIFT],
-    [53, 0.975, FALL],
-    [62, 1.085, SETTLE],
-    [70, 0.982],
-    [80, 1],
-    [84, 1.032, LIFT],
-    [97, 0.975, FALL],
-    [105, 1.085, SETTLE],
-    [113, 0.982],
-    [126, 1],
-    [145, 1.016],
-    [170, 1.018],
-    [193, 1.044],
-    [202, 1.04],
-    [218, 1.025],
-    [233, 1.05, SETTLE],
-    [250, 1],
-    [267, 1.012],
-    [END, 1]
-  ]);
+  tr(
+    "body",
+    "scaleX",
+    [
+      [0, 1],
+      [24, 1.012],
+      [33, 1],
+      [41, 1.032, LIFT],
+      [53, 0.975, FALL],
+      [62, 1.085, SETTLE],
+      [70, 0.982],
+      [80, 1],
+      [84, 1.032, LIFT],
+      [97, 0.975, FALL],
+      [105, 1.085, SETTLE],
+      [113, 0.982],
+      [126, 1],
+      [145, 1.016],
+      [170, 1.018],
+      [193, 1.044],
+      [202, 1.04],
+      [218, 1.025],
+      [233, 1.05, SETTLE],
+      [250, 1],
+      [267, 1.012],
+      [END, 1]
+    ]
+  );
 
   // ==========================================================
-  // 26. Head overlap
+  // 26. Head overlap and yawn posture
   // ==========================================================
 
-  tr("head-pivot", "y", [
-    [0, -65],
-    [25, -66.2],
-    [36, -65],
-    [54, -67, FALL],
-    [66, -60.8, SETTLE],
-    [75, -66.2],
-    [83, -65],
-    [98, -67, FALL],
-    [109, -60.8, SETTLE],
-    [118, -66.2],
-    [130, -65],
-    [145, -62, LIFT],
-    [164, -67],
-    [185, -71],
-    [198, -72],
-    [210, -69],
-    [234, -62, SETTLE],
-    [251, -65],
-    [267, -66.1],
-    [END, -65]
-  ]);
+  tr(
+    "head-pivot",
+    "y",
+    [
+      [0, -65],
+      [25, -66.2],
+      [36, -65],
+      [54, -67, FALL],
+      [66, -60.8, SETTLE],
+      [75, -66.2],
+      [83, -65],
+      [98, -67, FALL],
+      [109, -60.8, SETTLE],
+      [118, -66.2],
+      [130, -65],
+      [145, -62, LIFT],
+      [164, -67],
+      [185, -71],
+      [198, -72],
+      [210, -69],
+      [234, -62, SETTLE],
+      [251, -65],
+      [267, -66.1],
+      [END, -65]
+    ]
+  );
 
-  tr("head-pivot", "rotation", [
-    [0, 0],
-    [27, -1.3],
-    [38, 0],
-    [53, -3.4, FALL],
-    [67, 4.6, SETTLE],
-    [76, -1.1],
-    [84, 0],
-    [97, -3.2, FALL],
-    [110, 4.5, SETTLE],
-    [119, -1.0],
-    [132, 0],
-    [145, -4.0, LIFT],
-    [160, 1.8],
-    [177, 9.8],
-    [193, 13.2],
-    [201, 13.0],
-    [211, 8.5],
-    [234, -3.0, SETTLE],
-    [247, 0.8],
-    [258, -0.7],
-    [END, 0]
-  ]);
+  tr(
+    "head-pivot",
+    "rotation",
+    [
+      [0, 0],
+      [27, -1.3],
+      [38, 0],
+      [53, -3.4, FALL],
+      [67, 4.6, SETTLE],
+      [76, -1.1],
+      [84, 0],
+      [97, -3.2, FALL],
+      [110, 4.5, SETTLE],
+      [119, -1.0],
+      [132, 0],
+      [145, -4.0, LIFT],
+      [160, 1.8],
+      [177, 9.8],
+      [193, 13.2],
+      [201, 13.0],
+      [211, 8.5],
+      [234, -3.0, SETTLE],
+      [247, 0.8],
+      [258, -0.7],
+      [END, 0]
+    ]
+  );
 
-  tr("head", "scaleX", [
-    [0, 1],
-    [55, 0.985, FALL],
-    [67, 1.035, SETTLE],
-    [79, 1],
-    [98, 0.985, FALL],
-    [110, 1.035, SETTLE],
-    [124, 1],
-    [145, 1.018],
-    [180, 0.984],
-    [199, 0.98],
-    [214, 0.99],
-    [234, 1.025, SETTLE],
-    [250, 1],
-    [END, 1]
-  ]);
+  tr(
+    "head",
+    "scaleX",
+    [
+      [0, 1],
+      [55, 0.985, FALL],
+      [67, 1.035, SETTLE],
+      [79, 1],
+      [98, 0.985, FALL],
+      [110, 1.035, SETTLE],
+      [124, 1],
+      [145, 1.018],
+      [180, 0.984],
+      [199, 0.98],
+      [214, 0.99],
+      [234, 1.025, SETTLE],
+      [250, 1],
+      [END, 1]
+    ]
+  );
 
-  tr("head", "scaleY", [
-    [0, 1],
-    [55, 1.018, FALL],
-    [67, 0.964, SETTLE],
-    [79, 1],
-    [98, 1.018, FALL],
-    [110, 0.964, SETTLE],
-    [124, 1],
-    [145, 0.982],
-    [180, 1.028],
-    [199, 1.032],
-    [214, 1.012],
-    [234, 0.976, SETTLE],
-    [250, 1],
-    [END, 1]
-  ]);
+  tr(
+    "head",
+    "scaleY",
+    [
+      [0, 1],
+      [55, 1.018, FALL],
+      [67, 0.964, SETTLE],
+      [79, 1],
+      [98, 1.018, FALL],
+      [110, 0.964, SETTLE],
+      [124, 1],
+      [145, 0.982],
+      [180, 1.028],
+      [199, 1.032],
+      [214, 1.012],
+      [234, 0.976, SETTLE],
+      [250, 1],
+      [END, 1]
+    ]
+  );
 
   // ==========================================================
   // 27. Dorsal plate follow-through
   // ==========================================================
 
   backPlates.forEach(
-    ([name, , , , , baseRotation], index) => {
+    (
+      [
+        name,
+        ,
+        ,
+        ,
+        ,
+        baseRotation
+      ],
+      index
+    ) => {
       const lag = index * 2;
 
       const amplitude =
         3 + index * 0.45;
 
-      tr(name, "rotation", [
-        [0, baseRotation],
-        [26 + lag, baseRotation - 1.4],
-        [43 + lag, baseRotation],
-        [59 + lag, baseRotation - amplitude],
+      tr(
+        name,
+        "rotation",
         [
-          68 + lag,
-          baseRotation + amplitude,
-          SETTLE
-        ],
-        [79 + lag, baseRotation],
-        [102 + lag, baseRotation - amplitude],
-        [
-          111 + lag,
-          baseRotation + amplitude,
-          SETTLE
-        ],
-        [126 + lag, baseRotation],
-        [149 + lag, baseRotation - 1.8],
-        [184 + lag, baseRotation + 2.4],
-        [204 + lag, baseRotation + 1.8],
-        [235 + lag, baseRotation - 2.2],
-        [254 + lag, baseRotation],
-        [END, baseRotation]
-      ]);
+          [0, baseRotation],
+          [
+            26 + lag,
+            baseRotation - 1.4
+          ],
+          [43 + lag, baseRotation],
+          [
+            59 + lag,
+            baseRotation - amplitude
+          ],
+          [
+            68 + lag,
+            baseRotation + amplitude,
+            SETTLE
+          ],
+          [79 + lag, baseRotation],
+          [
+            102 + lag,
+            baseRotation - amplitude
+          ],
+          [
+            111 + lag,
+            baseRotation + amplitude,
+            SETTLE
+          ],
+          [126 + lag, baseRotation],
+          [
+            149 + lag,
+            baseRotation - 1.8
+          ],
+          [
+            184 + lag,
+            baseRotation + 2.4
+          ],
+          [
+            204 + lag,
+            baseRotation + 1.8
+          ],
+          [
+            235 + lag,
+            baseRotation - 2.2
+          ],
+          [254 + lag, baseRotation],
+          [END, baseRotation]
+        ]
+      );
     }
   );
 
   crestPlates.forEach(
-    ([name, , , , , baseRotation], index) => {
+    (
+      [
+        name,
+        ,
+        ,
+        ,
+        ,
+        baseRotation
+      ],
+      index
+    ) => {
       const lag = index * 2;
 
-      tr(name, "rotation", [
-        [0, baseRotation],
-        [27 + lag, baseRotation + 1.1],
-        [43 + lag, baseRotation],
-        [63 + lag, baseRotation - 3.0],
+      tr(
+        name,
+        "rotation",
         [
-          72 + lag,
-          baseRotation + 2.6,
-          SETTLE
-        ],
-        [85 + lag, baseRotation],
-        [106 + lag, baseRotation - 3.0],
-        [
-          115 + lag,
-          baseRotation + 2.6,
-          SETTLE
-        ],
-        [132 + lag, baseRotation],
-        [150 + lag, baseRotation - 1.4],
-        [187 + lag, baseRotation + 2.4],
-        [204 + lag, baseRotation + 1.6],
-        [236 + lag, baseRotation - 2.1],
-        [254 + lag, baseRotation],
-        [END, baseRotation]
-      ]);
+          [0, baseRotation],
+          [
+            27 + lag,
+            baseRotation + 1.1
+          ],
+          [43 + lag, baseRotation],
+          [
+            63 + lag,
+            baseRotation - 3.0
+          ],
+          [
+            72 + lag,
+            baseRotation + 2.6,
+            SETTLE
+          ],
+          [85 + lag, baseRotation],
+          [
+            106 + lag,
+            baseRotation - 3.0
+          ],
+          [
+            115 + lag,
+            baseRotation + 2.6,
+            SETTLE
+          ],
+          [132 + lag, baseRotation],
+          [
+            150 + lag,
+            baseRotation - 1.4
+          ],
+          [
+            187 + lag,
+            baseRotation + 2.4
+          ],
+          [
+            204 + lag,
+            baseRotation + 1.6
+          ],
+          [
+            236 + lag,
+            baseRotation - 2.1
+          ],
+          [254 + lag, baseRotation],
+          [END, baseRotation]
+        ]
+      );
     }
   );
 
   // ==========================================================
-  // 28. Forearm performance
+  // 28. Forearm overlap
   // ==========================================================
 
-  tr("arm-near", "rotation", [
-    [0, 0],
-    [25, 2],
-    [40, -4],
-    [54, -10],
-    [66, 10, SETTLE],
-    [77, -2],
-    [89, 5],
-    [99, 9],
-    [110, -8, SETTLE],
-    [126, 0],
-    [140, 5],
-    [154, -4],
-    [174, -17],
-    [193, -24],
-    [202, -25],
-    [215, -15],
-    [236, 7, SETTLE],
-    [250, -2],
-    [267, 2],
-    [END, 0]
-  ]);
+  tr(
+    "arm-near",
+    "rotation",
+    [
+      [0, 0],
+      [25, 2],
+      [40, -4],
+      [54, -10],
+      [66, 10, SETTLE],
+      [77, -2],
+      [89, 5],
+      [99, 9],
+      [110, -8, SETTLE],
+      [126, 0],
+      [140, 5],
+      [154, -4],
+      [174, -17],
+      [193, -24],
+      [202, -25],
+      [215, -15],
+      [236, 7, SETTLE],
+      [250, -2],
+      [267, 2],
+      [END, 0]
+    ]
+  );
 
-  tr("arm-far", "rotation", [
-    [0, 0],
-    [29, -2],
-    [49, 5],
-    [64, -6],
-    [80, 0],
-    [94, -9],
-    [108, 8, SETTLE],
-    [125, 0],
-    [145, 4],
-    [174, 11],
-    [193, 18],
-    [202, 19],
-    [215, 12],
-    [236, -5, SETTLE],
-    [254, 0],
-    [END, 0]
-  ]);
+  tr(
+    "arm-far",
+    "rotation",
+    [
+      [0, 0],
+      [29, -2],
+      [49, 5],
+      [64, -6],
+      [80, 0],
+      [94, -9],
+      [108, 8, SETTLE],
+      [125, 0],
+      [145, 4],
+      [174, 11],
+      [193, 18],
+      [202, 19],
+      [215, 12],
+      [236, -5, SETTLE],
+      [254, 0],
+      [END, 0]
+    ]
+  );
 
-  tr("arm-near", "y", [
-    [0, -38],
-    [54, -40],
-    [67, -36],
-    [80, -38],
-    [98, -40],
-    [111, -36],
-    [128, -38],
-    [145, -37],
-    [175, -42],
-    [195, -44],
-    [205, -43],
-    [220, -39],
-    [236, -36],
-    [251, -38],
-    [END, -38]
-  ]);
+  tr(
+    "arm-near",
+    "y",
+    [
+      [0, -38],
+      [54, -40],
+      [67, -36],
+      [80, -38],
+      [98, -40],
+      [111, -36],
+      [128, -38],
+      [145, -37],
+      [175, -42],
+      [195, -44],
+      [205, -43],
+      [220, -39],
+      [236, -36],
+      [251, -38],
+      [END, -38]
+    ]
+  );
 
   // ==========================================================
-  // 29. Sleepy eyebrows
+  // 29. Eyebrow performance
   // ==========================================================
+  //
+  // During the yawn, the brows soften and move slightly
+  // toward the closed lids rather than lifting excessively.
 
-  for (const near of [false, true]) {
+  for (
+    const near of [false, true]
+  ) {
     const name =
-      near ? "brow-near" : "brow-far";
+      near
+        ? "brow-near"
+        : "brow-far";
 
     const baseY =
       near ? -43 : -40;
@@ -3947,52 +4822,70 @@ export function buildChar(
     const side =
       near ? 1 : -1;
 
-    tr(name, "y", [
-      [0, baseY],
-      [35, baseY],
-      [49, baseY - 2.7],
-      [67, baseY + 1.8],
-      [80, baseY],
-      [94, baseY - 2.5],
-      [110, baseY + 1.8],
-      [125, baseY],
-      [140, baseY + 2.7],
-      [155, baseY + 1.8],
-      [174, baseY + 0.8],
-      [193, baseY - 1.0],
-      [202, baseY - 0.5],
-      [218, baseY + 1.0],
-      [234, baseY + 2.0],
-      [247, baseY - 1.0],
-      [260, baseY],
-      [END, baseY]
-    ]);
+    tr(
+      name,
+      "y",
+      [
+        [0, baseY],
+        [35, baseY],
+        [49, baseY - 2.7],
+        [67, baseY + 1.8],
+        [80, baseY],
+        [94, baseY - 2.5],
+        [110, baseY + 1.8],
+        [125, baseY],
+        [140, baseY + 2.7],
+        [155, baseY + 1.8],
+        [174, baseY + 1.2],
+        [193, baseY + 0.8],
+        [202, baseY + 1.0],
+        [220, baseY + 1.7],
+        [234, baseY + 2.0],
+        [247, baseY - 1.0],
+        [260, baseY],
+        [END, baseY]
+      ]
+    );
 
-    tr(name, "rotation", [
-      [0, 0],
-      [35, 0],
-      [48, -5 * side],
-      [67, 3 * side],
-      [81, 0],
-      [94, -4 * side],
-      [111, 3 * side],
-      [128, 0],
-      [143, 7 * side],
-      [158, 5 * side],
-      [176, 1 * side],
-      [193, -3 * side],
-      [202, -2 * side],
-      [218, 3 * side],
-      [234, 4 * side],
-      [250, -2 * side],
-      [260, 0],
-      [END, 0]
-    ]);
+    tr(
+      name,
+      "rotation",
+      [
+        [0, 0],
+        [35, 0],
+        [48, -5 * side],
+        [67, 3 * side],
+        [81, 0],
+        [94, -4 * side],
+        [111, 3 * side],
+        [128, 0],
+        [143, 7 * side],
+        [158, 5 * side],
+        [176, 1 * side],
+        [193, -2 * side],
+        [202, -1 * side],
+        [220, 3 * side],
+        [234, 4 * side],
+        [250, -2 * side],
+        [260, 0],
+        [END, 0]
+      ]
+    );
   }
 
   // ==========================================================
-  // 30. Synchronized mouth animation
+  // 30. Synchronized jaw and mouth animation
   // ==========================================================
+  //
+  // The jaw, visible cavity and clipping cavity share the
+  // same sampled angle.
+  //
+  // The lower boundary of the cavity derives directly from
+  // the jaw's actual upper contour, including reversed
+  // Bézier handle directions and lengths.
+  //
+  // This avoids independently animated geometry drifting
+  // away from the jaw.
 
   sampledTrack(
     "jaw",
@@ -4020,14 +4913,6 @@ export function buildChar(
     1
   );
 
-  function mouthVisibility(
-    f: number
-  ): number {
-    return smoothstep(
-      mouthAmount(f) / 0.10
-    );
-  }
-
   sampledTrack(
     "mouth-cavity",
     "opacity",
@@ -4040,53 +4925,216 @@ export function buildChar(
     mouthVisibility
   );
 
-  // The tongue is anchored relative to the moving lower jaw,
-  // but occupies the cavity above its painted lip.
+  // ==========================================================
+  // 31. Internal mouth depth animation
+  // ==========================================================
   //
-  // Its height increases with the mouth opening.
-  // It must not form a broad pink strip over the jaw surface.
+  // The throat remains connected to the rear cheek.
+  // The illuminated floor follows the lower jaw.
+  // This creates depth through differential movement instead
+  // of treating the entire mouth interior as one flat patch.
+
+  sampledTrack(
+    "mouth-depth",
+    "y",
+    f =>
+      2.8 *
+      smoothstep(
+        mouthAmount(f)
+      )
+  );
+
+  sampledTrack(
+    "mouth-depth",
+    "scaleY",
+    f =>
+      lerp(
+        0.82,
+        1.0,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "throat-rim",
+    "opacity",
+    f =>
+      0.95 *
+      smoothstep(
+        (mouthAmount(f) - 0.10) /
+        0.30
+      )
+  );
+
+  sampledTrack(
+    "throat-depth",
+    "opacity",
+    f =>
+      0.98 *
+      smoothstep(
+        (mouthAmount(f) - 0.08) /
+        0.28
+      )
+  );
+
+  sampledTrack(
+    "mouth-inner-wall",
+    "opacity",
+    f =>
+      lerp(
+        0.50,
+        0.86,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "mouth-roof-shadow",
+    "opacity",
+    f =>
+      lerp(
+        0.76,
+        0.94,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  function mouthFloorPosition(
+    f: number
+  ): Vec {
+    const q = jawWorld(
+      -43,
+      -3,
+      jawAt(f)
+    );
+
+    const a =
+      mouthAmount(f);
+
+    return {
+      x: q.x,
+      y: q.y -
+        lerp(
+          2,
+          6,
+          a
+        )
+    };
+  }
+
+  sampledTrack(
+    "mouth-floor",
+    "x",
+    f =>
+      mouthFloorPosition(f).x
+  );
+
+  sampledTrack(
+    "mouth-floor",
+    "y",
+    f =>
+      mouthFloorPosition(f).y
+  );
+
+  sampledTrack(
+    "mouth-floor",
+    "rotation",
+    f =>
+      jawAt(f) * 0.72
+  );
+
+  sampledTrack(
+    "mouth-floor",
+    "scaleY",
+    f =>
+      lerp(
+        0.12,
+        0.90,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "mouth-floor-bounce",
+    "opacity",
+    f =>
+      0.46 *
+      smoothstep(
+        (mouthAmount(f) - 0.14) /
+        0.34
+      )
+  );
+
+  // ==========================================================
+  // 32. Volumetric tongue performance
+  // ==========================================================
+  //
+  // The tongue is attached to the oral floor and follows
+  // the lower jaw.
+  //
+  // Its entire local shape, shading and highlights share
+  // the same transform. No individual shading layer moves
+  // independently across the tongue surface.
+  //
+  // The tongue's lower portion is intentionally occluded by
+  // the rounded lower jaw, so it sits inside the mouth.
 
   function tonguePosition(
     f: number
   ): Vec {
-    const amount =
+    const a =
       mouthAmount(f);
 
     const center =
       jawWorld(
-        -43,
-        -3,
+        -44,
+        -4,
         jawAt(f)
       );
 
-    return {
-      x: center.x + 1.8 * amount,
+    // Offset toward the interior of the mouth.
+    // Apply the offset in jaw-local coordinates so the
+    // tongue remains attached while the jaw rotates.
 
-      y: center.y -
-        lerp(
-          2.5,
-          10.0,
-          amount
-        )
+    const offset = rotate(
+      lerp(0, 1.8, a),
+      -lerp(1.8, 10.2, a),
+      jawAt(f)
+    );
+
+    return {
+      x: center.x + offset.x,
+      y: center.y + offset.y
     };
   }
 
   sampledTrack(
     "tongue",
     "x",
-    f => tonguePosition(f).x
+    f =>
+      tonguePosition(f).x
   );
 
   sampledTrack(
     "tongue",
     "y",
-    f => tonguePosition(f).y
+    f =>
+      tonguePosition(f).y
   );
 
   sampledTrack(
     "tongue",
     "rotation",
-    f => jawAt(f) * 0.48
+    f =>
+      jawAt(f) * 0.70
   );
 
   sampledTrack(
@@ -4095,8 +5143,10 @@ export function buildChar(
     f =>
       lerp(
         0.76,
-        0.97,
-        smoothstep(mouthAmount(f))
+        0.95,
+        smoothstep(
+          mouthAmount(f)
+        )
       )
   );
 
@@ -4105,9 +5155,11 @@ export function buildChar(
     "scaleY",
     f =>
       lerp(
-        0.24,
-        0.92,
-        smoothstep(mouthAmount(f))
+        0.18,
+        0.91,
+        smoothstep(
+          mouthAmount(f)
+        )
       )
   );
 
@@ -4116,30 +5168,206 @@ export function buildChar(
     "opacity",
     f =>
       smoothstep(
-        (mouthAmount(f) - 0.16) /
-        0.26
+        (mouthAmount(f) - 0.12) /
+        0.25
       )
   );
+
+  // The contact shadow increases as the tongue rises
+  // into its rounded, fully visible yawn pose.
+
+  sampledTrack(
+    "tongue-contact-shadow",
+    "opacity",
+    f =>
+      lerp(
+        0.32,
+        0.66,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "tongue-root-shadow",
+    "opacity",
+    f =>
+      lerp(
+        0.40,
+        0.53,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "tongue-underside",
+    "opacity",
+    f =>
+      lerp(
+        0.30,
+        0.43,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "tongue-form-light",
+    "opacity",
+    f =>
+      lerp(
+        0.40,
+        0.59,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "tongue-shine",
+    "opacity",
+    f =>
+      lerp(
+        0.42,
+        0.65,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  // ==========================================================
+  // 33. Lower-jaw shading performance
+  // ==========================================================
+  //
+  // No independent scaling is applied to the jaw itself.
+  // Doing so would break the shared cavity boundary.
+  //
+  // The rounded form is defined by its cubic geometry,
+  // and the change in reflected light is expressed through
+  // the shading layers only.
 
   sampledTrack(
     "jaw-inner-rim",
     "opacity",
     f =>
-      0.55 *
+      0.86 *
       smoothstep(
-        (mouthAmount(f) - 0.15) /
-        0.40
+        (mouthAmount(f) - 0.10) /
+        0.36
       )
   );
 
   sampledTrack(
-    "upper-tooth-secondary",
+    "jaw-light",
     "opacity",
     f =>
+      lerp(
+        0.56,
+        0.64,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "jaw-cheek-form",
+    "opacity",
+    f =>
+      lerp(
+        0.39,
+        0.49,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "jaw-lower-shade",
+    "opacity",
+    f =>
+      lerp(
+        0.54,
+        0.62,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "jaw-bounce",
+    "opacity",
+    f =>
+      lerp(
+        0.28,
+        0.37,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  sampledTrack(
+    "jaw-chin-glow",
+    "opacity",
+    f =>
+      lerp(
+        0.44,
+        0.51,
+        smoothstep(
+          mouthAmount(f)
+        )
+      )
+  );
+
+  // ==========================================================
+  // 34. Teeth and recovery expression
+  // ==========================================================
+
+  function secondToothVisibility(
+    f: number
+  ): number {
+    return (
       0.95 *
       smoothstep(
         (mouthAmount(f) - 0.08) /
         0.28
+      )
+    );
+  }
+
+  sampledTrack(
+    "upper-tooth-secondary",
+    "opacity",
+    secondToothVisibility
+  );
+
+  sampledTrack(
+    "upper-tooth-secondary-light",
+    "opacity",
+    f =>
+      0.38 *
+      secondToothVisibility(f)
+  );
+
+  sampledTrack(
+    "upper-lip-light",
+    "opacity",
+    f =>
+      lerp(
+        0.24,
+        0.36,
+        smoothstep(
+          mouthAmount(f)
+        )
       )
   );
 
@@ -4147,21 +5375,27 @@ export function buildChar(
     "smile-dimple",
     "opacity",
     f =>
-      1 - 0.72 * mouthAmount(f),
+      1 -
+      0.72 *
+      mouthAmount(f),
     2
   );
 
-  tr("satisfied-smile", "opacity", [
-    [0, 0],
-    [229, 0],
-    [241, 0.65],
-    [252, 0.55],
-    [264, 0],
-    [END, 0]
-  ]);
+  tr(
+    "satisfied-smile",
+    "opacity",
+    [
+      [0, 0],
+      [235, 0],
+      [245, 0.65],
+      [254, 0.55],
+      [265, 0],
+      [END, 0]
+    ]
+  );
 
   // ==========================================================
-  // 31. Warmth and breathing in the cheeks
+  // 35. Warmth and breathing in the cheeks
   // ==========================================================
 
   sampledTrack(
@@ -4170,7 +5404,9 @@ export function buildChar(
     f =>
       0.44 +
       0.17 *
-        smoothstep(mouthAmount(f)),
+      smoothstep(
+        mouthAmount(f)
+      ),
     2
   );
 
@@ -4180,7 +5416,9 @@ export function buildChar(
     f =>
       0.45 +
       0.13 *
-        smoothstep(mouthAmount(f)),
+      smoothstep(
+        mouthAmount(f)
+      ),
     2
   );
 
@@ -4190,7 +5428,9 @@ export function buildChar(
     f =>
       1 +
       0.07 *
-        smoothstep(mouthAmount(f)),
+      smoothstep(
+        mouthAmount(f)
+      ),
     2
   );
 
@@ -4200,47 +5440,79 @@ export function buildChar(
     f =>
       1 +
       0.055 *
-        smoothstep(mouthAmount(f)),
+      smoothstep(
+        mouthAmount(f)
+      ),
     2
   );
 
   // ==========================================================
-  // 32. Ground shadow response
+  // 36. Ground-shadow response
   // ==========================================================
 
-  tr("shadow-middle", "scaleX", [
-    [0, 1],
-    [30, 1],
-    [49, 0.98],
-    [55, 0.965, FALL],
-    [62, 1.065, SETTLE],
-    [79, 1],
-    [93, 0.98],
-    [98, 0.965, FALL],
-    [105, 1.065, SETTLE],
-    [124, 1],
-    [145, 1.018],
-    [193, 0.97],
-    [202, 0.975],
-    [233, 1.035],
-    [250, 1],
-    [END, 1]
-  ]);
+  tr(
+    "shadow-middle",
+    "scaleX",
+    [
+      [0, 1],
+      [30, 1],
+      [49, 0.98],
+      [55, 0.965, FALL],
+      [62, 1.065, SETTLE],
+      [79, 1],
+      [93, 0.98],
+      [98, 0.965, FALL],
+      [105, 1.065, SETTLE],
+      [124, 1],
+      [145, 1.018],
+      [193, 0.97],
+      [202, 0.975],
+      [233, 1.035],
+      [250, 1],
+      [END, 1]
+    ]
+  );
 
-  tr("shadow-middle", "opacity", [
-    [0, 0.09 * shadowOpacity],
-    [41, 0.09 * shadowOpacity],
-    [55, 0.075 * shadowOpacity, FALL],
-    [62, 0.135 * shadowOpacity, SETTLE],
-    [78, 0.09 * shadowOpacity],
-    [98, 0.075 * shadowOpacity, FALL],
-    [105, 0.135 * shadowOpacity, SETTLE],
-    [124, 0.09 * shadowOpacity],
-    [193, 0.08 * shadowOpacity],
-    [233, 0.105 * shadowOpacity],
-    [250, 0.09 * shadowOpacity],
-    [END, 0.09 * shadowOpacity]
-  ]);
+  tr(
+    "shadow-middle",
+    "opacity",
+    [
+      [0, 0.09 * shadowOpacity],
+      [41, 0.09 * shadowOpacity],
+      [
+        55,
+        0.075 * shadowOpacity,
+        FALL
+      ],
+      [
+        62,
+        0.135 * shadowOpacity,
+        SETTLE
+      ],
+      [78, 0.09 * shadowOpacity],
+      [
+        98,
+        0.075 * shadowOpacity,
+        FALL
+      ],
+      [
+        105,
+        0.135 * shadowOpacity,
+        SETTLE
+      ],
+      [124, 0.09 * shadowOpacity],
+      [
+        193,
+        0.08 * shadowOpacity
+      ],
+      [
+        233,
+        0.105 * shadowOpacity
+      ],
+      [250, 0.09 * shadowOpacity],
+      [END, 0.09 * shadowOpacity]
+    ]
+  );
 
   sampledTrack(
     "shadow-tail",
@@ -4259,114 +5531,274 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 33. Hierarchy validation
+  // 37. Hierarchy validation
   // ==========================================================
 
   for (
-    const node of localGroups.values()
+    const node
+    of localGroups.values()
   ) {
     if (
       node.parent &&
       node.parent !== "root" &&
-      !localGroups.has(node.parent)
+      !localGroups.has(
+        node.parent
+      )
     ) {
       throw new Error(
-        `dino: missing parent '${node.parent}'`
+        `dino: missing group parent ` +
+        `'${node.parent}'`
       );
     }
 
     if (
       node.clipBy &&
-      !localShapes.has(node.clipBy)
+      !localShapes.has(
+        node.clipBy
+      )
     ) {
       throw new Error(
-        `dino: missing clipping shape '${node.clipBy}'`
+        `dino: missing group clipping source ` +
+        `'${node.clipBy}'`
       );
+    }
+
+    if (
+      !Number.isFinite(node.x) ||
+      !Number.isFinite(node.y)
+    ) {
+      throw new Error(
+        `dino: invalid group transform '${node.id}'`
+      );
+    }
+
+    // Detect accidental hierarchy cycles.
+    const visited =
+      new Set<string>();
+
+    let current:
+      Group | undefined = node;
+
+    while (current) {
+      if (
+        visited.has(current.id)
+      ) {
+        throw new Error(
+          `dino: group hierarchy cycle ` +
+          `'${current.id}'`
+        );
+      }
+
+      visited.add(current.id);
+
+      if (
+        !current.parent ||
+        current.parent === "root"
+      ) {
+        break;
+      }
+
+      current =
+        localGroups.get(
+          current.parent
+        );
     }
   }
 
   for (
-    const shape of localShapes.values()
+    const shape
+    of localShapes.values()
   ) {
     if (
       shape.parent &&
-      !localGroups.has(shape.parent)
+      !localGroups.has(
+        shape.parent
+      )
     ) {
       throw new Error(
-        `dino: missing parent '${shape.parent}'`
+        `dino: missing shape parent ` +
+        `'${shape.parent}'`
       );
     }
 
     if (
       shape.clipBy &&
-      !localShapes.has(shape.clipBy)
+      !localShapes.has(
+        shape.clipBy
+      )
     ) {
       throw new Error(
-        `dino: missing clipping shape '${shape.clipBy}'`
+        `dino: missing shape clipping source ` +
+        `'${shape.clipBy}'`
       );
+    }
+
+    if (
+      shape.clipBy === shape.id
+    ) {
+      throw new Error(
+        `dino: shape clips itself '${shape.id}'`
+      );
+    }
+
+    if (
+      !Number.isFinite(shape.x) ||
+      !Number.isFinite(shape.y)
+    ) {
+      throw new Error(
+        `dino: invalid shape transform ` +
+        `'${shape.id}'`
+      );
+    }
+
+    if (
+      shape.type === "ellipse"
+    ) {
+      if (
+        typeof shape.width !== "number" ||
+        typeof shape.height !== "number" ||
+        !Number.isFinite(shape.width) ||
+        !Number.isFinite(shape.height) ||
+        shape.width <= 0 ||
+        shape.height <= 0
+      ) {
+        throw new Error(
+          `dino: invalid ellipse '${shape.id}'`
+        );
+      }
+    }
+
+    const fillGradient =
+      shape.fill?.gradient;
+
+    if (fillGradient) {
+      let lastPosition = -1;
+
+      for (
+        const stop
+        of fillGradient.stops
+      ) {
+        if (
+          typeof stop.position !== "number" ||
+          !Number.isFinite(
+            stop.position
+          ) ||
+          stop.position < 0 ||
+          stop.position > 1 ||
+          stop.position < lastPosition
+        ) {
+          throw new Error(
+            `dino: invalid gradient stop ` +
+            `'${shape.id}'`
+          );
+        }
+
+        lastPosition =
+          stop.position;
+      }
     }
   }
 
   // ==========================================================
-  // 34. Final writer-compatible vertex registry
+  // 38. Final path vertex registry
   // ==========================================================
   //
-  // Reproduce the actual writer classification using the
-  // finalized ShapeSpec, not an intermediate animation sample.
+  // Register the exact same target addressing convention
+  // used by rivWriter.ts.
   //
-  // The serialized vertex type is fixed for its entire lifetime.
+  // Static vertices may be mirrored cubic vertices.
+  // Animated vertices MUST be asymmetric cubic vertices.
+  //
+  // Equal initial inDistance/outDistance would cause the
+  // writer to select CubicMirroredVertex, so it is rejected.
 
-  const actualVertexTypes =
-    new Map<string, VertexType>();
-
-  const actualVertices =
+  const finalVertices =
     new Map<string, Point>();
 
   for (
-    const shape of localShapes.values()
+    const shape
+    of localShapes.values()
   ) {
-    if (shape.type !== "polygon") {
+    if (
+      shape.type !== "polygon"
+    ) {
       continue;
     }
 
-    const subpaths = shape.subpaths ?? (
-      shape.points
-        ? [{
-            closed: shape.closed,
-            points: shape.points
-          }]
-        : []
-    );
+    const subpaths =
+      shape.subpaths ??
+      (
+        shape.points
+          ? [{
+              closed:
+                shape.closed,
+              points:
+                shape.points
+            }]
+          : []
+      );
 
     if (
-      subpaths.length === 0 ||
-      subpaths.some(
-        sp => sp.points.length < 2
-      )
+      subpaths.length === 0
     ) {
       throw new Error(
-        `dino: invalid polygon '${shape.id}'`
+        `dino: empty polygon '${shape.id}'`
       );
     }
 
     subpaths.forEach(
-      (sp, subpathIndex) => {
-        sp.points.forEach(
-          (p, pointIndex) => {
+      (
+        subpath,
+        subpathIndex
+      ) => {
+        const minimumPoints =
+          subpath.closed === false
+            ? 2
+            : 3;
+
+        if (
+          subpath.points.length <
+          minimumPoints
+        ) {
+          throw new Error(
+            `dino: insufficient polygon vertices ` +
+            `'${shape.id}'`
+          );
+        }
+
+        subpath.points.forEach(
+          (
+            p,
+            pointIndex
+          ) => {
             const target =
-              `${shape.id}#p${subpathIndex}_${pointIndex}`;
+              `${shape.id}#p` +
+              `${subpathIndex}_${pointIndex}`;
+
+            if (
+              finalVertices.has(
+                target
+              )
+            ) {
+              throw new Error(
+                `dino: duplicate vertex ` +
+                `'${target}'`
+              );
+            }
 
             if (
               !Number.isFinite(p.x) ||
               !Number.isFinite(p.y)
             ) {
               throw new Error(
-                `dino: invalid vertex '${target}'`
+                `dino: invalid vertex coordinate ` +
+                `'${target}'`
               );
             }
 
             if (p.cubic) {
-              const d = getDistances(p);
+              const d =
+                distances(p);
 
               if (
                 !Number.isFinite(
@@ -4379,43 +5811,37 @@ export function buildChar(
                   d.outDistance
                 ) ||
                 d.inDistance < 0 ||
-                d.outDistance < 0 ||
-                (
-                  p.cubic.inRotation !== undefined &&
-                  !Number.isFinite(
-                    p.cubic.inRotation
-                  )
-                )
+                d.outDistance < 0
               ) {
                 throw new Error(
-                  `dino: invalid handles '${target}'`
+                  `dino: invalid cubic handles ` +
+                  `'${target}'`
+                );
+              }
+
+              if (
+                p.radius !== undefined
+              ) {
+                throw new Error(
+                  `dino: radius and cubic cannot coexist ` +
+                  `'${target}'`
                 );
               }
             }
 
-            const actual =
-              classifyVertex(p);
-
-            const expected =
-              animatedTypes.get(target);
-
             if (
-              expected &&
-              actual !== expected
+              animatedVertices.has(
+                target
+              ) &&
+              !isAsymmetric(p)
             ) {
               throw new Error(
-                `dino: final vertex type mismatch ` +
-                `'${target}': ` +
-                `expected ${expected}, got ${actual}`
+                `dino: animated vertex is not ` +
+                `CubicAsymmetricVertex '${target}'`
               );
             }
 
-            actualVertexTypes.set(
-              target,
-              actual
-            );
-
-            actualVertices.set(
+            finalVertices.set(
               target,
               p
             );
@@ -4425,50 +5851,155 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // 35. Validate all animation tracks
-  // ==========================================================
+  // Every vertex declared as animated must exist in the
+  // finalized shape geometry.
 
-  const finalRegistry =
-    new Set<string>();
+  for (
+    const target
+    of animatedVertices
+  ) {
+    const p =
+      finalVertices.get(
+        target
+      );
+
+    if (!p) {
+      throw new Error(
+        `dino: animated path vertex not found ` +
+        `'${target}'`
+      );
+    }
+
+    if (!isAsymmetric(p)) {
+      throw new Error(
+        `dino: animated vertex classification changed ` +
+        `'${target}'`
+      );
+    }
+  }
+
+  // ==========================================================
+  // 39. Final animation validation
+  // ==========================================================
+  //
+  // Enforce:
+  //
+  //   1. All targets exist.
+  //   2. All frames are finite and strictly increasing.
+  //   3. First frame is zero.
+  //   4. Final frame equals the animation duration.
+  //   5. First and last values are identical.
+  //   6. Static geometry matches the first keyframe.
+  //   7. Animated vertex type is CubicAsymmetricVertex.
+  //   8. Vertex property belongs to the permitted five.
+  //
+  // This validates SceneSpec consistency before createRiv.
+  // It does not replace an actual writer/runtime test.
+
+  const finalTrackMap =
+    new Map<string, TrackSpec>();
+
+  const allowedNodeProperties:
+    readonly string[] = [
+      "x",
+      "y",
+      "rotation",
+      "scaleX",
+      "scaleY",
+      "opacity"
+    ];
+
+  const allowedVertexProperties:
+    readonly string[] =
+      VERTEX_PROPS;
 
   const vertexPattern =
     /^(.+)#p(\d+)_(\d+)$/;
 
-  for (const track of tracks) {
+  function staticNodeValue(
+    node: Group | ShapeSpec,
+    property: TrackSpec["property"]
+  ): number {
+    switch (property) {
+      case "x":
+        return node.x;
+
+      case "y":
+        return node.y;
+
+      case "rotation":
+        return node.rotation ?? 0;
+
+      case "scaleX":
+        return node.scaleX ?? 1;
+
+      case "scaleY":
+        return node.scaleY ?? 1;
+
+      case "opacity":
+        return node.opacity ?? 1;
+
+      default:
+        throw new Error(
+          `dino: unsupported node property ` +
+          `'${property}'`
+        );
+    }
+  }
+
+  for (
+    const track of tracks
+  ) {
     const registryKey =
       `${track.target}/${track.property}`;
 
     if (
-      finalRegistry.has(registryKey)
+      finalTrackMap.has(
+        registryKey
+      )
     ) {
       throw new Error(
-        `dino: duplicate final track '${registryKey}'`
+        `dino: duplicate final track ` +
+        `'${registryKey}'`
       );
     }
 
-    finalRegistry.add(registryKey);
+    finalTrackMap.set(
+      registryKey,
+      track
+    );
 
-    const keys = track.keyframes;
+    const keys =
+      track.keyframes;
 
-    if (keys.length < 2) {
+    if (
+      keys.length < 2
+    ) {
       throw new Error(
-        `dino: insufficient final keys '${registryKey}'`
+        `dino: insufficient keyframes ` +
+        `'${registryKey}'`
       );
     }
 
-    const first = keys[0];
-    const last = keys[keys.length - 1];
+    const first =
+      keys[0];
+
+    const last =
+      keys[keys.length - 1];
 
     if (
       first.frame !== 0 ||
       last.frame !== duration ||
       typeof first.value !== "number" ||
       typeof last.value !== "number" ||
-      Math.abs(first.value - last.value) > 1e-7
+      Math.abs(
+        first.value -
+        last.value
+      ) > 1e-7
     ) {
       throw new Error(
-        `dino: invalid loop '${registryKey}'`
+        `dino: invalid animation loop ` +
+        `'${registryKey}'`
       );
     }
 
@@ -4477,7 +6008,8 @@ export function buildChar(
       i < keys.length;
       i++
     ) {
-      const key = keys[i];
+      const key =
+        keys[i];
 
       if (
         typeof key.value !== "number" ||
@@ -4487,53 +6019,121 @@ export function buildChar(
         key.frame > duration ||
         (
           i > 0 &&
-          key.frame <= keys[i - 1].frame
+          key.frame <=
+            keys[i - 1].frame
         )
       ) {
         throw new Error(
-          `dino: invalid keyframe '${registryKey}'`
+          `dino: invalid keyframe ` +
+          `'${registryKey}' ` +
+          `at index ${i}`
         );
+      }
+
+      if (
+        track.property === "opacity" &&
+        (
+          key.value < 0 ||
+          key.value > 1
+        )
+      ) {
+        throw new Error(
+          `dino: invalid opacity ` +
+          `'${registryKey}'`
+        );
+      }
+
+      if (
+        (
+          track.property === "inDistance" ||
+          track.property === "outDistance"
+        ) &&
+        key.value < 0
+      ) {
+        throw new Error(
+          `dino: negative cubic handle distance ` +
+          `'${registryKey}'`
+        );
+      }
+
+      if (
+        Array.isArray(
+          key.easing
+        )
+      ) {
+        if (
+          key.easing.length !== 4 ||
+          key.easing.some(
+            v => !Number.isFinite(v)
+          ) ||
+          key.easing[0] < 0 ||
+          key.easing[0] > 1 ||
+          key.easing[2] < 0 ||
+          key.easing[2] > 1
+        ) {
+          throw new Error(
+            `dino: invalid cubic easing ` +
+            `'${registryKey}'`
+          );
+        }
       }
     }
 
     if (
-      track.target.includes("#p")
+      track.target.includes(
+        "#p"
+      )
     ) {
       if (
-        !vertexPattern.test(track.target)
+        !vertexPattern.test(
+          track.target
+        )
       ) {
         throw new Error(
-          `dino: malformed vertex target '${track.target}'`
+          `dino: malformed vertex target ` +
+          `'${track.target}'`
         );
       }
-
-      const vType =
-        actualVertexTypes.get(track.target);
 
       const p =
-        actualVertices.get(track.target);
+        finalVertices.get(
+          track.target
+        );
 
-      if (!vType || !p) {
+      if (!p) {
         throw new Error(
-          `dino: unknown vertex '${track.target}'`
+          `dino: Path vertex ` +
+          `'${track.target}' not found ` +
+          `(format: ` +
+          `<shapeId>#p<subpathIndex>_<pointIndex>)`
         );
       }
 
-      const allowed: readonly string[] =
-        VERTEX_TYPE_PROPS[vType];
+      if (
+        !isAsymmetric(p)
+      ) {
+        throw new Error(
+          `dino: Path vertex ` +
+          `'${track.target}' is not ` +
+          `CubicAsymmetricVertex`
+        );
+      }
 
       if (
-        !allowed.includes(track.property)
+        !allowedVertexProperties.includes(
+          track.property
+        )
       ) {
         throw new Error(
           `dino: Path vertex '${track.target}' ` +
-          `(${vType}) does not support ` +
-          `property '${track.property}'. ` +
-          `Allowed: ${allowed.join(", ")}`
+          `(CubicAsymmetricVertex) does not ` +
+          `support property '${track.property}'. ` +
+          `Allowed: ` +
+          allowedVertexProperties.join(", ")
         );
       }
 
-      const staticValue =
+      const initial =
         vertexValue(
           p,
           track.property as VertexProperty
@@ -4541,171 +6141,115 @@ export function buildChar(
 
       if (
         Math.abs(
-          staticValue -
+          initial -
           first.value
         ) > 1e-7
       ) {
         throw new Error(
-          `dino: static vertex mismatch '${registryKey}'`
+          `dino: static vertex does not match ` +
+          `frame zero '${registryKey}'`
         );
       }
     } else {
       const node =
-        localGroups.get(track.target) ??
-        localShapes.get(track.target);
+        localGroups.get(
+          track.target
+        ) ??
+        localShapes.get(
+          track.target
+        );
 
       if (!node) {
         throw new Error(
-          `dino: missing target '${track.target}'`
+          `dino: missing animation target ` +
+          `'${track.target}'`
         );
-      }
-
-      let staticValue: number;
-
-      switch (track.property) {
-        case "x":
-          staticValue = node.x;
-          break;
-
-        case "y":
-          staticValue = node.y;
-          break;
-
-        case "rotation":
-          staticValue = node.rotation ?? 0;
-          break;
-
-        case "scaleX":
-          staticValue = node.scaleX ?? 1;
-          break;
-
-        case "scaleY":
-          staticValue = node.scaleY ?? 1;
-          break;
-
-        case "opacity":
-          staticValue = node.opacity ?? 1;
-          break;
-
-        default:
-          throw new Error(
-            `dino: unsupported transform '${registryKey}'`
-          );
       }
 
       if (
+        !allowedNodeProperties.includes(
+          track.property
+        )
+      ) {
+        throw new Error(
+          `dino: unsupported node track ` +
+          `'${registryKey}'`
+        );
+      }
+
+      const initial =
+        staticNodeValue(
+          node,
+          track.property
+        );
+
+      if (
         Math.abs(
-          staticValue - first.value
+          initial -
+          first.value
         ) > 1e-7
       ) {
         throw new Error(
-          `dino: static transform mismatch '${registryKey}'`
+          `dino: static node does not match ` +
+          `frame zero '${registryKey}'`
         );
       }
     }
   }
 
   // ==========================================================
-  // 36. Eye vertex regression checks
+  // 40. Paired dynamic path validation
   // ==========================================================
   //
-  // For each animated eye path:
+  // The visible mouth cavity and its clipping path must
+  // have identical geometry and identical animation.
   //
-  //   top:    Mirrored
-  //   right:  Asymmetric
-  //   bottom: Mirrored
-  //   left:   Asymmetric
+  // The same requirement applies to both eye apertures.
   //
-  // Constant properties need no animation track.
-  // The validation therefore checks actual vertex type,
-  // rather than requiring every allowed property to be keyed.
-
-  const eyeTypes: VertexType[] = [
-    "CubicMirroredVertex",
-    "CubicAsymmetricVertex",
-    "CubicMirroredVertex",
-    "CubicAsymmetricVertex"
-  ];
-
-  for (
-    const eye of ["eye-far", "eye-near"]
-  ) {
-    for (
-      const kind of ["clip", "outline"]
-    ) {
-      eyeTypes.forEach(
-        (expected, pointIndex) => {
-          const target =
-            `${id(`${eye}-${kind}`)}#p0_${pointIndex}`;
-
-          const actual =
-            actualVertexTypes.get(target);
-
-          if (
-            actual !== expected
-          ) {
-            throw new Error(
-              `dino: eye vertex regression '${target}': ` +
-              `expected ${expected}, got ${actual}`
-            );
-          }
-        }
-      );
-    }
-  }
-
-  // ==========================================================
-  // 37. Paired path consistency
-  // ==========================================================
-  //
-  // The mask and its visible counterpart must use the same
-  // initial geometry and matching animation tracks.
+  // A constant property does not need a track, but its
+  // static value must match between both paths.
 
   function assertMatchingPaths(
     aName: string,
     bName: string
   ): void {
-    const a = localShapes.get(id(aName));
-    const b = localShapes.get(id(bName));
+    const a =
+      localShapes.get(
+        id(aName)
+      );
+
+    const b =
+      localShapes.get(
+        id(bName)
+      );
 
     if (
       !a?.points ||
       !b?.points ||
-      a.points.length !== b.points.length
+      a.points.length !==
+        b.points.length
     ) {
       throw new Error(
-        `dino: paired path mismatch '${aName}/${bName}'`
+        `dino: paired path mismatch ` +
+        `'${aName}/${bName}'`
       );
     }
 
-    const bPoints = b.points;
+    const bPoints =
+      b.points;
 
-    a.points.forEach((p, index) => {
-      const q = bPoints[index];
+    a.points.forEach(
+      (p, index) => {
+        const q =
+          bPoints[index];
 
-      const type = classifyVertex(p);
-
-      if (
-        classifyVertex(q) !== type
-      ) {
-        throw new Error(
-          `dino: paired vertex type mismatch ` +
-          `'${aName}/${bName}#p0_${index}'`
-        );
-      }
-
-      for (
-        const property of VERTEX_TYPE_PROPS[type]
-      ) {
         if (
-          Math.abs(
-            vertexValue(p, property) -
-            vertexValue(q, property)
-          ) > 1e-7
+          !isAsymmetric(p) ||
+          !isAsymmetric(q)
         ) {
           throw new Error(
-            `dino: paired geometry mismatch ` +
-            `'${aName}/${bName}#p0_${index}/${property}'`
+            `dino: incompatible paired vertex types ` +
+            `'${aName}/${bName}#p0_${index}'`
           );
         }
 
@@ -4715,31 +6259,60 @@ export function buildChar(
         const bTarget =
           `${id(bName)}#p0_${index}`;
 
-        const aTrack = tracks.find(
-          t =>
-            t.target === aTarget &&
-            t.property === property
-        );
-
-        const bTrack = tracks.find(
-          t =>
-            t.target === bTarget &&
-            t.property === property
-        );
-
-        if (
-          Boolean(aTrack) !== Boolean(bTrack)
+        for (
+          const property
+          of VERTEX_PROPS
         ) {
-          throw new Error(
-            `dino: paired track presence mismatch ` +
-            `'${aTarget}/${property}'`
-          );
-        }
+          const av =
+            vertexValue(
+              p,
+              property
+            );
 
-        if (aTrack && bTrack) {
+          const bv =
+            vertexValue(
+              q,
+              property
+            );
+
           if (
-            aTrack.keyframes.length !==
-            bTrack.keyframes.length
+            Math.abs(
+              av - bv
+            ) > 1e-7
+          ) {
+            throw new Error(
+              `dino: paired static geometry mismatch ` +
+              `'${aTarget}/${property}'`
+            );
+          }
+
+          const at =
+            finalTrackMap.get(
+              `${aTarget}/${property}`
+            );
+
+          const bt =
+            finalTrackMap.get(
+              `${bTarget}/${property}`
+            );
+
+          if (
+            Boolean(at) !==
+            Boolean(bt)
+          ) {
+            throw new Error(
+              `dino: paired track presence mismatch ` +
+              `'${aTarget}/${property}'`
+            );
+          }
+
+          if (!at || !bt) {
+            continue;
+          }
+
+          if (
+            at.keyframes.length !==
+            bt.keyframes.length
           ) {
             throw new Error(
               `dino: paired track length mismatch ` +
@@ -4747,21 +6320,37 @@ export function buildChar(
             );
           }
 
-          aTrack.keyframes.forEach(
+          at.keyframes.forEach(
             (key, keyIndex) => {
               const other =
-                bTrack.keyframes[keyIndex];
+                bt.keyframes[keyIndex];
 
               if (
-                key.frame !== other.frame ||
+                key.frame !==
+                  other.frame ||
                 typeof key.value !== "number" ||
                 typeof other.value !== "number" ||
                 Math.abs(
-                  key.value - other.value
+                  key.value -
+                  other.value
                 ) > 1e-7
               ) {
                 throw new Error(
-                  `dino: paired animation mismatch ` +
+                  `dino: paired keyframe mismatch ` +
+                  `'${aTarget}/${property}'`
+                );
+              }
+
+              if (
+                JSON.stringify(
+                  key.easing
+                ) !==
+                JSON.stringify(
+                  other.easing
+                )
+              ) {
+                throw new Error(
+                  `dino: paired easing mismatch ` +
                   `'${aTarget}/${property}'`
                 );
               }
@@ -4769,7 +6358,7 @@ export function buildChar(
           );
         }
       }
-    });
+    );
   }
 
   assertMatchingPaths(
@@ -4788,35 +6377,276 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 38. Register final animation
+  // 41. Mouth painter-order validation
   // ==========================================================
   //
-  // At speed = 1:
+  // The order below preserves the v4 z-order convention:
+  // a higher z value represents a shape intended to be
+  // painted in front of a lower z value.
   //
-  // 0.00–0.45s: relaxed idle
-  // 0.45–1.25s: first weight transfer and stomp
-  // 1.26–2.10s: second weight transfer and stomp
-  // 2.10–2.75s: sleepy anticipation
-  // 2.45–3.22s: mouth gradually opens
-  // 3.22–3.50s: full yawn, eyes fully closed
-  // 3.50–3.92s: mouth closes before eyes reopen fully
-  // 3.92–4.25s: satisfied recovery
-  // 4.25–4.80s: relaxed idle and final blink
+  // The tongue must be behind the jaw and the upper head.
+  // All oral layers must precede both external lip surfaces.
+
+  function shapeZ(
+    name: string
+  ): number {
+    const shape =
+      localShapes.get(
+        id(name)
+      );
+
+    if (
+      !shape ||
+      typeof shape.z !== "number" ||
+      !Number.isFinite(shape.z)
+    ) {
+      throw new Error(
+        `dino: missing painter-order shape ` +
+        `'${name}'`
+      );
+    }
+
+    return shape.z;
+  }
+
+  function assertBefore(
+    back: string,
+    front: string
+  ): void {
+    if (
+      shapeZ(back) >=
+      shapeZ(front)
+    ) {
+      throw new Error(
+        `dino: invalid mouth painter order ` +
+        `'${back}' must precede '${front}'`
+      );
+    }
+  }
+
+  assertBefore(
+    "mouth-cavity",
+    "mouth-inner-wall"
+  );
+
+  assertBefore(
+    "mouth-inner-wall",
+    "throat-depth"
+  );
+
+  assertBefore(
+    "throat-depth",
+    "tongue-shape"
+  );
+
+  assertBefore(
+    "tongue-contact-shadow",
+    "tongue-shape"
+  );
+
+  assertBefore(
+    "tongue-shape",
+    "tongue-form-light"
+  );
+
+  assertBefore(
+    "tongue-shine-pin",
+    "jaw-outline"
+  );
+
+  assertBefore(
+    "jaw-outline",
+    "head-outline"
+  );
+
+  assertBefore(
+    "head-outline",
+    "upper-tooth-main"
+  );
+
+  // ==========================================================
+  // 42. Closed eyelid structure validation
+  // ==========================================================
   //
-  // Output frame range: 240–300
-  // FPS: 60
+  // The closed eyelid is a filled variable-width path.
+  // It must not regress to a constant-width stroked line.
+  //
+  // All its dynamic points must remain asymmetric cubic.
+
+  for (
+    const eye
+    of [
+      "eye-far",
+      "eye-near"
+    ]
+  ) {
+    const lid =
+      localShapes.get(
+        id(`${eye}-closed-line`)
+      );
+
+    if (
+      !lid ||
+      lid.type !== "polygon" ||
+      lid.closed !== true ||
+      !lid.fill ||
+      lid.stroke !== undefined ||
+      !lid.points ||
+      lid.points.length !== 8
+    ) {
+      throw new Error(
+        `dino: invalid tapered eyelid ` +
+        `'${eye}'`
+      );
+    }
+
+    lid.points.forEach(
+      (p, index) => {
+        if (
+          !isAsymmetric(p)
+        ) {
+          throw new Error(
+            `dino: incompatible eyelid vertex ` +
+            `'${lid.id}#p0_${index}'`
+          );
+        }
+      }
+    );
+
+    const volume =
+      localShapes.get(
+        id(`${eye}-closed-volume`)
+      );
+
+    if (
+      !volume?.points ||
+      volume.points.length !== 4 ||
+      volume.stroke !== undefined
+    ) {
+      throw new Error(
+        `dino: invalid closed eyelid volume ` +
+        `'${eye}'`
+      );
+    }
+  }
+
+  // ==========================================================
+  // 43. Yawn timing validation
+  // ==========================================================
+  //
+  // At peak opening the eyes must be fully closed.
+  // This specifically prevents a recurrence of the
+  // partially open eye expression during the maximum yawn.
+  //
+  // These are timing checks, not visual quality scores.
+
+  for (
+    const f of [
+      183,
+      193,
+      201
+    ]
+  ) {
+    if (
+      sampleKeys(
+        closure,
+        f
+      ) < 0.999 ||
+      sampleKeys(
+        closure,
+        f - 1
+      ) < 0.999
+    ) {
+      throw new Error(
+        `dino: eyes reopen during peak yawn ` +
+        `at frame ${f}`
+      );
+    }
+  }
+
+  if (
+    mouthAmount(193) < 0.99
+  ) {
+    throw new Error(
+      "dino: maximum yawn was not reached"
+    );
+  }
+
+  if (
+    mouthAmount(0) !== 0 ||
+    mouthAmount(END) !== 0
+  ) {
+    throw new Error(
+      "dino: mouth does not return to idle"
+    );
+  }
+
+  if (
+    sampleKeys(closure, 0) !== 0 ||
+    sampleKeys(closure, END) !== 0
+  ) {
+    throw new Error(
+      "dino: eyes do not return to idle"
+    );
+  }
+
+  // ==========================================================
+  // 44. Register final animation
+  // ==========================================================
+  //
+  // Nominal timing, speed = 1:
+  //
+  //   0.00–0.45s: relaxed breathing and tail wag
+  //   0.45–1.25s: first foot stomp
+  //   1.26–2.10s: second foot stomp
+  //   2.10–2.75s: sleepy anticipation
+  //   2.45–3.22s: gradual mouth opening
+  //   3.22–3.50s: full yawn with tapered closed eyelids
+  //   3.50–3.92s: jaw closes and tongue retracts
+  //   3.92–4.25s: satisfied recovery
+  //   4.25–4.80s: relaxed idle and final blink
+  //
   // Default duration: 288 frames
+  // Output duration: 240–300 frames
+  // FPS: 60
+  // Loop: loop
   //
-  // All dynamic paths use cubic vertices.
-  // All vertex targets use:
+  // Animated path target format:
   //
   //   <shapeId>#p<subpathIndex>_<pointIndex>
   //
-  // The final property validation uses exactly the writer's
-  // vertex-type classification and allowed property list.
+  // Animated vertex type:
   //
-  // No incompatible distance/inDistance/outDistance
-  // combination is intentionally emitted.
+  //   CubicAsymmetricVertex
+  //
+  // Permitted vertex properties:
+  //
+  //   x
+  //   y
+  //   rotation
+  //   inDistance
+  //   outDistance
+  //
+  // No animated distance, radius, inRotation or
+  // outRotation properties are generated.
+
+  if (
+    !Number.isInteger(duration) ||
+    duration < 240 ||
+    duration > 300
+  ) {
+    throw new Error(
+      `dino: invalid animation duration ${duration}`
+    );
+  }
+
+  if (
+    tracks.length === 0
+  ) {
+    throw new Error(
+      "dino: animation contains no tracks"
+    );
+  }
 
   animations.push({
     name: "idle",
@@ -4826,3 +6656,81 @@ export function buildChar(
     tracks
   });
 }
+
+// ============================================================
+// 第5周 完了報告
+// ============================================================
+//
+// 修正対象:
+//   ODU33104/rive-mcp
+//   chars-wip / 2aa6f7b
+//   src/chars/dino.ts
+//
+// 実装した変更:
+//
+//   [1] 口腔と舌の立体感
+//       ・暗い口腔基底色
+//       ・内壁の段階的な陰影
+//       ・奥に位置する咽頭の暗部
+//       ・上顎による落ち影
+//       ・口腔底面の反射光
+//       ・舌の丸いcubic輪郭
+//       ・舌の根元と下面の陰影
+//       ・舌表面のradial gradient
+//       ・中央の溝と控えめな光沢
+//       ・下顎による舌の自然な遮蔽
+//
+//   [2] 閉眼の表情
+//       ・固定幅strokeを使用しない閉眼線
+//       ・中央が太く両端が細いcubic ribbon
+//       ・あくびに連動する弧と線の太さ
+//       ・まぶたの立体感を補う陰影
+//       ・独立した眼球と眼裂マスク
+//       ・最大開口時の完全閉眼
+//
+//   [3] 下顎の板状の形
+//       ・前端を丸くした輪郭
+//       ・凸状に膨らませた下面
+//       ・非対称ベジェハンドル
+//       ・顎の前面、下面、奥側の陰影
+//       ・丸い顎先のハイライト
+//       ・内側の唇に厚みを持たせる形状
+//       ・口腔境界と下顎輪郭の共有
+//
+// 維持した契約:
+//
+//   export function buildChar(
+//     scene: SceneSpec,
+//     pal: Record<string, string>,
+//     speed: number,
+//     theme: "light" | "dark"
+//   ): void
+//
+//   importはrivWriter.jsからの型importのみ。
+//   補助関数はファイル内で完結。
+//   尻尾ふり・足踏み・あくびを維持。
+//   60fps、240〜300フレーム、ループ再生。
+//
+// 頂点アニメーション:
+//
+//   CubicAsymmetricVertexに統一。
+//   x / y / rotation / inDistance / outDistanceのみ。
+//   #p0_<pointIndex>形式を維持。
+//   初期ハンドル長が等しい場合は微小差を付与。
+//
+// 検証状況:
+//
+//   ・第4周の指定コミットとブランチの取得・照合済み。
+//   ・第5周のコード作成は完了。
+//   ・前回の出力が途中で切れたため、今回はその続き。
+//   ・前回末尾の「[-w * 0.24, 6.3, 15, 0」という
+//     未完の行は、今回冒頭の完成した行で置き換える。
+//   ・前回のコードと今回の続きを結合して使用する。
+//   ・今回追加した事前検証処理自体も未実行。
+//   ・tsc、createRiv、実ランタイム描画は未実施。
+//   ・実際のクリッピング、レイヤー順、radial gradient
+//     の描画結果はランタイムで確認する必要がある。
+//   ・画像未確認のため、採点および見た目の改善保証なし。
+//   ・GitHubへのコミット、pushは実施していない。
+//
+// END OF FILE
