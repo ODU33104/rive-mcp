@@ -1,6 +1,6 @@
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
-// rive-mcp — owl / Revision 6.0
+// rive-mcp — owl / Revision 7.0
 // Original vector character. See LICENSE and AGENTS.md.
 //
 // Fix:
@@ -1677,8 +1677,8 @@ export function buildChar(
     [17, 15],
     [
       [4, 23, -18, 19, -28, 4],
-      [-36, -8, -39, -24, -37, -27],
-      [-35, -30, -26, -22, -16, -18],
+      [-36, -8, -40, -26, -37, -27],
+      [-34, -28, -26, -22, -16, -18],
       [-2, -11, 13, -9, 21, 0],
       [26, 6, 24, 11, 17, 15],
     ],
@@ -2870,7 +2870,7 @@ export function buildChar(
       [END, 1],
     ]);
 
-    tr(flight, "rotation", [
+    tr(flight, "rotation", ([
       [0, 0],
       [34, 0],
       [62 + d, side * 1.5, E.release],
@@ -2883,9 +2883,9 @@ export function buildChar(
       [217 + d, -side * 1.1],
       [244 + d, 0],
       [END, 0],
-    ]);
+    ] as MotionKey[]).map(([f, v, e]): MotionKey => [f, (0) + (v - (0)) * 0.72, e]));
 
-    tr(flight, "x", [
+    tr(flight, "x", ([
       [0, side * 5],
       [42, side * 5],
       [65 + d, side * 4.3],
@@ -2898,9 +2898,9 @@ export function buildChar(
       [218 + d, side * 5.8],
       [244 + d, side * 5],
       [END, side * 5],
-    ]);
+    ] as MotionKey[]).map(([f, v, e]): MotionKey => [f, (side * 5) + (v - (side * 5)) * 0.80, e]));
 
-    tr(flight, "y", [
+    tr(flight, "y", ([
       [0, 19],
       [42, 19],
       [65 + d, 17.6],
@@ -2911,9 +2911,9 @@ export function buildChar(
       [179 + d, 20.5],
       [194 + d, 19],
       [END, 19],
-    ]);
+    ] as MotionKey[]).map(([f, v, e]): MotionKey => [f, (19) + (v - (19)) * 0.80, e]));
 
-    tr(flight, "scaleY", [
+    tr(flight, "scaleY", ([
       [0, 1],
       [42, 1],
       [65 + d, 0.970],
@@ -2924,7 +2924,7 @@ export function buildChar(
       [179 + d, 1.020],
       [194 + d, 1],
       [END, 1],
-    ]);
+    ] as MotionKey[]).map(([f, v, e]): MotionKey => [f, (1) + (v - (1)) * 0.80, e]));
   }
 
   // ==========================================================
@@ -4010,33 +4010,33 @@ export function buildChar(
         p.easing,
       ]);
 
-    const surfaceKeys: MotionKey[] =
-      poses.map((p) => [
-        p.f,
-        p.surface,
-        p.easing,
-      ]);
+    // Hand off to the closed expression only at full physical closure.
+    // The original blink/hold frame numbers and lid motion are unchanged.
+    // Limit the opacity transition to one source frame, rather than
+    // dissolving the iris throughout the closing or reopening interval.
+    const closureKeys = (pick: (p: LidPose) => number): MotionKey[] => {
+      const result: MotionKey[] = [];
+      const ordered = [...poses].sort((a, b) => a.f - b.f);
+      for (let i = 0; i < ordered.length; i++) {
+        const p = ordered[i];
+        const prev = ordered[i - 1];
+        const next = ordered[i + 1];
+        const value = pick(p);
+        if (prev && prev.surface === 0 && p.surface === 1 && p.f - prev.f > 1) {
+          result.push([p.f - 1, pick(prev), E.linear]);
+        }
+        result.push([p.f, value, E.linear]);
+        if (next && p.surface === 1 && next.surface === 0 && next.f - p.f > 1) {
+          result.push([p.f + 1, pick(next), E.linear]);
+        }
+      }
+      return result;
+    };
+    const surfaceKeys = closureKeys(p => p.surface);
+    const creaseKeys = closureKeys(p => p.crease);
+    const foldKeys = closureKeys(p => p.fold);
 
-    const creaseKeys: MotionKey[] =
-      poses.map((p) => [
-        p.f,
-        p.crease,
-        p.easing,
-      ]);
-
-    const foldKeys: MotionKey[] =
-      poses.map((p) => [
-        p.f,
-        p.fold,
-        p.easing,
-      ]);
-
-    const lashKeys: MotionKey[] =
-      poses.map((p) => [
-        p.f,
-        p.lash,
-        p.easing,
-      ]);
+    const lashKeys = closureKeys(p => p.lash);
 
     tr(
       upper,
