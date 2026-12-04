@@ -1,41 +1,39 @@
 // rive-mcp by ODU33104. Original vector ghost.
 // See LICENSE and AGENTS.md.
 //
-// Ghost r5 — Soft Spirit
+// Ghost r6 — Soft Spirit
 //
 // Based on:
 // ODU33104/rive-mcp
 // chars-wip/src/chars/ghost.ts
-// Blob: 58b49197dd06b49ea7b66b796f247eb1f0506bd4
+// Commit: f41ff8d
+// Blob: 04e34139dcdf4ffbd6d2dd847d2288f8dff85b46
 //
-// Main revision:
-// Replace overlapping arm/body shapes with a single
-// continuous cubic silhouette.
+// Changes from r5:
+// - Restore a continuously rounded crown.
+// - Preserve long, exposed, raised arms.
+// - Replace pointed arm tips with rounded mitten-like ends.
+// - Soften concave shoulder transitions.
+// - Maintain a single continuous cubic silhouette.
+// - Improve arm volume and reflected light.
+// - Replace layered elliptical shadows with radial gradients.
+// - Preserve porcelain, mint and lavender art direction.
+// - Improve asymmetric arm and hem follow-through.
+// - Maintain continuous mouth morphing and glossy eyes.
+// - Preserve fast closure and slower reopening of eyelids.
+// - Synchronize static geometry with the first animation frame.
+// - Validate character height instead of occupied pixel area.
 //
-// Design:
-// - Warm porcelain crown.
-// - Mint body with lavender hem shading.
-// - Long raised arms integrated into the body contour.
-// - Three flowing hem lobes.
-// - Glossy eyes, soft rose cheeks and expressive mouth.
-// - Fixed ground plane with altitude-dependent shadow.
+// Integration:
+// - Only type imports from ../rivWriter.js.
+// - Character-specific colors intentionally override pal.
+// - All helpers are contained in this file.
+// - Nominal canvas: 256 x 256.
+// - Animation: 240–300 frames, 60 fps.
+// - Vertex targets: <shapeId>#p0_<pointIndex>.
 //
-// Animation:
-// - 240–300 frames at 60 fps.
-// - Two floating cycles per loop.
-// - Delayed arm and hem deformation.
-// - Reciprocal squash and stretch.
-// - Damped shiver with anticipation and recovery.
-// - Three asymmetric blinks.
-// - Continuous cubic mouth morph.
-// - Periodic monotone cubic interpolation.
-// - Frame-zero synchronization.
-//
-// Nominal body height: 200 / 256 = 78.125%.
-// The height diagnostic excludes shadow and particles.
-//
-// Character-specific colors intentionally override pal.
-// Actual Rive compilation and rendering remain unverified.
+// Actual r6 runtime rendering and repository compilation
+// have not yet been verified.
 
 import type {
   SceneSpec,
@@ -117,19 +115,19 @@ const EASE = {
 } satisfies Record<string, Easing>;
 
 // ============================================================
-// GEOMETRY
+// GEOMETRY UTILITIES
 // ============================================================
 
 function clamp(
-  n: number,
+  value: number,
   min: number,
   max: number
 ): number {
-  return Math.max(min, Math.min(max, n));
+  return Math.max(min, Math.min(max, value));
 }
 
-function round(n: number): number {
-  return Math.round(n * 100000) / 100000;
+function round(value: number): number {
+  return Math.round(value * 100000) / 100000;
 }
 
 function v(x: number, y: number): Vec {
@@ -171,8 +169,8 @@ function lerpVec(
   );
 }
 
-function smootherstep(n: number): number {
-  const t = clamp(n, 0, 1);
+function smootherstep(value: number): number {
+  const t = clamp(value, 0, 1);
 
   return t * t * t * (
     t * (t * 6 - 15) + 10
@@ -183,11 +181,11 @@ function handleVector(
   rotation: number,
   distance: number
 ): Vec {
-  const a = rotation * DEG;
+  const radians = rotation * DEG;
 
   return v(
-    Math.cos(a) * distance,
-    Math.sin(a) * distance
+    Math.cos(radians) * distance,
+    Math.sin(radians) * distance
   );
 }
 
@@ -207,32 +205,22 @@ function unwrapAngle(
 }
 
 function copyPoints(points: Point[]): Point[] {
-  return points.map((p) => ({
-    ...p,
-    ...(p.cubic
-      ? { cubic: { ...p.cubic } }
+  return points.map((point) => ({
+    ...point,
+    ...(point.cubic
+      ? {
+          cubic: {
+            ...point.cubic
+          }
+        }
       : {})
   }));
 }
 
-function smooth(
-  x: number,
-  y: number,
-  rotation: number,
-  distance: number
-): Point {
-  return {
-    x,
-    y,
-    cubic: {
-      rotation,
-      distance
-    }
-  };
-}
-
-// Construct a tangent-continuous cubic anchor.
-// Incoming and outgoing handle lengths may differ.
+// A tangent-continuous cubic vertex.
+//
+// Incoming and outgoing handles share one tangent direction.
+// Handle lengths can differ independently.
 
 function tangent(
   x: number,
@@ -253,8 +241,25 @@ function tangent(
   };
 }
 
-// Convert explicitly authored cubic segments into
+function smooth(
+  x: number,
+  y: number,
+  rotation: number,
+  distance: number
+): Point {
+  return tangent(
+    x,
+    y,
+    rotation,
+    distance,
+    distance
+  );
+}
+
+// Convert explicitly authored cubic Bézier segments to
 // detached cubic vertices.
+//
+// No straight-vertex corner-radius approximation is used.
 
 function bezier(
   start: Vec,
@@ -267,7 +272,7 @@ function bezier(
 
   const anchors = [
     start,
-    ...segments.map((s) => s[2])
+    ...segments.map((segment) => segment[2])
   ];
 
   if (closed) {
@@ -278,32 +283,32 @@ function bezier(
       Math.abs(last.y - start.y) > 1e-6
     ) {
       throw new Error(
-        "Ghost: cubic contour is not closed"
+        "Ghost: closed contour must return to its start"
       );
     }
 
     anchors.pop();
   }
 
-  return anchors.map((p, i): Point => {
+  return anchors.map((anchor, index): Point => {
     const incoming =
-      i > 0
-        ? segments[i - 1]
+      index > 0
+        ? segments[index - 1]
         : closed
           ? segments[segments.length - 1]
           : undefined;
 
     const outgoing =
-      i < segments.length
-        ? segments[i]
+      index < segments.length
+        ? segments[index]
         : undefined;
 
     const ih = incoming
-      ? sub(incoming[1], p)
+      ? sub(incoming[1], anchor)
       : v(0, 0);
 
     const oh = outgoing
-      ? sub(outgoing[0], p)
+      ? sub(outgoing[0], anchor)
       : v(0, 0);
 
     const inDistance = length(ih);
@@ -317,8 +322,8 @@ function bezier(
           : 0;
 
     return {
-      x: p.x,
-      y: p.y,
+      x: anchor.x,
+      y: anchor.y,
       cubic: {
         rotation,
         inRotation:
@@ -333,18 +338,18 @@ function bezier(
 }
 
 function mirror(points: Point[]): Point[] {
-  return points.map((p): Point => ({
-    ...p,
-    x: -p.x,
-    ...(p.cubic
+  return points.map((point): Point => ({
+    ...point,
+    x: -point.x,
+    ...(point.cubic
       ? {
           cubic: {
-            ...p.cubic,
-            rotation: 180 - p.cubic.rotation,
-            ...(p.cubic.inRotation !== undefined
+            ...point.cubic,
+            rotation: 180 - point.cubic.rotation,
+            ...(point.cubic.inRotation !== undefined
               ? {
                   inRotation:
-                    180 - p.cubic.inRotation
+                    180 - point.cubic.inRotation
                 }
               : {})
           }
@@ -377,7 +382,7 @@ function cubicAt(
 
 function sampleContour(
   points: Point[],
-  resolution = 32
+  resolution = 24
 ): Vec[] {
   const result: Vec[] = [];
 
@@ -429,18 +434,20 @@ function sampleContour(
 }
 
 // ============================================================
-// PAINT
+// PAINT UTILITIES
 // ============================================================
 
 function alpha(
   color: string,
   opacity: number
 ): string {
+  const a = Math.round(
+    clamp(opacity, 0, 1) * 255
+  );
+
   return (
     "#" +
-    Math.round(clamp(opacity, 0, 1) * 255)
-      .toString(16)
-      .padStart(2, "0") +
+    a.toString(16).padStart(2, "0") +
     color.replace(/^#/, "")
   );
 }
@@ -459,8 +466,14 @@ function gradient(
 ): Gradient {
   return {
     type,
-    start: { x: x1, y: y1 },
-    end: { x: x2, y: y2 },
+    start: {
+      x: x1,
+      y: y1
+    },
+    end: {
+      x: x2,
+      y: y2
+    },
     stops: stops.map(([position, color]) => ({
       position,
       color
@@ -473,7 +486,216 @@ function painted(value: Gradient): Fill {
 }
 
 // ============================================================
-// CHARACTER
+// CUBIC DEFORMATION UTILITIES
+// ============================================================
+
+// Transform the control handles using the local Jacobian
+// of the same displacement field used for the anchor.
+//
+// A pair of collinear control handles remains collinear
+// under the local linear transform. This preserves tangent
+// continuity around the crown, arms and hanging hem.
+
+function deformVertex(
+  point: Point,
+  phase: number,
+  field: Field
+): VertexPose {
+  const cubic = point.cubic;
+
+  if (!cubic) {
+    throw new Error(
+      "Ghost: deformation requires cubic vertices"
+    );
+  }
+
+  const baseInRotation =
+    cubic.inRotation ??
+    cubic.rotation + 180;
+
+  const baseOutRotation =
+    cubic.rotation;
+
+  const ih = handleVector(
+    baseInRotation,
+    cubic.inDistance ??
+      cubic.distance ??
+      0
+  );
+
+  const oh = handleVector(
+    baseOutRotation,
+    cubic.outDistance ??
+      cubic.distance ??
+      0
+  );
+
+  const map = (
+    x: number,
+    y: number
+  ): Vec => add(
+    v(x, y),
+    field(x, y, phase)
+  );
+
+  const epsilon = 0.05;
+
+  const x0 = map(
+    point.x - epsilon,
+    point.y
+  );
+
+  const x1 = map(
+    point.x + epsilon,
+    point.y
+  );
+
+  const y0 = map(
+    point.x,
+    point.y - epsilon
+  );
+
+  const y1 = map(
+    point.x,
+    point.y + epsilon
+  );
+
+  const jxx =
+    (x1.x - x0.x) / (2 * epsilon);
+
+  const jyx =
+    (x1.y - x0.y) / (2 * epsilon);
+
+  const jxy =
+    (y1.x - y0.x) / (2 * epsilon);
+
+  const jyy =
+    (y1.y - y0.y) / (2 * epsilon);
+
+  const transformHandle = (
+    handle: Vec
+  ): Vec => v(
+    jxx * handle.x + jxy * handle.y,
+    jyx * handle.x + jyy * handle.y
+  );
+
+  const actualIn =
+    transformHandle(ih);
+
+  const actualOut =
+    transformHandle(oh);
+
+  const inDistance =
+    length(actualIn);
+
+  const outDistance =
+    length(actualOut);
+
+  const anchor = map(
+    point.x,
+    point.y
+  );
+
+  return {
+    x: anchor.x,
+    y: anchor.y,
+
+    inRotation:
+      inDistance > 1e-8
+        ? unwrapAngle(
+            angle(actualIn),
+            baseInRotation
+          )
+        : baseInRotation,
+
+    outRotation:
+      outDistance > 1e-8
+        ? unwrapAngle(
+            angle(actualOut),
+            baseOutRotation
+          )
+        : baseOutRotation,
+
+    inDistance,
+    outDistance
+  };
+}
+
+function rawVertexPose(
+  point: Point,
+  reference: Point
+): VertexPose {
+  const c = point.cubic;
+  const base = reference.cubic;
+
+  if (!c || !base) {
+    throw new Error(
+      "Ghost: invalid morph geometry"
+    );
+  }
+
+  return {
+    x: point.x,
+    y: point.y,
+
+    inRotation: unwrapAngle(
+      c.inRotation ??
+        c.rotation + 180,
+      base.inRotation ??
+        base.rotation + 180
+    ),
+
+    outRotation: unwrapAngle(
+      c.rotation,
+      base.rotation
+    ),
+
+    inDistance:
+      c.inDistance ??
+      c.distance ??
+      0,
+
+    outDistance:
+      c.outDistance ??
+      c.distance ??
+      0
+  };
+}
+
+function applyVertexPose(
+  point: Point,
+  pose: VertexPose
+): void {
+  point.x = round(pose.x);
+  point.y = round(pose.y);
+
+  point.cubic = {
+    rotation: round(pose.outRotation),
+    inRotation: round(pose.inRotation),
+    inDistance: round(pose.inDistance),
+    outDistance: round(pose.outDistance)
+  };
+
+  delete point.radius;
+}
+
+function pointFromPose(
+  pose: VertexPose
+): Point {
+  return {
+    x: pose.x,
+    y: pose.y,
+    cubic: {
+      rotation: pose.outRotation,
+      inRotation: pose.inRotation,
+      inDistance: pose.inDistance,
+      outDistance: pose.outDistance
+    }
+  };
+}
+
+// ============================================================
+// CHARACTER BUILDER
 // ============================================================
 
 export function buildChar(
@@ -490,19 +712,40 @@ export function buildChar(
 
   const tracks: TrackSpec[] = [];
 
-  const nodes = new Map<string, TransformNode>();
-  const shapeNodes = new Map<string, ShapeSpec>();
+  const nodes =
+    new Map<string, TransformNode>();
+
+  const shapeNodes =
+    new Map<string, ShapeSpec>();
+
   const flexiblePaths: FlexiblePath[] = [];
-  const trackIds = new Set<string>();
+
+  const trackIds =
+    new Set<string>();
+
+  const occupiedIds = new Set<string>([
+    ...groups.map((group) => group.id),
+    ...shapes.map((shape) => shape.id)
+  ]);
 
   const dark = theme === "dark";
 
+  // ==========================================================
+  // ART DIRECTION
+  //
+  // Warm porcelain face, cool mint body, lavender hem.
+  // The established r5 identity is intentionally preserved.
+  //
+  // A softer arm-tip treatment and more continuous shading
+  // make the raised arms feel like fabric rather than horns.
+  // ==========================================================
+
   const C = {
     ink: dark ? "#363D59" : "#404A63",
-    inkSoft: "#76839E",
+    inkSoft: "#7885A0",
 
     white: "#FFFFFF",
-    porcelain: "#FFFDF5",
+    porcelain: "#FFFDF6",
     ivory: "#FAFCF7",
 
     mintLight: "#EAF8F2",
@@ -532,7 +775,7 @@ export function buildChar(
     tongue: "#ECA7BB",
     tongueLight: "#FFD1D8",
 
-    shadow: dark ? "#151B35" : "#68778E",
+    shadow: dark ? "#080D22" : "#596B83",
 
     sparkle: dark ? "#D0FFF4" : "#91C9C8",
     sparkleWarm: dark ? "#FFF0CD" : "#D9B788"
@@ -540,11 +783,11 @@ export function buildChar(
 
   const W = {
     outline: 2.85,
-    face: 2.10,
-    eyelid: 2.65,
-    fold: 1.60,
-    fine: 1.15,
-    highlight: 2.65
+    face: 2.05,
+    eyelid: 2.55,
+    fold: 1.55,
+    fine: 1.10,
+    highlight: 2.60
   };
 
   const stroke = (
@@ -564,17 +807,12 @@ export function buildChar(
   const id = (name: string): string =>
     `ghost-${name}`;
 
-  const occupiedIds = new Set<string>([
-    ...groups.map((g) => g.id),
-    ...shapes.map((s) => s.id)
-  ]);
-
   const register = (
     node: TransformNode
   ): void => {
     if (occupiedIds.has(node.id)) {
       throw new Error(
-        `Ghost: duplicate id ${node.id}`
+        `Ghost: duplicate node ${node.id}`
       );
     }
 
@@ -613,6 +851,7 @@ export function buildChar(
     shape: ShapeSpec
   ): string => {
     register(shape);
+
     shapes.push(shape);
     shapeNodes.set(shape.id, shape);
 
@@ -692,7 +931,7 @@ export function buildChar(
   };
 
   // ==========================================================
-  // TIMING
+  // ANIMATION TIMING
   // ==========================================================
 
   const safeSpeed =
@@ -706,27 +945,33 @@ export function buildChar(
     300
   );
 
-  const frame = (f: number): number =>
-    clamp(
-      Math.round(
-        f * duration / BASE_DURATION
-      ),
-      0,
-      duration
-    );
+  const frame = (
+    sourceFrame: number
+  ): number => clamp(
+    Math.round(
+      sourceFrame * duration / BASE_DURATION
+    ),
+    0,
+    duration
+  );
 
-  const phaseAt = (f: number): number =>
-    f / BASE_DURATION * TAU;
+  const phaseAt = (
+    sourceFrame: number
+  ): number =>
+    sourceFrame / BASE_DURATION * TAU;
 
-  const sourceFrame = (p: number): number =>
-    p / TAU * BASE_DURATION;
+  const sourceFrame = (
+    phase: number
+  ): number =>
+    phase / TAU * BASE_DURATION;
 
-  const tr = (
+  const addTrack = (
     target: string,
     property: Property,
-    keys: MotionKey[]
+    keyframes: Keyframe[]
   ): void => {
-    const label = `${target}.${property}`;
+    const label =
+      `${target}.${property}`;
 
     if (trackIds.has(label)) {
       throw new Error(
@@ -734,6 +979,30 @@ export function buildChar(
       );
     }
 
+    if (keyframes.length < 2) {
+      throw new Error(
+        `Ghost: insufficient keys ${label}`
+      );
+    }
+
+    delete keyframes[
+      keyframes.length - 1
+    ].easing;
+
+    trackIds.add(label);
+
+    tracks.push({
+      target,
+      property,
+      keyframes
+    });
+  };
+
+  const tr = (
+    target: string,
+    property: Property,
+    keys: MotionKey[]
+  ): void => {
     const keyframes: Keyframe[] = [];
 
     for (let i = 0; i < keys.length; i++) {
@@ -744,7 +1013,7 @@ export function buildChar(
         !Number.isFinite(value)
       ) {
         throw new Error(
-          `Ghost: invalid key ${label}`
+          `Ghost: invalid motion key ${target}.${property}`
         );
       }
 
@@ -764,27 +1033,19 @@ export function buildChar(
         previous &&
         previous.frame === key.frame
       ) {
-        keyframes[keyframes.length - 1] = key;
+        keyframes[
+          keyframes.length - 1
+        ] = key;
       } else {
         keyframes.push(key);
       }
     }
 
-    if (keyframes.length < 2) {
-      throw new Error(
-        `Ghost: insufficient keys ${label}`
-      );
-    }
-
-    delete keyframes[keyframes.length - 1].easing;
-
-    trackIds.add(label);
-
-    tracks.push({
+    addTrack(
       target,
       property,
       keyframes
-    });
+    );
   };
 
   const uniformSamples = (
@@ -805,14 +1066,14 @@ export function buildChar(
     return result;
   };
 
-  const denseSamples = (
-    step = 6,
-    start = 120,
-    end = 210,
-    denseStep = 2
+  const mixedSamples = (
+    baseStep: number,
+    start: number,
+    end: number,
+    denseStep: number
   ): number[] => {
-    const result = new Set(
-      uniformSamples(step)
+    const result = new Set<number>(
+      uniformSamples(baseStep)
     );
 
     for (
@@ -823,44 +1084,65 @@ export function buildChar(
       result.add(f);
     }
 
-    return [...result].sort((a, b) => a - b);
+    return [...result].sort(
+      (a, b) => a - b
+    );
   };
 
-  const motionSamples = denseSamples();
+  const slowSamples =
+    uniformSamples(6);
+
+  const motionSamples =
+    mixedSamples(6, 120, 210, 2);
+
+  const geometrySamples =
+    mixedSamples(8, 128, 200, 2);
 
   // ==========================================================
-  // CYCLIC MONOTONE CUBIC INTERPOLATION
+  // PERIODIC MONOTONE CUBIC INTERPOLATION
   //
-  // Neighboring intervals share tangent velocities.
-  // The first and last knot share the same slope.
+  // Each knot has one slope shared by the adjacent segments.
   //
-  // No ease-in-out restart at every sampled keyframe.
+  // Unlike applying ease-in-out to every sample, this does
+  // not unnecessarily stop the motion at intermediate keys.
+  //
+  // The first and last samples share the same value and slope.
   // ==========================================================
 
   const cyclic = (
     target: string,
     property: Property,
-    fn: (p: number) => number,
-    sourceSamples: number[] = uniformSamples(6)
+    fn: (phase: number) => number,
+    sourceSamples: number[] = slowSamples
   ): void => {
-    const sampleMap = new Map<number, number>();
+    const sampleMap =
+      new Map<number, number>();
 
     for (const f of sourceSamples) {
-      sampleMap.set(frame(f), f);
+      sampleMap.set(
+        frame(f),
+        f
+      );
     }
 
     sampleMap.set(0, 0);
     sampleMap.set(duration, BASE_DURATION);
 
-    const times = [...sampleMap.keys()]
-      .sort((a, b) => a - b);
+    const times =
+      [...sampleMap.keys()].sort(
+        (a, b) => a - b
+      );
 
     const initial = fn(0);
 
     const values = times.map((time) =>
       time === duration
         ? initial
-        : fn(phaseAt(sampleMap.get(time)!))
+        : fn(
+            phaseAt(
+              sampleMap.get(time)!
+            )
+          )
     );
 
     const n = times.length - 1;
@@ -870,7 +1152,14 @@ export function buildChar(
     const slopes: number[] = [];
 
     for (let i = 0; i < n; i++) {
-      const dt = times[i + 1] - times[i];
+      const dt =
+        times[i + 1] - times[i];
+
+      if (dt <= 0) {
+        throw new Error(
+          "Ghost: invalid periodic interval"
+        );
+      }
 
       intervals.push(dt);
 
@@ -880,10 +1169,14 @@ export function buildChar(
     }
 
     for (let i = 0; i < n; i++) {
-      const previous = (i - 1 + n) % n;
+      const previous =
+        (i - 1 + n) % n;
 
-      const left = secants[previous];
-      const right = secants[i];
+      const left =
+        secants[previous];
+
+      const right =
+        secants[i];
 
       if (
         Math.abs(left) < 1e-10 ||
@@ -894,20 +1187,25 @@ export function buildChar(
         continue;
       }
 
-      const hl = intervals[previous];
-      const hr = intervals[i];
+      const hl =
+        intervals[previous];
+
+      const hr =
+        intervals[i];
 
       const w1 = 2 * hr + hl;
       const w2 = hr + 2 * hl;
 
       slopes.push(
         (w1 + w2) /
-        (w1 / left + w2 / right)
+          (w1 / left + w2 / right)
       );
     }
 
     for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
+      const next =
+        (i + 1) % n;
+
       const d = secants[i];
 
       if (Math.abs(d) < 1e-10) {
@@ -926,10 +1224,13 @@ export function buildChar(
 
       const a = slopes[i] / d;
       const b = slopes[next] / d;
-      const magnitude = Math.hypot(a, b);
+
+      const magnitude =
+        Math.hypot(a, b);
 
       if (magnitude > 3) {
-        const factor = 3 / magnitude;
+        const factor =
+          3 / magnitude;
 
         slopes[i] *= factor;
         slopes[next] *= factor;
@@ -938,97 +1239,138 @@ export function buildChar(
 
     slopes.push(slopes[0]);
 
-    const keys: MotionKey[] = [];
+    const keyframes: Keyframe[] = [];
 
     for (let i = 0; i <= n; i++) {
-      let easing: Easing = EASE.linear;
+      const key: Keyframe = {
+        frame: times[i],
+        value: round(values[i])
+      };
 
       if (i < n) {
         const d = secants[i];
 
-        if (Math.abs(d) > 1e-10) {
-          easing = [
-            1 / 3,
-            clamp(slopes[i] / d, 0, 3) / 3,
-            2 / 3,
-            1 - clamp(
-              slopes[i + 1] / d,
-              0,
-              3
-            ) / 3
-          ];
-        }
+        key.easing =
+          Math.abs(d) < 1e-10
+            ? EASE.linear
+            : [
+                1 / 3,
+
+                clamp(
+                  slopes[i] / d,
+                  0,
+                  3
+                ) / 3,
+
+                2 / 3,
+
+                1 - clamp(
+                  slopes[i + 1] / d,
+                  0,
+                  3
+                ) / 3
+              ];
       }
 
-      keys.push([
-        times[i] * BASE_DURATION / duration,
-        values[i],
-        easing
-      ]);
+      keyframes.push(key);
     }
 
-    tr(target, property, keys);
+    addTrack(
+      target,
+      property,
+      keyframes
+    );
   };
 
   // ==========================================================
-  // MOTION FUNCTIONS
+  // PRIMARY MOTION
   //
-  // At speed = 1:
+  // Two floating cycles per 288-frame base loop.
   //
-  // t0.3 = frame 18
-  // t1.2 = frame 72
+  // A weak secondary harmonic makes the cycles slightly
+  // unequal without introducing an obvious timing break.
   //
-  // floatY:
-  // -9.94975 -> -5.00000
-  //
-  // stretch:
-  // approximately 0.99725 -> 1.01880
-  //
-  // Left arm tip's primary vertical wave:
-  // approximately -2.0141 -> 4.6602
-  //
-  // Distinct phases create visible secondary motion.
+  // The main body and the secondary cloth motion are
+  // intentionally separated.
   // ==========================================================
 
-  const floatX = (p: number): number =>
-    1.20 * Math.sin(p)
-      + 0.40 * Math.sin(2 * p);
+  const floatX = (
+    p: number
+  ): number =>
+    1.15 * Math.sin(p)
+      + 0.35 * Math.sin(2 * p);
 
-  const floatY = (p: number): number =>
-    -5 - 7 * Math.sin(2 * p);
+  const floatY = (
+    p: number
+  ): number =>
+    -4.8
+      - 7.0 * Math.sin(2 * p)
+      - 0.85 * Math.sin(p - 0.4);
 
-  const swayAngle = (p: number): number =>
-    0.90 * Math.sin(2 * p - 0.70)
-      + 0.22 * Math.sin(p - 0.30);
+  const swayAngle = (
+    p: number
+  ): number =>
+    0.92 * Math.sin(2 * p - 0.68)
+      + 0.20 * Math.sin(p - 0.3);
 
-  const stretch = (p: number): number =>
-    1 + 0.024 * Math.sin(2 * p - 0.90);
-
-  const startled = (f: number): number =>
-    smootherstep((f - 125) / 17)
-      * (
-        1 - smootherstep(
-          (f - 156) / 45
-        )
+  const stretch = (
+    p: number
+  ): number =>
+    1
+      + 0.026 * Math.sin(
+        2 * p - 0.90
+      )
+      + 0.003 * Math.sin(
+        4 * p - 0.4
       );
+
+  // ==========================================================
+  // STARTLE AND DAMPED SHIVER
+  //
+  // Anticipation: approximately frames 123–139.
+  // Shiver: approximately frames 136–184.
+  // Recovery: approximately frames 156–204.
+  //
+  // Secondary motion continues after the strongest shake.
+  // ==========================================================
+
+  const startled = (
+    f: number
+  ): number =>
+    smootherstep(
+      (f - 123) / 17
+    ) * (
+      1 - smootherstep(
+        (f - 156) / 46
+      )
+    );
 
   const shiverEnvelope = (
     f: number
   ): number => {
-    if (f <= 132 || f >= 184) {
+    if (f <= 132 || f >= 188) {
       return 0;
     }
 
+    const attack =
+      smootherstep(
+        (f - 132) / 11
+      );
+
+    const release =
+      1 - smootherstep(
+        (f - 149) / 39
+      );
+
+    const decay =
+      Math.exp(
+        -Math.max(0, f - 145) / 25
+      );
+
     return (
-      smootherstep((f - 132) / 11)
-      * (
-        1 - smootherstep(
-          (f - 148) / 36
-        )
-      )
-      * Math.exp(
-        -Math.max(0, f - 145) / 24
-      )
+      attack *
+      release *
+      decay
     );
   };
 
@@ -1039,8 +1381,10 @@ export function buildChar(
     const t = f - delay;
 
     return (
-      shiverEnvelope(t)
-      * Math.sin(TAU * (t - 140) / 9.2)
+      shiverEnvelope(t) *
+      Math.sin(
+        TAU * (t - 140) / 9.2
+      )
     );
   };
 
@@ -1051,24 +1395,27 @@ export function buildChar(
 
     return (
       1
-      - 0.022 * startled(f)
-      + 0.010 * shiverWave(f, 1.5)
+      - 0.023 * startled(f)
+      + 0.009 * shiverWave(f, 1.5)
     );
   };
 
   // ==========================================================
-  // SHARED DEFORMATION FIELD
+  // SHARED CLOTH DEFORMATION FIELD
   //
-  // Arms and body are no longer independently transformed.
+  // One coordinate field drives:
+  // - the external body silhouette;
+  // - the external outline;
+  // - both integrated arms;
+  // - all arm highlights and volume shading;
+  // - the lower cloth folds;
+  // - reflected hem lighting.
   //
-  // Arm deformation is concentrated near the exposed tips.
-  // Shoulder roots remain stable, and deformation blends
-  // continuously into the torso.
+  // The crown remains stable.
+  // The shoulder roots deform less than the arm tips.
   //
-  // Hem deformation travels from left to right.
-  //
-  // Every affected highlight, fold and shade uses this same
-  // field in the same body-local coordinate system.
+  // r6 increases tip follow-through slightly while keeping
+  // lateral movement restrained to avoid edge clipping.
   // ==========================================================
 
   const bodyField: Field = (
@@ -1076,96 +1423,107 @@ export function buildChar(
     y,
     p
   ) => {
-    const f = sourceFrame(p);
+    const f =
+      sourceFrame(p);
 
-    const side = x < 0 ? -1 : 1;
+    const side =
+      x < 0 ? -1 : 1;
 
-    const absX = Math.abs(x);
+    const absX =
+      Math.abs(x);
 
-    const armOuterWeight = smootherstep(
-      (absX - 83) / 35
-    );
+    const outerWeight =
+      smootherstep(
+        (absX - 82) / 34
+      );
 
-    const armVerticalWeight =
-      smootherstep((-y + 6) / 48)
-      * (
+    const verticalWeight =
+      smootherstep(
+        (-y + 8) / 48
+      ) * (
         1 - smootherstep(
-          (-y - 77) / 25
+          (-y - 65) / 32
         )
       );
 
     const armWeight =
-      armOuterWeight * armVerticalWeight;
+      outerWeight *
+      verticalWeight;
 
     const armLag =
-      side < 0 ? 1.20 : 1.66;
+      side < 0 ? 1.22 : 1.72;
 
     const armDelay =
       side < 0 ? 3 : 7;
 
-    const armWave =
-      Math.sin(2 * p - armLag);
+    const armReaction =
+      startled(f - armDelay);
 
-    const armReaction = startled(
-      f - armDelay
-    );
-
-    const armTremor = shiverWave(
-      f,
-      armDelay
-    );
+    const armTremor =
+      shiverWave(
+        f,
+        armDelay
+      );
 
     const armDX =
       side * armWeight * (
-        0.70 * Math.sin(
-          2 * p - armLag - 0.6
+        0.80 * Math.sin(
+          2 * p - armLag - 0.58
         )
-        - 1.10 * armReaction
+        - 0.95 * armReaction
         + 0.30 * armTremor
       );
 
     const armDY =
       armWeight * (
-        5.0 * armWave
-        + 2.10 * armReaction
+        5.5 * Math.sin(
+          2 * p - armLag
+        )
+        + 2.0 * armReaction
         + 1.15 * armTremor
       );
 
-    const hemWeight = smootherstep(
-      (y - 15) / 84
-    );
+    const hemWeight =
+      smootherstep(
+        (y - 12) / 87
+      );
 
-    const horizontal = clamp(
-      (x + 112) / 224,
-      0,
-      1
-    );
+    const horizontal =
+      clamp(
+        (x + 110) / 220,
+        0,
+        1
+      );
 
     const hemLag =
-      1.05 + horizontal * 1.35;
+      1.04 + horizontal * 1.38;
 
-    const ripple = Math.sin(
-      4 * p - hemLag * 1.25 + 0.3
-    );
+    const ripple =
+      Math.sin(
+        4 * p - hemLag * 1.25 + 0.3
+      );
 
-    const hemTremor = shiverWave(
-      f,
-      5 + horizontal * 6
-    );
+    const hemTremor =
+      shiverWave(
+        f,
+        5 + horizontal * 7
+      );
 
     const hemDX =
       hemWeight * (
-        2.45 * Math.sin(2 * p - hemLag)
-        + 0.45 * ripple
+        2.30 * Math.sin(
+          2 * p - hemLag
+        )
+        + 0.44 * ripple
         + 0.65 * hemTremor
       );
 
     const hemDY =
       hemWeight * (
-        3.15 * Math.sin(
+        3.40 * Math.sin(
           2 * p - hemLag - 0.62
         )
-        + 0.50 * ripple
+        + 0.55 * ripple
         + 0.65 * hemTremor
       );
 
@@ -1179,23 +1537,45 @@ export function buildChar(
   // GROUP HIERARCHY
   //
   // root
-  //   shadow
-  //   float
-  //     sway
-  //       shiver
-  //         deform
-  //           cloth
-  //           face
-  //   particles
+  //   ghost-shadow
+  //     ghost-shadow-soft
+  //     ghost-shadow-core
+  //   ghost-float
+  //     ghost-sway
+  //       ghost-shiver
+  //         ghost-deform
+  //           ghost-cloth
+  //           ghost-face
+  //   decorative particles
   //
-  // No separate arm groups are required.
+  // Arms remain integrated into the cloth silhouette.
   // ==========================================================
 
   const shadow = g(
     "shadow",
     "root",
     0,
-    105
+    106
+  );
+
+  const shadowSoft = g(
+    "shadow-soft",
+    shadow,
+    0,
+    0,
+    0,
+    1,
+    0.145
+  );
+
+  const shadowCore = g(
+    "shadow-core",
+    shadow,
+    0,
+    0,
+    0,
+    1,
+    0.105
   );
 
   const floating = g(
@@ -1205,13 +1585,17 @@ export function buildChar(
     floatY(0)
   );
 
-  const sway = g("sway", floating);
+  const sway =
+    g("sway", floating);
 
-  const shiver = g("shiver", sway);
+  const shiver =
+    g("shiver", sway);
 
-  const deform = g("deform", shiver);
+  const deform =
+    g("deform", shiver);
 
-  const cloth = g("cloth", deform);
+  const cloth =
+    g("cloth", deform);
 
   const face = g(
     "face",
@@ -1292,268 +1676,374 @@ export function buildChar(
   // ==========================================================
   // GROUND SHADOW
   //
-  // Fixed ground plane.
-  // Broad, low-profile shadow with soft outer falloff.
+  // r5 used many concentric ellipses. Their discrete edges
+  // produced visible rings in some runtime renders.
   //
-  // It is not included in the character-height diagnostic.
+  // r6 uses two radial gradients in circular local geometry,
+  // flattened by their parent transforms.
+  //
+  // This gives the shadow an elliptical falloff without
+  // requiring a stack of partially transparent hard edges.
   // ==========================================================
 
-  const shadowLayers = 18;
-
-  for (let i = 0; i < shadowLayers; i++) {
-    const t = i / (shadowLayers - 1);
-
-    const scale = 1 - t * 0.84;
-
-    oval(
-      `shadow-layer-${i}`,
-      shadow,
-      0,
-      -0.55 * t,
-      160 * scale,
-      20 * scale,
-      solid(C.shadow),
-      {
-        opacity:
-          (dark ? 0.063 : 0.045)
-          * (0.30 + 0.70 * t)
-      }
-    );
-  }
+  oval(
+    "shadow-soft-gradient",
+    shadowSoft,
+    0,
+    0,
+    168,
+    168,
+    painted(
+      gradient(
+        0, 0,
+        84, 0,
+        [
+          [
+            0.00,
+            alpha(
+              C.shadow,
+              dark ? 0.45 : 0.24
+            )
+          ],
+          [
+            0.24,
+            alpha(
+              C.shadow,
+              dark ? 0.34 : 0.18
+            )
+          ],
+          [
+            0.50,
+            alpha(
+              C.shadow,
+              dark ? 0.20 : 0.11
+            )
+          ],
+          [
+            0.76,
+            alpha(
+              C.shadow,
+              dark ? 0.07 : 0.035
+            )
+          ],
+          [
+            1.00,
+            alpha(C.shadow, 0)
+          ]
+        ],
+        "radial"
+      )
+    )
+  );
 
   oval(
-    "shadow-core",
-    shadow,
+    "shadow-core-gradient",
+    shadowCore,
     0,
-    -0.5,
-    82,
-    7.5,
-    solid(C.shadow),
-    {
-      opacity: dark ? 0.085 : 0.060
-    }
+    0,
+    100,
+    100,
+    painted(
+      gradient(
+        0, 0,
+        50, 0,
+        [
+          [
+            0.00,
+            alpha(
+              C.shadow,
+              dark ? 0.34 : 0.18
+            )
+          ],
+          [
+            0.35,
+            alpha(
+              C.shadow,
+              dark ? 0.22 : 0.12
+            )
+          ],
+          [
+            0.68,
+            alpha(
+              C.shadow,
+              dark ? 0.07 : 0.04
+            )
+          ],
+          [
+            1.00,
+            alpha(C.shadow, 0)
+          ]
+        ],
+        "radial"
+      )
+    )
   );
 
   // ==========================================================
   // MAIN SILHOUETTE
   //
-  // The critical r5 change.
+  // Critical r6 geometry revision.
   //
-  // A SINGLE CLOSED CUBIC PATH contains:
+  // The crown uses longer, gradually turning cubic handles.
+  // The transition from crown to shoulder is continuous.
   //
-  // - Crown
-  // - Right shoulder
-  // - Right raised arm
-  // - Right torso
-  // - Three lower hem lobes
-  // - Left torso
-  // - Left raised arm
-  // - Left shoulder
+  // Arm tips are rounded using multiple cubic anchors,
+  // rather than a narrow point with a short horizontal handle.
   //
-  // Arm tips are located near (+/-118, -60).
-  // Lower arm attachments are near (+/-96, +5).
+  // The arm span remains approximately 55–60 units.
+  // The shoulders remain sufficiently narrow to make the
+  // arms clearly distinguishable from the head.
   //
-  // The approximately 65-unit longitudinal arm span
-  // creates a diagonal raised-arm gesture.
-  //
-  // The shoulder's concave transitions are explicitly
-  // authored with short, continuous tangent handles.
-  //
-  // Unlike r4, no body fill is drawn over the arms.
-  // Unlike separate foreground arms, no root seam is needed.
+  // One closed path contains the complete character.
   // ==========================================================
 
   const bodyPoints: Point[] = [
-    // Crown.
+    // 0: crown apex.
 
     tangent(
-      -3, -101,
+      -2, -104,
       0,
-      35, 32
+      29, 29
     ),
 
-    // Upper-right dome.
+    // 1: upper-right crown.
 
     tangent(
-      57, -83,
-      36,
-      23, 17
+      48, -91,
+      29,
+      18, 17
     ),
 
+    // 2: rounded right dome.
+
     tangent(
-      78, -59,
-      61,
-      15, 12
+      75, -66,
+      57,
+      15, 13
     ),
 
-    // Upper right arm root.
-    // Concave shoulder transition.
+    // 3: outer head / shoulder.
 
     tangent(
-      87, -35,
-      18,
-      5.8, 4.0
+      86, -40,
+      77,
+      11, 5.5
     ),
 
-    // Rising inner arm edge.
+    // 4: softened inner shoulder valley.
+    //
+    // A short horizontal tangent turns the contour upward
+    // without creating the deep, sharp notch seen in r5.
 
     tangent(
-      105, -49,
-      -48,
-      8.5, 8.0
-    ),
-
-    // Rounded right arm tip.
-
-    tangent(
-      117, -59,
+      93, -32,
       0,
-      5.4, 5.0
+      5.4, 6.8
     ),
+
+    // 5: right inner forearm.
 
     tangent(
-      121, -49,
-      96,
-      5.0, 9.0
+      107, -43,
+      -47,
+      7.0, 5.8
     ),
 
-    // Long exposed outer arm edge.
+    // 6: rounded upper arm tip.
+    //
+    // The extra tip width removes the horn-like point.
 
     tangent(
-      113, -20,
-      126,
-      11.0, 10.5
+      115, -53,
+      -20,
+      5.0, 5.0
     ),
 
-    // Lower right arm root.
-    // The arm transitions directly into the torso.
+    // 7: outer tip cap.
 
     tangent(
-      97, 4,
-      98,
-      7.0, 8.0
+      121, -47,
+      80,
+      4.8, 6.7
     ),
 
-    // Full lower-right torso.
+    // 8: outer forearm.
 
     tangent(
-      99, 41,
-      85,
-      15.0, 13.0
+      116, -25,
+      118,
+      9.0, 9.5
     ),
+
+    // 9: lower arm attachment.
+
+    tangent(
+      101, -3,
+      119,
+      8.2, 6.5
+    ),
+
+    // 10: underarm / torso transition.
+    //
+    // Near-vertical tangent prevents a visible angular
+    // indentation at the bottom of the arm.
+
+    tangent(
+      98, 15,
+      91,
+      7.0, 10.0
+    ),
+
+    // 11: right torso.
+
+    tangent(
+      101, 45,
+      82,
+      12.0, 11.0
+    ),
+
+    // 12: flowing lower-right edge.
 
     tangent(
       108, 69,
-      63,
-      12.0, 9.0
+      66,
+      9.5, 8.5
     ),
 
-    // Trailing right hem tip.
+    // 13: rounded trailing hem tip.
 
     tangent(
-      101, 89,
+      100, 91,
       170,
-      8.5, 12.0
+      9.5, 12.0
     ),
 
-    // Right hem valley.
+    // 14: right hem valley.
 
     tangent(
-      61, 73,
+      62, 75,
       180,
-      15.0, 13.0
+      13.5, 13.5
     ),
 
-    // Central hanging lobe.
+    // 15: central hanging lobe.
 
     tangent(
-      19, 99,
+      19, 101,
       180,
-      19.0, 19.0
+      17.5, 17.5
     ),
 
-    // Left hem valley.
+    // 16: left hem valley.
 
     tangent(
-      -28, 76,
+      -28, 79,
       180,
       14.0, 14.0
     ),
 
-    // Left hanging lobe.
+    // 17: left hanging lobe.
 
     tangent(
-      -69, 91,
-      198,
-      17.0, 19.0
+      -69, 94,
+      197,
+      14.5, 17.0
     ),
 
-    // Lower-left torso.
+    // 18: rounded lower-left torso.
 
     tangent(
-      -104, 35,
-      263,
-      24.0, 13.0
+      -101, 55,
+      248,
+      19.0, 15.5
     ),
 
-    // Lower left arm root.
+    // 19: left torso.
 
     tangent(
-      -98, 5,
-      238,
-      7.0, 8.0
+      -103, 28,
+      275,
+      10.0, 8.0
     ),
 
-    // Long exposed outer arm edge.
+    // 20: softened left underarm.
 
     tangent(
-      -113, -18,
-      238,
-      10.0, 11.0
-    ),
-
-    tangent(
-      -121, -47,
+      -99, 9,
       267,
-      9.0, 5.0
+      7.0, 6.5
     ),
 
-    // Rounded left arm tip.
+    // 21: left lower arm attachment.
 
     tangent(
-      -117, -58,
+      -105, -7,
+      239,
+      7.0, 8.5
+    ),
+
+    // 22: left outer forearm.
+
+    tangent(
+      -117, -27,
+      244,
+      9.0, 8.0
+    ),
+
+    // 23: left outer arm tip.
+
+    tangent(
+      -121, -46,
+      280,
+      6.5, 4.8
+    ),
+
+    // 24: rounded left upper arm tip.
+
+    tangent(
+      -115, -52,
+      20,
+      5.0, 5.0
+    ),
+
+    // 25: left inner forearm.
+
+    tangent(
+      -106, -42,
+      47,
+      5.8, 7.0
+    ),
+
+    // 26: softened left shoulder valley.
+
+    tangent(
+      -93, -31,
       0,
-      5.0, 5.4
+      6.8, 5.4
     ),
 
-    // Rising inner arm edge.
+    // 27: left shoulder.
 
     tangent(
-      -104, -47,
-      48,
-      8.0, 8.5
+      -85, -40,
+      -77,
+      5.5, 11.0
     ),
 
-    // Upper left arm root.
+    // 28: rounded left dome.
 
     tangent(
-      -87, -33,
-      -18,
-      4.0, 5.8
+      -74, -66,
+      -57,
+      13.0, 15.0
     ),
 
-    // Upper-left shoulder and dome.
+    // 29: upper-left crown.
 
     tangent(
-      -78, -57,
-      -61,
-      12.0, 15.0
-    ),
-
-    tangent(
-      -57, -82,
-      -36,
-      17.0, 23.0
+      -48, -91,
+      -29,
+      17.0, 18.0
     )
   ];
 
@@ -1563,15 +2053,15 @@ export function buildChar(
     bodyPoints,
     painted(
       gradient(
-        -67, -93,
-        86, 105,
+        -68, -98,
+        86, 108,
         [
           [0.00, C.white],
-          [0.15, C.porcelain],
+          [0.14, C.porcelain],
           [0.36, C.ivory],
-          [0.57, C.mintLight],
-          [0.76, C.mint],
-          [0.90, C.lavenderLight],
+          [0.56, C.mintLight],
+          [0.75, C.mint],
+          [0.89, C.lavenderLight],
           [1.00, C.lavender]
         ]
       )
@@ -1584,47 +2074,47 @@ export function buildChar(
     bodyField
   );
 
-  // The actual outer stroke is drawn after the internal
-  // shading. It uses exactly the same cubic geometry.
-  //
-  // This avoids soft overlays obscuring the outline.
-
   // ==========================================================
   // BODY VOLUME
+  //
+  // Broad side shading creates depth without making the
+  // porcelain body feel like a hard plastic shell.
+  //
+  // All moving shade boundaries use the cloth field.
   // ==========================================================
 
   const sideShadePoints = bezier(
-    v(25, -95),
+    v(22, -99),
     [
       [
-        v(58, -86),
-        v(77, -61),
-        v(84, -33)
+        v(57, -91),
+        v(75, -67),
+        v(82, -40)
       ],
       [
-        v(91, -5),
-        v(89, 28),
-        v(96, 54)
+        v(89, -13),
+        v(87, 21),
+        v(94, 49)
       ],
       [
-        v(102, 76),
-        v(113, 84),
-        v(100, 85)
+        v(100, 73),
+        v(111, 84),
+        v(100, 87)
       ],
       [
-        v(87, 86),
-        v(76, 69),
-        v(61, 68)
+        v(87, 89),
+        v(77, 71),
+        v(62, 70)
       ],
       [
-        v(48, 67),
-        v(57, 39),
-        v(64, 11)
+        v(47, 69),
+        v(55, 38),
+        v(62, 10)
       ],
       [
-        v(74, -31),
-        v(55, -70),
-        v(25, -95)
+        v(72, -33),
+        v(54, -76),
+        v(22, -99)
       ]
     ]
   );
@@ -1635,14 +2125,29 @@ export function buildChar(
     sideShadePoints,
     painted(
       gradient(
-        20, -90,
-        101, 100,
+        18, -94,
+        104, 103,
         [
-          [0.00, alpha(C.lavenderDeep, 0)],
-          [0.28, alpha(C.lavenderDeep, 0.04)],
-          [0.54, alpha(C.lavenderDeep, 0.14)],
-          [0.78, alpha(C.lavenderDeep, 0.32)],
-          [1.00, alpha(C.lavenderDeep, 0.50)]
+          [
+            0.00,
+            alpha(C.lavenderDeep, 0)
+          ],
+          [
+            0.26,
+            alpha(C.lavenderDeep, 0.035)
+          ],
+          [
+            0.53,
+            alpha(C.lavenderDeep, 0.13)
+          ],
+          [
+            0.77,
+            alpha(C.lavenderDeep, 0.30)
+          ],
+          [
+            1.00,
+            alpha(C.lavenderDeep, 0.48)
+          ]
         ]
       )
     ),
@@ -1661,57 +2166,69 @@ export function buildChar(
   oval(
     "body-diffuse-light",
     cloth,
-    -20,
-    -24,
-    151,
-    145,
+    -21,
+    -27,
+    154,
+    148,
     painted(
       gradient(
         -16, -12,
-        76, 0,
+        77, 0,
         [
-          [0.00, alpha(C.white, 0.76)],
-          [0.36, alpha(C.white, 0.46)],
-          [0.68, alpha(C.white, 0.16)],
-          [1.00, alpha(C.white, 0)]
+          [
+            0.00,
+            alpha(C.white, 0.78)
+          ],
+          [
+            0.35,
+            alpha(C.white, 0.46)
+          ],
+          [
+            0.68,
+            alpha(C.white, 0.15)
+          ],
+          [
+            1.00,
+            alpha(C.white, 0)
+          ]
         ],
         "radial"
       )
     ),
     {
-      opacity: 0.60,
       rotation: -12,
+      opacity: 0.60,
       clipBy: bodyId
     }
   );
 
   const bouncePoints = bezier(
-    v(-96, 5),
+    v(-97, 17),
     [
       [
-        v(-104, 28),
-        v(-95, 57),
-        v(-79, 74)
+        v(-106, 38),
+        v(-94, 64),
+        v(-79, 80)
       ],
       [
-        v(-65, 87),
-        v(-53, 89),
-        v(-47, 80)
+        v(-65, 93),
+        v(-53, 92),
+        v(-47, 83)
       ],
       [
-        v(-57, 70),
-        v(-68, 56),
-        v(-77, 37)
+        v(-57, 73),
+        v(-69, 57),
+        v(-78, 38)
       ],
       [
-        v(-85, 17),
-        v(-81, 3),
-        v(-89, -4)
+        v(-85, 20),
+        v(-82, 9),
+        v(-89, 3)
       ],
       [
-        v(-92, -7),
         v(-94, -1),
-        v(-96, 5)
+        v(-95, 7),
+        v(-97, 17)
       ]
     ]
   );
@@ -1722,13 +2239,25 @@ export function buildChar(
     bouncePoints,
     painted(
       gradient(
-        -98, 0,
-        -49, 92,
+        -98, 4,
+        -48, 96,
         [
-          [0.00, alpha(C.reflected, 0)],
-          [0.35, alpha(C.reflected, 0.20)],
-          [0.72, alpha(C.reflected, 0.52)],
-          [1.00, alpha(C.reflected, 0.78)]
+          [
+            0.00,
+            alpha(C.reflected, 0)
+          ],
+          [
+            0.35,
+            alpha(C.reflected, 0.18)
+          ],
+          [
+            0.72,
+            alpha(C.reflected, 0.48)
+          ],
+          [
+            1.00,
+            alpha(C.reflected, 0.78)
+          ]
         ]
       )
     ),
@@ -1745,50 +2274,52 @@ export function buildChar(
   );
 
   // ==========================================================
-  // INTEGRATED ARM SHADING
+  // INTEGRATED ARM VOLUME
   //
-  // These are internal painted regions, not independent arms.
+  // The arms are never independent opaque shapes.
   //
-  // The external silhouette already contains both arms.
-  // Their shading simply emphasizes the long diagonal form.
-  //
-  // Every region fades into the shoulder without a dark
-  // attachment seam.
+  // These soft regions emphasize a long, rounded arm shaft.
+  // Their lower ends fade into the torso instead of creating
+  // a visible shoulder joint.
   // ==========================================================
 
   const rightArmShade = bezier(
-    v(116, -51),
+    v(117, -48),
     [
       [
-        v(120, -38),
-        v(112, -18),
-        v(103, -4)
+        v(121, -38),
+        v(113, -20),
+        v(105, -7)
       ],
       [
-        v(98, 5),
-        v(94, 10),
-        v(89, 11)
+        v(99, 3),
+        v(97, 11),
+        v(92, 17)
       ],
       [
-        v(94, 1),
-        v(96, -10),
-        v(102, -24)
+        v(94, 2),
+        v(97, -12),
+        v(104, -25)
       ],
       [
-        v(109, -40),
-        v(112, -48),
-        v(116, -51)
+        v(110, -38),
+        v(113, -46),
+        v(117, -48)
       ]
     ]
   );
 
-  const leftArmShade = mirror(
-    rightArmShade
-  );
-
   for (const [suffix, side, points] of [
-    ["left", -1, leftArmShade],
-    ["right", 1, rightArmShade]
+    [
+      "left",
+      -1,
+      mirror(rightArmShade)
+    ],
+    [
+      "right",
+      1,
+      rightArmShade
+    ]
   ] as const) {
     const target = path(
       `arm-${suffix}-shade`,
@@ -1796,19 +2327,19 @@ export function buildChar(
       points,
       painted(
         gradient(
-          side * 114, -51,
-          side * 89, 12,
+          side * 116, -48,
+          side * 91, 17,
           [
             [
               0.00,
-              alpha(C.lavenderDeep, 0.08)
+              alpha(C.lavenderDeep, 0.06)
             ],
             [
-              0.34,
-              alpha(C.lavenderDeep, 0.22)
+              0.32,
+              alpha(C.lavenderDeep, 0.20)
             ],
             [
-              0.65,
+              0.62,
               alpha(C.lavenderDeep, 0.14)
             ],
             [
@@ -1819,7 +2350,9 @@ export function buildChar(
         )
       ),
       {
-        opacity: side < 0 ? 0.72 : 0.90,
+        opacity:
+          side < 0 ? 0.68 : 0.90,
+
         clipBy: bodyId
       }
     );
@@ -1831,33 +2364,93 @@ export function buildChar(
     );
   }
 
-  // Long reflected highlights communicate arm length.
-  // The full light streak follows the same deformation.
+  // Rounded upper arm surfaces.
+  //
+  // The broad glint near each tip helps the hand read as
+  // a soft mitten-like end, not a pointed horn.
 
-  const rightArmHighlight = bezier(
-    v(115, -52),
+  const rightTipLight = bezier(
+    v(109, -44),
     [
       [
-        v(116, -42),
-        v(110, -29),
-        v(104, -19)
+        v(111, -48),
+        v(115, -51),
+        v(117, -47)
       ],
       [
-        v(100, -12),
-        v(96, -7),
-        v(93, -4)
+        v(119, -43),
+        v(116, -38),
+        v(113, -38)
+      ],
+      [
+        v(110, -38),
+        v(107, -40),
+        v(109, -44)
+      ]
+    ]
+  );
+
+  for (const [suffix, points, opacity] of [
+    [
+      "left",
+      mirror(rightTipLight),
+      0.58
+    ],
+    [
+      "right",
+      rightTipLight,
+      0.48
+    ]
+  ] as const) {
+    const target = path(
+      `arm-${suffix}-tip-light`,
+      cloth,
+      points,
+      solid(C.white),
+      {
+        opacity,
+        clipBy: bodyId
+      }
+    );
+
+    flexible(
+      target,
+      points,
+      bodyField
+    );
+  }
+
+  // Long curved highlights define the forearm direction.
+  // The endpoints deliberately stop before the underarm.
+
+  const rightArmHighlight = bezier(
+    v(116, -44),
+    [
+      [
+        v(118, -34),
+        v(111, -22),
+        v(105, -13)
+      ],
+      [
+        v(101, -7),
+        v(98, -3),
+        v(96, 0)
       ]
     ],
     false
   );
 
-  const leftArmHighlight = mirror(
-    rightArmHighlight
-  );
-
   for (const [suffix, points, opacity] of [
-    ["left", leftArmHighlight, 0.84],
-    ["right", rightArmHighlight, 0.72]
+    [
+      "left",
+      mirror(rightArmHighlight),
+      0.84
+    ],
+    [
+      "right",
+      rightArmHighlight,
+      0.73
+    ]
   ] as const) {
     const target = line(
       `arm-${suffix}-highlight`,
@@ -1878,40 +2471,39 @@ export function buildChar(
     );
   }
 
-  // Small luminous upper surfaces at the rounded tips.
+  // A restrained crease at the lower shoulder suggests
+  // bending fabric rather than a separate limb socket.
 
-  const rightTipLight = bezier(
-    v(111, -52),
+  const rightArmCrease = bezier(
+    v(99, -12),
     [
       [
-        v(113, -56),
-        v(117, -57),
-        v(118, -53)
-      ],
-      [
-        v(119, -49),
-        v(116, -45),
-        v(114, -45)
-      ],
-      [
-        v(111, -45),
-        v(109, -48),
-        v(111, -52)
+        v(95, -5),
+        v(92, 1),
+        v(93, 8)
       ]
-    ]
+    ],
+    false
   );
 
   for (const [suffix, points] of [
-    ["left", mirror(rightTipLight)],
-    ["right", rightTipLight]
+    [
+      "left",
+      mirror(rightArmCrease)
+    ],
+    [
+      "right",
+      rightArmCrease
+    ]
   ] as const) {
-    const target = path(
-      `arm-${suffix}-tip-light`,
+    const target = line(
+      `arm-${suffix}-crease`,
       cloth,
       points,
-      solid(C.white),
+      C.fold,
+      W.fine,
+      0.23,
       {
-        opacity: 0.42,
         clipBy: bodyId
       }
     );
@@ -1924,83 +2516,88 @@ export function buildChar(
   }
 
   // ==========================================================
-  // LOWER FOLDS
+  // LOWER CLOTH FOLDS
+  //
+  // Three soft volume regions reinforce the three-lobed hem.
+  //
+  // Each fold shares the same delayed displacement field
+  // as the outer cloth contour.
   // ==========================================================
 
   const leftFold = bezier(
-    v(-47, 34),
+    v(-47, 35),
     [
       [
-        v(-40, 51),
-        v(-47, 68),
-        v(-63, 81)
+        v(-40, 52),
+        v(-47, 71),
+        v(-63, 85)
       ],
       [
-        v(-69, 86),
-        v(-61, 90),
-        v(-52, 84)
+        v(-69, 90),
+        v(-61, 94),
+        v(-52, 87)
       ],
       [
-        v(-33, 69),
-        v(-31, 49),
-        v(-40, 36)
+        v(-33, 72),
+        v(-31, 50),
+        v(-40, 37)
       ],
       [
-        v(-43, 32),
-        v(-45, 30),
-        v(-47, 34)
+        v(-43, 33),
+        v(-45, 31),
+        v(-47, 35)
       ]
     ]
   );
 
   const centerFold = bezier(
-    v(7, 38),
+    v(7, 39),
     [
       [
-        v(20, 54),
-        v(24, 73),
-        v(12, 89)
+        v(20, 55),
+        v(24, 76),
+        v(12, 92)
       ],
       [
-        v(6, 97),
-        v(20, 96),
-        v(29, 91)
+        v(6, 100),
+        v(20, 98),
+        v(29, 93)
       ],
       [
-        v(46, 80),
-        v(39, 59),
-        v(22, 42)
+        v(46, 82),
+        v(39, 60),
+        v(22, 43)
       ],
       [
-        v(16, 36),
-        v(10, 35),
-        v(7, 38)
+        v(16, 37),
+        v(10, 36),
+        v(7, 39)
       ]
     ]
   );
 
   const rightFold = bezier(
-    v(68, 30),
+    v(68, 32),
     [
       [
-        v(73, 49),
-        v(84, 65),
-        v(98, 79)
+        v(73, 51),
+        v(84, 68),
+        v(98, 81)
       ],
       [
-        v(106, 85),
-        v(99, 87),
-        v(91, 82)
+        v(106, 87),
+        v(99, 89),
+        v(91, 84)
       ],
       [
-        v(72, 70),
-        v(58, 50),
-        v(61, 36)
+        v(72, 72),
+        v(58, 51),
+        v(61, 38)
       ],
       [
-        v(62, 32),
-        v(65, 28),
-        v(68, 30)
+        v(62, 34),
+        v(65, 30),
+        v(68, 32)
       ]
     ]
   );
@@ -2009,23 +2606,23 @@ export function buildChar(
     {
       name: "left",
       points: leftFold,
-      start: v(-46, 31),
-      end: v(-58, 94),
+      start: v(-46, 32),
+      end: v(-58, 97),
       opacity: 0.68
     },
     {
       name: "center",
       points: centerFold,
-      start: v(8, 37),
-      end: v(28, 101),
+      start: v(8, 38),
+      end: v(28, 103),
       opacity: 0.72
     },
     {
       name: "right",
       points: rightFold,
-      start: v(65, 29),
-      end: v(100, 91),
-      opacity: 0.54
+      start: v(65, 30),
+      end: v(100, 94),
+      opacity: 0.55
     }
   ];
 
@@ -2041,10 +2638,22 @@ export function buildChar(
           fold.end.x,
           fold.end.y,
           [
-            [0.00, alpha(C.fold, 0)],
-            [0.32, alpha(C.fold, 0.065)],
-            [0.65, alpha(C.fold, 0.23)],
-            [1.00, alpha(C.fold, 0.47)]
+            [
+              0.00,
+              alpha(C.fold, 0)
+            ],
+            [
+              0.32,
+              alpha(C.fold, 0.055)
+            ],
+            [
+              0.65,
+              alpha(C.fold, 0.22)
+            ],
+            [
+              1.00,
+              alpha(C.fold, 0.46)
+            ]
           ]
         )
       ),
@@ -2061,16 +2670,20 @@ export function buildChar(
     );
   }
 
+  // ==========================================================
+  // FOLD CREASES
+  // ==========================================================
+
   const creases = [
     {
       name: "left",
       points: bezier(
-        v(-47, 44),
+        v(-47, 45),
         [
           [
-            v(-43, 58),
-            v(-50, 72),
-            v(-59, 80)
+            v(-43, 59),
+            v(-50, 75),
+            v(-59, 84)
           ]
         ],
         false
@@ -2079,12 +2692,12 @@ export function buildChar(
     {
       name: "center",
       points: bezier(
-        v(12, 47),
+        v(12, 48),
         [
           [
-            v(22, 63),
-            v(23, 77),
-            v(16, 87)
+            v(22, 64),
+            v(23, 80),
+            v(16, 90)
           ]
         ],
         false
@@ -2093,12 +2706,12 @@ export function buildChar(
     {
       name: "right",
       points: bezier(
-        v(69, 43),
+        v(69, 45),
         [
           [
-            v(75, 57),
-            v(84, 70),
-            v(94, 77)
+            v(75, 59),
+            v(84, 72),
+            v(94, 79)
           ]
         ],
         false
@@ -2113,7 +2726,7 @@ export function buildChar(
       crease.points,
       C.fold,
       W.fold,
-      0.43,
+      0.41,
       {
         clipBy: bodyId
       }
@@ -2135,12 +2748,12 @@ export function buildChar(
       name: "left",
       opacity: 0.76,
       points: bezier(
-        v(-94, 52),
+        v(-94, 57),
         [
           [
-            v(-88, 69),
-            v(-77, 79),
-            v(-67, 85)
+            v(-88, 73),
+            v(-77, 84),
+            v(-67, 88)
           ]
         ],
         false
@@ -2150,12 +2763,12 @@ export function buildChar(
       name: "center",
       opacity: 0.72,
       points: bezier(
-        v(3, 87),
+        v(3, 90),
         [
           [
-            v(9, 94),
-            v(18, 95),
-            v(26, 92)
+            v(9, 97),
+            v(18, 98),
+            v(26, 95)
           ]
         ],
         false
@@ -2163,14 +2776,14 @@ export function buildChar(
     },
     {
       name: "right",
-      opacity: 0.46,
+      opacity: 0.48,
       points: bezier(
-        v(90, 79),
+        v(90, 81),
         [
           [
-            v(97, 84),
-            v(103, 85),
-            v(106, 81)
+            v(97, 86),
+            v(103, 87),
+            v(106, 83)
           ]
         ],
         false
@@ -2200,44 +2813,57 @@ export function buildChar(
 
   // ==========================================================
   // CROWN HIGHLIGHTS
+  //
+  // r6 follows the revised crown curvature.
+  //
+  // A broad, tapered soft light region and one restrained
+  // specular streak replace the flatter r5 highlight.
   // ==========================================================
+
+  const crownHighlightPoints = bezier(
+    v(-67, -65),
+    [
+      [
+        v(-57, -84),
+        v(-34, -95),
+        v(-10, -95)
+      ],
+      [
+        v(3, -95),
+        v(9, -89),
+        v(-4, -85)
+      ],
+      [
+        v(-24, -81),
+        v(-44, -72),
+        v(-55, -58)
+      ],
+      [
+        v(-63, -48),
+        v(-73, -54),
+        v(-67, -65)
+      ]
+    ]
+  );
 
   const crownHighlight = path(
     "crown-highlight",
     cloth,
-    bezier(
-      v(-65, -65),
-      [
-        [
-          v(-56, -83),
-          v(-34, -92),
-          v(-11, -92)
-        ],
-        [
-          v(1, -92),
-          v(6, -87),
-          v(-5, -83)
-        ],
-        [
-          v(-24, -80),
-          v(-44, -71),
-          v(-54, -57)
-        ],
-        [
-          v(-62, -47),
-          v(-70, -54),
-          v(-65, -65)
-        ]
-      ]
-    ),
+    crownHighlightPoints,
     painted(
       gradient(
-        -49, -92,
-        -35, -49,
+        -51, -95,
+        -36, -50,
         [
           [0.00, C.white],
-          [0.44, alpha(C.white, 0.90)],
-          [1.00, alpha(C.white, 0.16)]
+          [
+            0.42,
+            alpha(C.white, 0.90)
+          ],
+          [
+            1.00,
+            alpha(C.white, 0.12)
+          ]
         ]
       )
     ),
@@ -2251,19 +2877,19 @@ export function buildChar(
     "crown-glint",
     cloth,
     bezier(
-      v(-53, -77),
+      v(-53, -79),
       [
         [
-          v(-41, -87),
-          v(-28, -90),
-          v(-17, -91)
+          v(-42, -88),
+          v(-29, -92),
+          v(-16, -93)
         ]
       ],
       false
     ),
     C.white,
     W.highlight,
-    0.78,
+    0.76,
     {
       clipBy: bodyId
     }
@@ -2272,13 +2898,13 @@ export function buildChar(
   oval(
     "crown-glint-dot",
     cloth,
-    -7,
-    -90,
-    5.2,
-    3.6,
+    -6.5,
+    -92.4,
+    5.0,
+    3.5,
     solid(C.white),
     {
-      opacity: 0.90,
+      opacity: 0.86,
       rotation: -8,
       clipBy: bodyId
     }
@@ -2289,12 +2915,12 @@ export function buildChar(
     cloth,
     -72,
     -48,
-    4.8,
-    13,
+    4.4,
+    12.0,
     solid(C.white),
     {
-      opacity: 0.56,
-      rotation: 26,
+      opacity: 0.48,
+      rotation: 24,
       clipBy: bodyId
     }
   );
@@ -2302,10 +2928,12 @@ export function buildChar(
   // ==========================================================
   // FINAL EXTERIOR OUTLINE
   //
-  // One closed stroke, no internal arm/body seam.
+  // The outline is drawn after the internal volume shading.
   //
-  // Exactly the same anchors, handles, displacement field
-  // and interpolation samples as the base body fill.
+  // Its geometry, field and keyframe sampling are identical
+  // to the main body fill.
+  //
+  // No separate arm outline or attachment seam exists.
   // ==========================================================
 
   const outlineId = addShape({
@@ -2327,6 +2955,10 @@ export function buildChar(
 
   // ==========================================================
   // CHEEKS
+  //
+  // Preserve the soft r5 blush.
+  // Each cheek has a diffuse outer glow, a warm inner core
+  // and two small tapered expression marks.
   // ==========================================================
 
   const cheekCoreIds: string[] = [];
@@ -2347,10 +2979,22 @@ export function buildChar(
           0, 0,
           17, 0,
           [
-            [0.00, alpha(C.blush, 0.68)],
-            [0.35, alpha(C.blush, 0.48)],
-            [0.72, alpha(C.blush, 0.18)],
-            [1.00, alpha(C.blush, 0)]
+            [
+              0.00,
+              alpha(C.blush, 0.67)
+            ],
+            [
+              0.35,
+              alpha(C.blush, 0.47)
+            ],
+            [
+              0.72,
+              alpha(C.blush, 0.17)
+            ],
+            [
+              1.00,
+              alpha(C.blush, 0)
+            ]
           ],
           "radial"
         )
@@ -2386,7 +3030,8 @@ export function buildChar(
     cheekCoreIds.push(core);
 
     for (let i = 0; i < 2; i++) {
-      const x = -3 + i * 5.5;
+      const x =
+        -3 + i * 5.5;
 
       line(
         `cheek-${suffix}-mark-${i}`,
@@ -2404,7 +3049,7 @@ export function buildChar(
         ),
         C.blushDeep,
         W.fine,
-        0.56
+        0.55
       );
     }
   }
@@ -2417,7 +3062,7 @@ export function buildChar(
     v(-9, 2),
     [
       [
-        v(-5.5, -3.3),
+        v(-5.5, -3.6),
         v(1.5, -5),
         v(8, -1)
       ]
@@ -2446,11 +3091,18 @@ export function buildChar(
   // ==========================================================
   // EYES
   //
-  // Keep the successful r4 eye treatment.
+  // The eyes remain glossy and substantial.
   //
-  // The pupil depth layer moves slightly with gaze.
-  // The principal catchlights remain fixed relative
-  // to the eye cavity and upper-left light source.
+  // Layers:
+  // 1. Soft ambient socket.
+  // 2. Dark gradient eye cavity.
+  // 3. Moving inner-depth region.
+  // 4. Lower reflected light.
+  // 5. Large upper-left catchlight.
+  // 6. Small lower-right reflection.
+  // 7. Micro glint.
+  //
+  // All eye components share the same blink transform.
   // ==========================================================
 
   const reflectionShapes: Array<{
@@ -2459,7 +3111,7 @@ export function buildChar(
     delay: number;
   }> = [];
 
-  for (const eye of [
+  const eyeSpecs = [
     {
       name: "left",
       parent: eyeLeft,
@@ -2476,7 +3128,9 @@ export function buildChar(
       height: 33.5,
       delay: 1
     }
-  ]) {
+  ];
+
+  for (const eye of eyeSpecs) {
     const socket = oval(
       `eye-${eye.name}-socket`,
       eye.parent,
@@ -2509,7 +3163,7 @@ export function buildChar(
           6, 18,
           [
             [0.00, C.eyeDark],
-            [0.44, C.eyeDark],
+            [0.43, C.eyeDark],
             [0.73, C.eyeMid],
             [1.00, C.eyeLight]
           ]
@@ -2529,9 +3183,18 @@ export function buildChar(
           -3, -12,
           4, 12,
           [
-            [0.00, alpha(C.eyeDark, 0.76)],
-            [0.65, alpha(C.eyeDark, 0.32)],
-            [1.00, alpha(C.eyeDark, 0)]
+            [
+              0.00,
+              alpha(C.eyeDark, 0.76)
+            ],
+            [
+              0.65,
+              alpha(C.eyeDark, 0.32)
+            ],
+            [
+              1.00,
+              alpha(C.eyeDark, 0)
+            ]
           ]
         )
       ),
@@ -2571,11 +3234,11 @@ export function buildChar(
           [
             [
               0.00,
-              alpha(C.eyeReflection, 0.16)
+              alpha(C.eyeReflection, 0.15)
             ],
             [
               1.00,
-              alpha(C.eyeReflection, 0.56)
+              alpha(C.eyeReflection, 0.58)
             ]
           ]
         )
@@ -2654,6 +3317,9 @@ export function buildChar(
 
   // ==========================================================
   // CLOSED EYELIDS
+  //
+  // Independent curved lid strokes avoid the appearance of
+  // a flattened dark oval during complete eye closure.
   // ==========================================================
 
   const lidLeft = g(
@@ -2709,11 +3375,11 @@ export function buildChar(
   // ==========================================================
   // CONTINUOUS MOUTH MORPH
   //
-  // Four corresponding cubic anchors.
-  // Smile and surprised mouth share identical topology.
+  // A single opaque cavity changes from a small happy smile
+  // to a surprised rounded mouth.
   //
-  // There is only one opaque mouth cavity.
-  // No overlapping translucent mouth silhouettes.
+  // Both expressions share four corresponding cubic anchors.
+  // There is no overlapping translucent second mouth.
   // ==========================================================
 
   const smileStart = v(0, -5.4);
@@ -2721,21 +3387,21 @@ export function buildChar(
   const smileSegments: Segment[] = [
     [
       v(5.5, -5.4),
-      v(12.4, -5.2),
+      v(12.2, -5.2),
       v(11.5, -1)
     ],
     [
-      v(10.3, 4.6),
+      v(10.5, 5.0),
       v(6.2, 9.2),
       v(0, 9.2)
     ],
     [
       v(-6.2, 9.2),
-      v(-10.3, 4.6),
+      v(-10.5, 5.0),
       v(-11.5, -1)
     ],
     [
-      v(-12.4, -5.2),
+      v(-12.2, -5.2),
       v(-5.5, -5.4),
       v(0, -5.4)
     ]
@@ -2745,7 +3411,7 @@ export function buildChar(
 
   const surpriseSegments: Segment[] = [
     [
-      v(5.7, -8.5),
+      v(5.5, -8.5),
       v(8.0, -4.2),
       v(7.0, 1.8)
     ],
@@ -2761,7 +3427,7 @@ export function buildChar(
     ],
     [
       v(-8.0, -4.2),
-      v(-5.7, -8.5),
+      v(-5.5, -8.5),
       v(0, -8.5)
     ]
   ];
@@ -2769,27 +3435,29 @@ export function buildChar(
   const mouthGeometry = (
     amount: number
   ): Point[] => {
-    const t = clamp(amount, 0, 1);
+    const t =
+      clamp(amount, 0, 1);
 
-    const segments = smileSegments.map(
-      (s, i): Segment => [
-        lerpVec(
-          s[0],
-          surpriseSegments[i][0],
-          t
-        ),
-        lerpVec(
-          s[1],
-          surpriseSegments[i][1],
-          t
-        ),
-        lerpVec(
-          s[2],
-          surpriseSegments[i][2],
-          t
-        )
-      ]
-    );
+    const segments =
+      smileSegments.map(
+        (segment, i): Segment => [
+          lerpVec(
+            segment[0],
+            surpriseSegments[i][0],
+            t
+          ),
+          lerpVec(
+            segment[1],
+            surpriseSegments[i][1],
+            t
+          ),
+          lerpVec(
+            segment[2],
+            surpriseSegments[i][2],
+            t
+          )
+        ]
+      );
 
     return bezier(
       lerpVec(
@@ -2801,7 +3469,8 @@ export function buildChar(
     );
   };
 
-  const mouthPoints = mouthGeometry(0);
+  const mouthPoints =
+    mouthGeometry(0);
 
   const mouthId = path(
     "mouth-cavity",
@@ -2859,10 +3528,10 @@ export function buildChar(
   // ==========================================================
   // SPIRIT PARTICLES
   //
-  // Minimal accents only.
-  // Positioned above or below the raised arms.
+  // Minimal decorative accents.
   //
-  // No halo or exterior glow.
+  // They do not contribute to the character's height
+  // diagnostic and are not used to inflate occupancy.
   // ==========================================================
 
   const sparkLeft = g(
@@ -2879,8 +3548,8 @@ export function buildChar(
   const sparkRight = g(
     "spark-right",
     "root",
-    107,
-    -83,
+    108,
+    -82,
     0,
     1,
     1,
@@ -2901,8 +3570,8 @@ export function buildChar(
   const moteRight = g(
     "mote-right",
     "root",
-    116,
-    27,
+    118,
+    29,
     0,
     1,
     1,
@@ -2978,7 +3647,7 @@ export function buildChar(
   sparkle(
     "spark-left-shape",
     sparkLeft,
-    4.6,
+    4.5,
     C.sparkle
   );
 
@@ -2994,8 +3663,8 @@ export function buildChar(
     moteLeft,
     0,
     0,
-    3.8,
-    3.8,
+    3.7,
+    3.7,
     solid(C.sparkle)
   );
 
@@ -3010,7 +3679,7 @@ export function buildChar(
   );
 
   // ==========================================================
-  // PRIMARY FLOATING
+  // PRIMARY FLOATING ANIMATION
   // ==========================================================
 
   cyclic(
@@ -3031,34 +3700,34 @@ export function buildChar(
     swayAngle
   );
 
+  // Reciprocal scaling preserves the projected area
+  // approximately during squash and stretch.
+
   cyclic(
     deform,
     "scaleY",
     stretch
   );
 
-  // Reciprocal scale preserves approximate volume.
-
   cyclic(
     deform,
     "scaleX",
-    (p) => 1 / stretch(p)
+    (p) =>
+      1 / stretch(p)
   );
 
   // ==========================================================
-  // SHIVER
+  // SHIVER ANIMATION
   //
-  // A brief anticipation, reflex blink, damped oscillation
-  // and gradual recovery.
-  //
-  // Hovering continues independently underneath.
+  // The shiver is isolated from the floating layer.
+  // Floating never stops while the reaction occurs.
   // ==========================================================
 
   cyclic(
     shiver,
     "x",
     (p) =>
-      1.80 * shiverWave(
+      1.75 * shiverWave(
         sourceFrame(p)
       ),
     motionSamples
@@ -3068,11 +3737,12 @@ export function buildChar(
     shiver,
     "y",
     (p) => {
-      const f = sourceFrame(p);
+      const f =
+        sourceFrame(p);
 
       return (
         0.65 * shiverWave(f, 1.7)
-        - 0.75 * startled(f)
+        - 0.80 * startled(f)
       );
     },
     motionSamples
@@ -3082,7 +3752,7 @@ export function buildChar(
     shiver,
     "rotation",
     (p) =>
-      0.80 * shiverWave(
+      0.78 * shiverWave(
         sourceFrame(p),
         1.1
       ),
@@ -3099,194 +3769,14 @@ export function buildChar(
   cyclic(
     shiver,
     "scaleX",
-    (p) => 1 / shiverScale(p),
+    (p) =>
+      1 / shiverScale(p),
     motionSamples
   );
 
   // ==========================================================
-  // CUBIC VERTEX DEFORMATION
-  //
-  // Anchors are transformed by the shared displacement field.
-  //
-  // Incoming/outgoing control handles are transformed by
-  // the local Jacobian of the same field.
-  //
-  // Collinear tangent handles remain collinear at each
-  // sampled pose, preserving smooth shoulder transitions.
+  // CUBIC VERTEX ANIMATION
   // ==========================================================
-
-  const deformPoint = (
-    point: Vec,
-    p: number,
-    field: Field
-  ): Vec =>
-    add(
-      point,
-      field(point.x, point.y, p)
-    );
-
-  const transformHandles = (
-    anchor: Vec,
-    inHandle: Vec,
-    outHandle: Vec,
-    p: number,
-    field: Field
-  ): [Vec, Vec] => {
-    const epsilon = 0.05;
-
-    const x0 = deformPoint(
-      v(anchor.x - epsilon, anchor.y),
-      p,
-      field
-    );
-
-    const x1 = deformPoint(
-      v(anchor.x + epsilon, anchor.y),
-      p,
-      field
-    );
-
-    const y0 = deformPoint(
-      v(anchor.x, anchor.y - epsilon),
-      p,
-      field
-    );
-
-    const y1 = deformPoint(
-      v(anchor.x, anchor.y + epsilon),
-      p,
-      field
-    );
-
-    const jxx =
-      (x1.x - x0.x) / (2 * epsilon);
-
-    const jyx =
-      (x1.y - x0.y) / (2 * epsilon);
-
-    const jxy =
-      (y1.x - y0.x) / (2 * epsilon);
-
-    const jyy =
-      (y1.y - y0.y) / (2 * epsilon);
-
-    const apply = (h: Vec): Vec => v(
-      jxx * h.x + jxy * h.y,
-      jyx * h.x + jyy * h.y
-    );
-
-    return [
-      apply(inHandle),
-      apply(outHandle)
-    ];
-  };
-
-  const vertexPose = (
-    point: Point,
-    p: number,
-    field: Field
-  ): VertexPose => {
-    const c = point.cubic;
-
-    if (!c) {
-      throw new Error(
-        "Ghost: flexible vertex is not cubic"
-      );
-    }
-
-    const baseInRotation =
-      c.inRotation ?? c.rotation + 180;
-
-    const baseOutRotation =
-      c.rotation;
-
-    const inHandle = handleVector(
-      baseInRotation,
-      c.inDistance ?? c.distance ?? 0
-    );
-
-    const outHandle = handleVector(
-      baseOutRotation,
-      c.outDistance ?? c.distance ?? 0
-    );
-
-    const anchor = deformPoint(
-      point,
-      p,
-      field
-    );
-
-    const [ih, oh] = transformHandles(
-      point,
-      inHandle,
-      outHandle,
-      p,
-      field
-    );
-
-    const inDistance = length(ih);
-    const outDistance = length(oh);
-
-    return {
-      x: anchor.x,
-      y: anchor.y,
-
-      inRotation:
-        inDistance > 1e-8
-          ? unwrapAngle(
-              angle(ih),
-              baseInRotation
-            )
-          : baseInRotation,
-
-      outRotation:
-        outDistance > 1e-8
-          ? unwrapAngle(
-              angle(oh),
-              baseOutRotation
-            )
-          : baseOutRotation,
-
-      inDistance,
-      outDistance
-    };
-  };
-
-  const rawVertexPose = (
-    point: Point,
-    reference: Point
-  ): VertexPose => {
-    const c = point.cubic;
-    const base = reference.cubic;
-
-    if (!c || !base) {
-      throw new Error(
-        "Ghost: invalid morph vertex"
-      );
-    }
-
-    return {
-      x: point.x,
-      y: point.y,
-
-      inRotation: unwrapAngle(
-        c.inRotation ?? c.rotation + 180,
-        base.inRotation ??
-          base.rotation + 180
-      ),
-
-      outRotation: unwrapAngle(
-        c.rotation,
-        base.rotation
-      ),
-
-      inDistance:
-        c.inDistance ?? c.distance ?? 0,
-
-      outDistance:
-        c.outDistance ?? c.distance ?? 0
-    };
-  };
 
   const vertexProperties = [
     "x",
@@ -3307,77 +3797,100 @@ export function buildChar(
       return undefined;
     }
 
-    const shape = shapeNodes.get(match[1]);
+    const shape =
+      shapeNodes.get(match[1]);
 
     if (!shape) {
       return undefined;
     }
 
-    const subpathIndex = Number(match[2]);
-    const vertexIndex = Number(match[3]);
+    const subpathIndex =
+      Number(match[2]);
+
+    const pointIndex =
+      Number(match[3]);
 
     if (shape.subpaths) {
       return shape
         .subpaths[subpathIndex]
-        ?.points[vertexIndex];
+        ?.points[pointIndex];
     }
 
     if (subpathIndex !== 0) {
       return undefined;
     }
 
-    return shape.points?.[vertexIndex];
-  };
-
-  const applyVertexPose = (
-    point: Point,
-    pose: VertexPose
-  ): void => {
-    point.x = round(pose.x);
-    point.y = round(pose.y);
-
-    point.cubic = {
-      rotation: round(pose.outRotation),
-      inRotation: round(pose.inRotation),
-      inDistance: round(pose.inDistance),
-      outDistance: round(pose.outDistance)
-    };
-
-    delete point.radius;
+    return shape.points?.[pointIndex];
   };
 
   const animateVertex = (
     target: string,
-    poseAt: (p: number) => VertexPose,
+    poseAt: (phase: number) => VertexPose,
     sampleFrames: number[]
   ): void => {
-    const actual = resolveVertex(target);
+    const point =
+      resolveVertex(target);
 
-    if (!actual) {
+    if (!point) {
       throw new Error(
         `Ghost: missing vertex ${target}`
       );
     }
 
+    const cache =
+      new Map<number, VertexPose>();
+
+    const cachedPose = (
+      p: number
+    ): VertexPose => {
+      const key =
+        Math.round(p * 100000000);
+
+      const cached =
+        cache.get(key);
+
+      if (cached) {
+        return cached;
+      }
+
+      const pose =
+        poseAt(p);
+
+      cache.set(key, pose);
+
+      return pose;
+    };
+
     applyVertexPose(
-      actual,
-      poseAt(0)
+      point,
+      cachedPose(0)
     );
+
+    const sampledPoses =
+      sampleFrames.map((f) =>
+        cachedPose(
+          phaseAt(f)
+        )
+      );
 
     for (const property of vertexProperties) {
       let min = Infinity;
       let max = -Infinity;
 
-      for (const f of sampleFrames) {
-        const value =
-          poseAt(phaseAt(f))[property];
+      for (const pose of sampledPoses) {
+        min = Math.min(
+          min,
+          pose[property]
+        );
 
-        min = Math.min(min, value);
-        max = Math.max(max, value);
+        max = Math.max(
+          max,
+          pose[property]
+        );
       }
 
-      // Omit genuinely constant properties.
-      // Body fill and outline use identical thresholds.
+      // Constant properties need no animation track.
+      // Their static values have already been synchronized.
 
       if (max - min < 0.00001) {
         continue;
@@ -3386,7 +3899,8 @@ export function buildChar(
       cyclic(
         target,
         property,
-        (p) => poseAt(p)[property],
+        (p) =>
+          cachedPose(p)[property],
         sampleFrames
       );
     }
@@ -3394,46 +3908,22 @@ export function buildChar(
 
   for (const item of flexiblePaths) {
     for (
-      let index = 0;
-      index < item.points.length;
-      index++
+      let i = 0;
+      i < item.points.length;
+      i++
     ) {
-      const point = item.points[index];
-
-      const target =
-        `${item.target}#p0_${index}`;
-
-      const cache =
-        new Map<number, VertexPose>();
-
-      const poseAt = (
-        p: number
-      ): VertexPose => {
-        const key = Math.round(
-          p * 100000000
-        );
-
-        const existing = cache.get(key);
-
-        if (existing) {
-          return existing;
-        }
-
-        const pose = vertexPose(
-          point,
-          p,
-          item.field
-        );
-
-        cache.set(key, pose);
-
-        return pose;
-      };
+      const point =
+        item.points[i];
 
       animateVertex(
-        target,
-        poseAt,
-        motionSamples
+        `${item.target}#p0_${i}`,
+        (p) =>
+          deformVertex(
+            point,
+            p,
+            item.field
+          ),
+        geometrySamples
       );
     }
   }
@@ -3441,16 +3931,19 @@ export function buildChar(
   // ==========================================================
   // FACE FOLLOW-THROUGH
   //
-  // Small motion relative to the main body.
-  // All facial components share the same face transform.
+  // Subtle inertia, not large independent facial movement.
+  //
+  // Every facial feature shares the face group, preventing
+  // the eyes, cheeks and mouth from drifting apart.
   // ==========================================================
 
   cyclic(
     face,
     "x",
     (p) =>
-      0.42 * Math.sin(p - 0.87),
-    uniformSamples(12)
+      0.42 * Math.sin(
+        p - 0.87
+      )
   );
 
   cyclic(
@@ -3458,24 +3951,25 @@ export function buildChar(
     "y",
     (p) =>
       -15
-      + 0.68 * Math.sin(
-        2 * p - 1.06
-      ),
-    uniformSamples(12)
+      + 0.72 * Math.sin(
+        2 * p - 1.10
+      )
   );
 
   cyclic(
     face,
     "rotation",
     (p) =>
-      -0.28 * Math.sin(
-        2 * p - 0.54
-      ),
-    uniformSamples(12)
+      -0.30 * Math.sin(
+        2 * p - 0.56
+      )
   );
 
   // ==========================================================
   // GAZE
+  //
+  // Small, intermittent changes in attention.
+  // The main catchlights stay attached to the eye cavity.
   // ==========================================================
 
   const gazeX: MotionKey[] = [
@@ -3572,19 +4066,24 @@ export function buildChar(
   // ==========================================================
   // BLINKING
   //
-  // Three separate blinks:
+  // Three nonuniform blinks.
   //
-  // 54–72:
-  //   relaxed natural blink
+  // Relaxed blink:
+  //   54–60: closure
+  //   60–62: closed hold
+  //   62–72: reopening
   //
-  // 135–170:
-  //   reflex blink and surprised recovery
+  // Reflex blink:
+  //   135–141: closure
+  //   141–143: closed hold
+  //   143–154: reopening and small overshoot
   //
-  // 224–244:
-  //   relaxed recovery blink
+  // Recovery blink:
+  //   224–230: closure
+  //   230–232: closed hold
+  //   232–244: reopening
   //
-  // Closure is faster than reopening.
-  // The right eye follows the left by one base frame.
+  // The right eye follows by one source frame.
   // ==========================================================
 
   const blinkKeys = (
@@ -3593,25 +4092,25 @@ export function buildChar(
     [0, 1, EASE.hold],
 
     [54 + delay, 1, EASE.close],
-    [57 + delay, 0.42, EASE.accelerate],
+    [57 + delay, 0.38, EASE.accelerate],
     [60 + delay, 0.055, EASE.hold],
     [62 + delay, 0.055, EASE.open],
-    [66 + delay, 0.76, EASE.settle],
+    [66 + delay, 0.72, EASE.settle],
     [72 + delay, 1, EASE.hold],
 
     [135 + delay, 1, EASE.close],
-    [138 + delay, 0.32, EASE.accelerate],
+    [138 + delay, 0.30, EASE.accelerate],
     [141 + delay, 0.045, EASE.hold],
     [143 + delay, 0.045, EASE.open],
-    [149 + delay, 1.04, EASE.settle],
-    [154 + delay, 1.09, EASE.smooth],
-    [170 + delay, 1, EASE.hold],
+    [149 + delay, 0.98, EASE.settle],
+    [154 + delay, 1.08, EASE.smooth],
+    [171 + delay, 1, EASE.hold],
 
     [224 + delay, 1, EASE.close],
-    [227 + delay, 0.43, EASE.accelerate],
+    [227 + delay, 0.40, EASE.accelerate],
     [230 + delay, 0.055, EASE.hold],
     [232 + delay, 0.055, EASE.open],
-    [237 + delay, 0.76, EASE.settle],
+    [237 + delay, 0.72, EASE.settle],
     [244 + delay, 1, EASE.hold],
 
     [288, 1]
@@ -3623,19 +4122,19 @@ export function buildChar(
     [0, 1, EASE.hold],
 
     [54 + delay, 1, EASE.smooth],
-    [60 + delay, 1.045, EASE.hold],
-    [62 + delay, 1.045, EASE.open],
+    [60 + delay, 1.04, EASE.hold],
+    [62 + delay, 1.04, EASE.open],
     [72 + delay, 1, EASE.hold],
 
     [135 + delay, 1, EASE.smooth],
-    [141 + delay, 1.045, EASE.hold],
-    [143 + delay, 1.045, EASE.open],
-    [154 + delay, 0.975, EASE.settle],
-    [170 + delay, 1, EASE.hold],
+    [141 + delay, 1.04, EASE.hold],
+    [143 + delay, 1.04, EASE.open],
+    [154 + delay, 0.978, EASE.settle],
+    [171 + delay, 1, EASE.hold],
 
     [224 + delay, 1, EASE.smooth],
-    [230 + delay, 1.045, EASE.hold],
-    [232 + delay, 1.045, EASE.open],
+    [230 + delay, 1.04, EASE.hold],
+    [232 + delay, 1.04, EASE.open],
     [244 + delay, 1, EASE.hold],
 
     [288, 1]
@@ -3680,7 +4179,8 @@ export function buildChar(
       blinkWidth(delay)
     );
 
-    const opacity = openEyeOpacity(delay);
+    const opacity =
+      openEyeOpacity(delay);
 
     tr(
       eye,
@@ -3728,7 +4228,9 @@ export function buildChar(
     tr(
       reflection.target,
       "opacity",
-      reflectionKeys(reflection.delay).map(
+      reflectionKeys(
+        reflection.delay
+      ).map(
         ([f, value, easing]): MotionKey => [
           f,
           value * reflection.opacity,
@@ -3739,11 +4241,11 @@ export function buildChar(
   }
 
   // ==========================================================
-  // BROW EXPRESSIONS
+  // EYEBROW EXPRESSIONS
   //
-  // Curious lift before first blink.
-  // Asymmetric startled expression.
-  // Slow relaxation after the shiver.
+  // Curious lift before the first blink.
+  // Asymmetric raised brows during the reflex.
+  // Delayed relaxation after the shiver.
   // ==========================================================
 
   for (const [brow, side, delay] of [
@@ -3757,42 +4259,51 @@ export function buildChar(
         [0, 0, EASE.hold],
 
         [25 + delay, 0, EASE.smooth],
+
         [
           37 + delay,
           side * 3.8,
           EASE.settle
         ],
+
         [
           51 + delay,
           side * 2.1,
           EASE.smooth
         ],
+
         [75 + delay, 0, EASE.hold],
 
-        [121 + delay, 0, EASE.smooth],
+        [120 + delay, 0, EASE.smooth],
+
         [
           136 + delay,
           side * 9.8,
           EASE.decelerate
         ],
+
         [
           149 + delay,
           side * 7,
           EASE.smooth
         ],
+
         [
-          167 + delay,
+          168 + delay,
           side * 3.6,
           EASE.settle
         ],
-        [196 + delay, 0, EASE.hold],
+
+        [198 + delay, 0, EASE.hold],
 
         [213 + delay, 0, EASE.smooth],
+
         [
           224 + delay,
           side * 2.6,
           EASE.settle
         ],
+
         [246 + delay, 0, EASE.hold],
 
         [288, 0]
@@ -3806,30 +4317,36 @@ export function buildChar(
         [0, -34, EASE.hold],
 
         [25 + delay, -34, EASE.smooth],
+
         [
           37 + delay,
           side < 0 ? -36.1 : -35.2,
           EASE.settle
         ],
+
         [75 + delay, -34, EASE.hold],
 
-        [121 + delay, -34, EASE.smooth],
+        [120 + delay, -34, EASE.smooth],
+
         [
           137 + delay,
           side < 0 ? -38.8 : -38.2,
           EASE.decelerate
         ],
+
         [
           151 + delay,
           -37.2,
           EASE.smooth
         ],
+
         [
           174 + delay,
           -35,
           EASE.settle
         ],
-        [196 + delay, -34, EASE.hold],
+
+        [198 + delay, -34, EASE.hold],
 
         [288, -34]
       ]
@@ -3837,19 +4354,21 @@ export function buildChar(
   }
 
   // ==========================================================
-  // MOUTH ANIMATION
+  // MOUTH MORPH ANIMATION
   // ==========================================================
 
   const surpriseAmount = (
     p: number
   ): number => {
-    const f = sourceFrame(p);
+    const f =
+      sourceFrame(p);
 
     return (
-      smootherstep((f - 123) / 15)
-      * (
+      smootherstep(
+        (f - 123) / 15
+      ) * (
         1 - smootherstep(
-          (f - 157) / 35
+          (f - 157) / 39
         )
       )
     );
@@ -3861,21 +4380,27 @@ export function buildChar(
   const mouthPointsAt = (
     p: number
   ): Point[] => {
-    const key = Math.round(
-      p * 100000000
-    );
+    const key =
+      Math.round(
+        p * 100000000
+      );
 
-    const cached = mouthCache.get(key);
+    const cached =
+      mouthCache.get(key);
 
     if (cached) {
       return cached;
     }
 
-    const points = mouthGeometry(
-      surpriseAmount(p)
-    );
+    const points =
+      mouthGeometry(
+        surpriseAmount(p)
+      );
 
-    mouthCache.set(key, points);
+    mouthCache.set(
+      key,
+      points
+    );
 
     return points;
   };
@@ -3901,8 +4426,10 @@ export function buildChar(
     "scaleX",
     (p) =>
       1
-      + 0.035 * Math.sin(2 * p - 0.2)
-      + 0.022 * shiverWave(
+      + 0.032 * Math.sin(
+        2 * p - 0.2
+      )
+      + 0.020 * shiverWave(
         sourceFrame(p),
         2
       ),
@@ -3914,7 +4441,9 @@ export function buildChar(
     "scaleY",
     (p) =>
       1
-      - 0.020 * Math.sin(2 * p - 0.2)
+      - 0.020 * Math.sin(
+        2 * p - 0.2
+      )
       + 0.035 * startled(
         sourceFrame(p)
       )
@@ -3929,7 +4458,8 @@ export function buildChar(
     mouth,
     "y",
     (p) =>
-      23 + 1.6 * surpriseAmount(p),
+      23
+      + 1.6 * surpriseAmount(p),
     motionSamples
   );
 
@@ -3995,6 +4525,18 @@ export function buildChar(
 
   cyclic(
     tongueLight,
+    "scaleX",
+    (p) =>
+      lerp(
+        1,
+        0.74,
+        surpriseAmount(p)
+      ),
+    motionSamples
+  );
+
+  cyclic(
+    tongueLight,
     "opacity",
     (p) =>
       lerp(
@@ -4019,18 +4561,21 @@ export function buildChar(
       [
         [0, 15, EASE.hold],
 
-        [126 + delay, 15, EASE.smooth],
+        [124 + delay, 15, EASE.smooth],
+
         [
           144 + delay,
           13.6,
           EASE.decelerate
         ],
+
         [
           163 + delay,
           14.1,
           EASE.settle
         ],
-        [196 + delay, 15, EASE.hold],
+
+        [198 + delay, 15, EASE.hold],
 
         [288, 15]
       ]
@@ -4042,18 +4587,21 @@ export function buildChar(
       [
         [0, 1, EASE.hold],
 
-        [126 + delay, 1, EASE.smooth],
+        [124 + delay, 1, EASE.smooth],
+
         [
           144 + delay,
-          0.91,
+          0.92,
           EASE.decelerate
         ],
+
         [
           164 + delay,
           0.96,
           EASE.settle
         ],
-        [196 + delay, 1, EASE.hold],
+
+        [198 + delay, 1, EASE.hold],
 
         [288, 1]
       ]
@@ -4067,10 +4615,10 @@ export function buildChar(
       [
         [0, 0.75, EASE.hold],
 
-        [128, 0.75, EASE.smooth],
-        [148, 0.92, EASE.decelerate],
-        [178, 0.85, EASE.settle],
-        [211, 0.75, EASE.hold],
+        [126, 0.75, EASE.smooth],
+        [148, 0.91, EASE.decelerate],
+        [178, 0.84, EASE.settle],
+        [212, 0.75, EASE.hold],
 
         [288, 0.75]
       ]
@@ -4080,63 +4628,87 @@ export function buildChar(
   // ==========================================================
   // SHADOW ANIMATION
   //
-  // Higher ghost:
-  // broad and soft shadow.
+  // Ground position stays fixed vertically.
   //
-  // Lower ghost:
-  // narrower and denser shadow.
+  // As the ghost rises, the shadow broadens and fades.
+  // As the ghost approaches the ground, the shadow becomes
+  // slightly narrower and more concentrated.
   //
-  // Ground Y remains fixed.
+  // A radial falloff avoids the hard ellipse rings of r5.
   // ==========================================================
 
   const altitude = (
     p: number
-  ): number => clamp(
-    (-floatY(p) + 2) / 14,
-    0,
-    1
-  );
+  ): number =>
+    clamp(
+      (-floatY(p) + 2) / 15,
+      0,
+      1
+    );
 
   cyclic(
     shadow,
     "x",
-    (p) => floatX(p) * 0.86
+    (p) =>
+      floatX(p) * 0.86
   );
 
   cyclic(
     shadow,
     "scaleX",
     (p) =>
-      0.93 + 0.15 * altitude(p)
+      0.93
+      + 0.14 * altitude(p)
   );
 
   cyclic(
     shadow,
     "scaleY",
     (p) =>
-      0.94 + 0.10 * altitude(p)
+      0.94
+      + 0.10 * altitude(p)
   );
 
   cyclic(
     shadow,
     "opacity",
     (p) =>
-      0.98 - 0.24 * altitude(p)
+      1
+      - 0.18 * altitude(p)
+  );
+
+  cyclic(
+    shadowSoft,
+    "opacity",
+    (p) =>
+      0.96
+      - 0.12 * altitude(p)
+  );
+
+  cyclic(
+    shadowCore,
+    "opacity",
+    (p) =>
+      1
+      - 0.38 * altitude(p)
   );
 
   // ==========================================================
-  // SUBTLE INTERNAL LIGHT RESPONSE
+  // INTERNAL LIGHT RESPONSE
+  //
+  // Light changes remain restrained.
+  // They reinforce volume instead of drawing attention away
+  // from the silhouette and expression.
   // ==========================================================
 
   cyclic(
     crownHighlight,
     "opacity",
     (p) =>
-      0.88
-      + 0.035 * Math.sin(
+      0.89
+      + 0.028 * Math.sin(
         2 * p - 0.38
-      ),
-    uniformSamples(12)
+      )
   );
 
   cyclic(
@@ -4144,10 +4716,9 @@ export function buildChar(
     "opacity",
     (p) =>
       0.76
-      + 0.045 * Math.sin(
+      + 0.040 * Math.sin(
         2 * p - 1.22
-      ),
-    uniformSamples(12)
+      )
   );
 
   cyclic(
@@ -4155,17 +4726,16 @@ export function buildChar(
     "opacity",
     (p) =>
       0.84
-      + 0.025 * Math.sin(
+      + 0.022 * Math.sin(
         2 * p - 0.90
-      ),
-    uniformSamples(12)
+      )
   );
 
   // ==========================================================
   // PARTICLE ANIMATION
   //
-  // Each particle resets position only while invisible.
-  // All tracks close at their original values.
+  // Particle resets occur only while fully invisible.
+  // All tracks begin and end at identical values.
   // ==========================================================
 
   const particle = (
@@ -4179,15 +4749,21 @@ export function buildChar(
     peak: number,
     baseRotation = 0
   ): void => {
-    const span = end - start;
+    const span =
+      end - start;
 
     const fadeIn =
-      Math.round(start + span * 0.25);
+      Math.round(
+        start + span * 0.25
+      );
 
     const fadeOut =
-      Math.round(start + span * 0.68);
+      Math.round(
+        start + span * 0.68
+      );
 
-    const reset = end + 3;
+    const reset =
+      end + 3;
 
     tr(
       target,
@@ -4196,11 +4772,13 @@ export function buildChar(
         [0, 0, EASE.hold],
         [start, 0, EASE.decelerate],
         [fadeIn, peak, EASE.smooth],
+
         [
           fadeOut,
           peak * 0.62,
           EASE.accelerate
         ],
+
         [end, 0, EASE.hold],
         [288, 0]
       ]
@@ -4234,14 +4812,30 @@ export function buildChar(
       target,
       "rotation",
       [
-        [0, baseRotation, EASE.hold],
-        [start, baseRotation, EASE.smooth],
+        [
+          0,
+          baseRotation,
+          EASE.hold
+        ],
+
+        [
+          start,
+          baseRotation,
+          EASE.smooth
+        ],
+
         [
           end,
           baseRotation + 24,
           EASE.hold
         ],
-        [reset, baseRotation, EASE.hold],
+
+        [
+          reset,
+          baseRotation,
+          EASE.hold
+        ],
+
         [288, baseRotation]
       ]
     );
@@ -4283,12 +4877,12 @@ export function buildChar(
 
   particle(
     sparkRight,
-    107,
-    -83,
+    108,
+    -82,
     181,
     265,
     15,
-    2,
+    1,
     0.81,
     9
   );
@@ -4301,13 +4895,13 @@ export function buildChar(
     153,
     20,
     1,
-    0.63
+    0.62
   );
 
   particle(
     moteRight,
-    116,
-    27,
+    118,
+    29,
     105,
     194,
     13,
@@ -4318,14 +4912,15 @@ export function buildChar(
   // ==========================================================
   // FRAME-ZERO SYNCHRONIZATION
   //
-  // Static geometry must match the first animation frame.
+  // Synchronize all initial transforms and vertex values.
   //
-  // This prevents the character jumping when idle playback
-  // begins after the artboard has already been displayed.
+  // The static scene and the first animation frame must
+  // represent the same pose.
   // ==========================================================
 
   for (const track of tracks) {
-    const first = track.keyframes[0];
+    const first =
+      track.keyframes[0];
 
     if (
       !first ||
@@ -4333,20 +4928,20 @@ export function buildChar(
       typeof first.value !== "number"
     ) {
       throw new Error(
-        `Ghost: invalid initial key ${track.target}`
+        `Ghost: invalid initial key ${track.target}.${track.property}`
       );
     }
 
-    const value = first.value;
+    const value =
+      first.value;
 
     if (track.target.includes("#p")) {
-      const point = resolveVertex(
-        track.target
-      );
+      const point =
+        resolveVertex(track.target);
 
       if (!point || !point.cubic) {
         throw new Error(
-          `Ghost: unresolved vertex ${track.target}`
+          `Ghost: missing initial vertex ${track.target}`
         );
       }
 
@@ -4381,18 +4976,19 @@ export function buildChar(
 
         default:
           throw new Error(
-            `Ghost: invalid vertex property ${track.property}`
+            `Ghost: unsupported vertex property ${track.property}`
           );
       }
 
       continue;
     }
 
-    const node = nodes.get(track.target);
+    const node =
+      nodes.get(track.target);
 
     if (!node) {
       throw new Error(
-        `Ghost: unresolved node ${track.target}`
+        `Ghost: missing initial node ${track.target}`
       );
     }
 
@@ -4422,13 +5018,12 @@ export function buildChar(
         break;
 
       case "width": {
-        const shape = shapeNodes.get(
-          track.target
-        );
+        const shape =
+          shapeNodes.get(track.target);
 
         if (!shape) {
           throw new Error(
-            "Ghost: width target is not a shape"
+            "Ghost: invalid width target"
           );
         }
 
@@ -4437,13 +5032,12 @@ export function buildChar(
       }
 
       case "height": {
-        const shape = shapeNodes.get(
-          track.target
-        );
+        const shape =
+          shapeNodes.get(track.target);
 
         if (!shape) {
           throw new Error(
-            "Ghost: height target is not a shape"
+            "Ghost: invalid height target"
           );
         }
 
@@ -4453,160 +5047,361 @@ export function buildChar(
 
       default:
         throw new Error(
-          `Ghost: unsupported property ${track.property}`
+          `Ghost: unsupported transform property ${track.property}`
         );
     }
   }
 
   // ==========================================================
-  // HEIGHT DIAGNOSTIC
+  // CHARACTER HEIGHT DIAGNOSTIC
   //
   // Requirement:
-  // Character bounding-box height / canvas height >= 0.55.
+  //   Character bounding-box height / canvas height >= 0.55.
   //
-  // No filled-area calculation.
-  // No shadow or particle contribution.
+  // The calculation uses the actual cubic silhouette.
+  // Neither shadow nor particles contribute.
   //
-  // Evaluate sampled cubic geometry over the full loop.
-  // The diagnostic uses the nominal 256-unit coordinate
-  // system and assumes the caller's root has unit scale.
+  // Evaluate every source frame of the loop using the
+  // analytical deformation and transform functions.
   //
-  // This is a geometric approximation, not a raster test.
+  // This is a nominal geometry diagnostic. It does not
+  // replace measurement of the actual runtime raster.
   // ==========================================================
 
-  const nominalHeight = 256;
+  const nominalCanvasHeight = 256;
   const requiredHeightRatio = 0.55;
 
   let minimumHeightRatio = Infinity;
+  let maximumHeightRatio = -Infinity;
+
+  let globalMinX = Infinity;
+  let globalMaxX = -Infinity;
+
+  let globalMinY = Infinity;
+  let globalMaxY = -Infinity;
 
   for (
     let f = 0;
     f <= BASE_DURATION;
-    f += 3
+    f++
   ) {
-    const p = phaseAt(f);
+    const p =
+      phaseAt(f);
 
-    const animatedPoints = bodyPoints.map(
-      (point): Point => {
-        const pose = vertexPose(
-          point,
-          p,
-          bodyField
-        );
+    const animatedPoints =
+      bodyPoints.map((point) =>
+        pointFromPose(
+          deformVertex(
+            point,
+            p,
+            bodyField
+          )
+        )
+      );
 
-        return {
-          x: pose.x,
-          y: pose.y,
-          cubic: {
-            rotation: pose.outRotation,
-            inRotation: pose.inRotation,
-            inDistance: pose.inDistance,
-            outDistance: pose.outDistance
-          }
-        };
-      }
-    );
-
-    const samples = sampleContour(
-      animatedPoints,
-      16
-    );
+    const samples =
+      sampleContour(
+        animatedPoints,
+        16
+      );
 
     const sy =
-      stretch(p) * shiverScale(p);
+      stretch(p) *
+      shiverScale(p);
 
-    const sx = 1 / sy;
+    const sx =
+      1 / sy;
+
+    const shiverRotation =
+      0.78 * shiverWave(
+        f,
+        1.1
+      );
 
     const rotation = (
       swayAngle(p)
-      + 0.80 * shiverWave(f, 1.1)
+      + shiverRotation
     ) * DEG;
 
-    const c = Math.cos(rotation);
-    const s = Math.sin(rotation);
+    const c =
+      Math.cos(rotation);
+
+    const s =
+      Math.sin(rotation);
+
+    const swayRadians =
+      swayAngle(p) * DEG;
+
+    const localShakeX =
+      1.75 * shiverWave(f);
+
+    const localShakeY =
+      0.65 * shiverWave(f, 1.7)
+      - 0.80 * startled(f);
+
+    const tx =
+      floatX(p)
+      + localShakeX * Math.cos(swayRadians)
+      - localShakeY * Math.sin(swayRadians);
+
+    const ty =
+      floatY(p)
+      + localShakeX * Math.sin(swayRadians)
+      + localShakeY * Math.cos(swayRadians);
+
+    let minX = Infinity;
+    let maxX = -Infinity;
 
     let minY = Infinity;
     let maxY = -Infinity;
 
     for (const point of samples) {
+      const x =
+        point.x * sx * c
+        - point.y * sy * s
+        + tx;
+
       const y =
         point.x * sx * s
-        + point.y * sy * c;
+        + point.y * sy * c
+        + ty;
+
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
 
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
     }
 
     const heightRatio =
-      (maxY - minY) / nominalHeight;
+      (maxY - minY) /
+      nominalCanvasHeight;
 
-    minimumHeightRatio = Math.min(
-      minimumHeightRatio,
-      heightRatio
-    );
+    minimumHeightRatio =
+      Math.min(
+        minimumHeightRatio,
+        heightRatio
+      );
+
+    maximumHeightRatio =
+      Math.max(
+        maximumHeightRatio,
+        heightRatio
+      );
+
+    globalMinX =
+      Math.min(
+        globalMinX,
+        minX
+      );
+
+    globalMaxX =
+      Math.max(
+        globalMaxX,
+        maxX
+      );
+
+    globalMinY =
+      Math.min(
+        globalMinY,
+        minY
+      );
+
+    globalMaxY =
+      Math.max(
+        globalMaxY,
+        maxY
+      );
   }
 
   if (
-    !Number.isFinite(minimumHeightRatio) ||
-    minimumHeightRatio < requiredHeightRatio
+    !Number.isFinite(
+      minimumHeightRatio
+    ) ||
+    !Number.isFinite(
+      maximumHeightRatio
+    ) ||
+    minimumHeightRatio <
+      requiredHeightRatio
   ) {
     throw new Error(
-      "Ghost: character height below 55%"
+      "Ghost: silhouette height below required 55%"
     );
   }
 
-  // ==========================================================
-  // ARM GEOMETRY DIAGNOSTIC
+  // Keep the main silhouette inside the nominal artboard.
   //
-  // Confirm that the authored arm span is not reduced
-  // to a small rounded protrusion.
+  // The tolerance accounts for sampled cubic extrema and
+  // the small exterior outline width.
   //
-  // Each arm's exposed contour is defined directly by its
-  // root, tip and outer edge, with no overlapping body.
-  //
-  // The diagnostic uses the undeformed anchor geometry.
-  // ==========================================================
+  // A caller applying additional root scaling must perform
+  // its own final artboard-boundary measurement.
 
-  const rightUpperRoot = bodyPoints[3];
-  const rightTip = bodyPoints[5];
-  const rightLowerRoot = bodyPoints[8];
+  const nominalHalfSize = 128;
+  const geometryTolerance = 2.5;
 
-  const leftLowerRoot = bodyPoints[17];
-  const leftTip = bodyPoints[20];
-  const leftUpperRoot = bodyPoints[22];
-
-  const rightArmSpan = length(
-    sub(rightTip, rightLowerRoot)
-  );
-
-  const leftArmSpan = length(
-    sub(leftTip, leftLowerRoot)
-  );
-
-  const rightArmExtension =
-    rightTip.x - rightUpperRoot.x;
-
-  const leftArmExtension =
-    leftUpperRoot.x - leftTip.x;
+  const geometryLimit =
+    nominalHalfSize +
+    geometryTolerance;
 
   if (
-    rightArmSpan < 45 ||
-    leftArmSpan < 45 ||
-    rightArmExtension < 25 ||
-    leftArmExtension < 25
+    globalMinX < -geometryLimit ||
+    globalMaxX > geometryLimit ||
+    globalMinY < -geometryLimit ||
+    globalMaxY > geometryLimit
   ) {
     throw new Error(
-      "Ghost: raised arms are undersized"
+      "Ghost: animated silhouette exceeds nominal canvas"
     );
   }
 
   // ==========================================================
-  // BODY FILL / OUTLINE CONSISTENCY
+  // ARM GEOMETRY DIAGNOSTICS
   //
-  // Both paths must be geometrically identical.
+  // Prevent a later revision from accidentally reverting
+  // the arms into short ear-like protrusions.
   //
-  // Their deformation fields and sampling schedules are
-  // identical by construction.
+  // The span is measured from the tip to the lower root.
+  // The extension is measured relative to the shoulder.
+  //
+  // This checks the actual authored arm geometry, rather
+  // than the size of a hidden or overlapping arm shape.
+  // ==========================================================
+
+  const rightShoulder =
+    bodyPoints[3];
+
+  const rightUpperRoot =
+    bodyPoints[4];
+
+  const rightTip =
+    bodyPoints[6];
+
+  const rightOuterTip =
+    bodyPoints[7];
+
+  const rightLowerRoot =
+    bodyPoints[10];
+
+  const leftLowerRoot =
+    bodyPoints[20];
+
+  const leftOuterTip =
+    bodyPoints[23];
+
+  const leftTip =
+    bodyPoints[24];
+
+  const leftUpperRoot =
+    bodyPoints[26];
+
+  const leftShoulder =
+    bodyPoints[27];
+
+  const rightSpan =
+    length(
+      sub(
+        rightTip,
+        rightLowerRoot
+      )
+    );
+
+  const leftSpan =
+    length(
+      sub(
+        leftTip,
+        leftLowerRoot
+      )
+    );
+
+  const rightExtension =
+    rightOuterTip.x -
+    rightShoulder.x;
+
+  const leftExtension =
+    leftShoulder.x -
+    leftOuterTip.x;
+
+  const rightRootExtension =
+    rightOuterTip.x -
+    rightUpperRoot.x;
+
+  const leftRootExtension =
+    leftUpperRoot.x -
+    leftOuterTip.x;
+
+  if (
+    rightSpan < 50 ||
+    leftSpan < 50 ||
+    rightExtension < 28 ||
+    leftExtension < 28 ||
+    rightRootExtension < 22 ||
+    leftRootExtension < 22
+  ) {
+    throw new Error(
+      "Ghost: long raised arm geometry was lost"
+    );
+  }
+
+  // ==========================================================
+  // TANGENT CONTINUITY DIAGNOSTIC
+  //
+  // Every main contour anchor must have collinear incoming
+  // and outgoing handles pointing in opposite directions.
+  //
+  // This checks G1 continuity of the authored silhouette.
+  // It does not claim mathematically uniform curvature.
+  // ==========================================================
+
+  for (let i = 0; i < bodyPoints.length; i++) {
+    const point =
+      bodyPoints[i];
+
+    const cubic =
+      point.cubic;
+
+    if (!cubic) {
+      throw new Error(
+        `Ghost: missing main cubic vertex ${i}`
+      );
+    }
+
+    const incoming =
+      cubic.inRotation ??
+      cubic.rotation + 180;
+
+    const expected =
+      cubic.rotation + 180;
+
+    const difference =
+      Math.abs(
+        unwrapAngle(
+          incoming,
+          expected
+        ) - expected
+      );
+
+    if (difference > 0.0001) {
+      throw new Error(
+        `Ghost: discontinuous silhouette tangent ${i}`
+      );
+    }
+
+    if (
+      (cubic.inDistance ?? 0) <= 0 ||
+      (cubic.outDistance ?? 0) <= 0
+    ) {
+      throw new Error(
+        `Ghost: degenerate silhouette handle ${i}`
+      );
+    }
+  }
+
+  // ==========================================================
+  // FILL / OUTLINE CONSISTENCY
+  //
+  // The external fill and outline must share identical
+  // geometry and animation schedules.
   // ==========================================================
 
   const actualBody =
@@ -4618,29 +5413,37 @@ export function buildChar(
   if (
     !actualBody ||
     !actualOutline ||
-    actualBody.length !== actualOutline.length
+    actualBody.length !==
+      actualOutline.length
   ) {
     throw new Error(
-      "Ghost: body/outline topology mismatch"
+      "Ghost: fill/outline topology mismatch"
     );
   }
 
-  for (let i = 0; i < actualBody.length; i++) {
-    const a = actualBody[i];
-    const b = actualOutline[i];
+  for (
+    let i = 0;
+    i < actualBody.length;
+    i++
+  ) {
+    const a =
+      actualBody[i];
+
+    const b =
+      actualOutline[i];
 
     if (
       Math.abs(a.x - b.x) > 1e-5 ||
       Math.abs(a.y - b.y) > 1e-5
     ) {
       throw new Error(
-        "Ghost: body/outline anchor mismatch"
+        "Ghost: fill/outline anchor mismatch"
       );
     }
 
     if (!a.cubic || !b.cubic) {
       throw new Error(
-        "Ghost: missing cubic contour handles"
+        "Ghost: missing fill/outline handles"
       );
     }
 
@@ -4649,24 +5452,101 @@ export function buildChar(
 
     if (
       Math.abs(
-        ac.rotation - bc.rotation
+        ac.rotation -
+        bc.rotation
       ) > 1e-5 ||
+
       Math.abs(
-        (ac.inRotation ?? 0)
-        - (bc.inRotation ?? 0)
+        (ac.inRotation ?? 0) -
+        (bc.inRotation ?? 0)
       ) > 1e-5 ||
+
       Math.abs(
-        (ac.inDistance ?? 0)
-        - (bc.inDistance ?? 0)
+        (ac.inDistance ?? 0) -
+        (bc.inDistance ?? 0)
       ) > 1e-5 ||
+
       Math.abs(
-        (ac.outDistance ?? 0)
-        - (bc.outDistance ?? 0)
+        (ac.outDistance ?? 0) -
+        (bc.outDistance ?? 0)
       ) > 1e-5
     ) {
       throw new Error(
-        "Ghost: body/outline handle mismatch"
+        "Ghost: fill/outline handle mismatch"
       );
+    }
+  }
+
+  // Verify that both animated paths contain the same
+  // property tracks and keyframe values.
+
+  const trackMap = new Map<string, TrackSpec>(
+    tracks.map((track) => [
+      `${track.target}.${track.property}`,
+      track
+    ])
+  );
+
+  for (
+    let i = 0;
+    i < bodyPoints.length;
+    i++
+  ) {
+    for (const property of vertexProperties) {
+      const fillTrack =
+        trackMap.get(
+          `${bodyId}#p0_${i}.${property}`
+        );
+
+      const outlineTrack =
+        trackMap.get(
+          `${outlineId}#p0_${i}.${property}`
+        );
+
+      if (
+        Boolean(fillTrack) !==
+        Boolean(outlineTrack)
+      ) {
+        throw new Error(
+          "Ghost: fill/outline animation mismatch"
+        );
+      }
+
+      if (!fillTrack || !outlineTrack) {
+        continue;
+      }
+
+      if (
+        fillTrack.keyframes.length !==
+        outlineTrack.keyframes.length
+      ) {
+        throw new Error(
+          "Ghost: fill/outline key count mismatch"
+        );
+      }
+
+      for (
+        let k = 0;
+        k < fillTrack.keyframes.length;
+        k++
+      ) {
+        const a =
+          fillTrack.keyframes[k];
+
+        const b =
+          outlineTrack.keyframes[k];
+
+        if (
+          a.frame !== b.frame ||
+          a.value !== b.value ||
+          JSON.stringify(a.easing) !==
+            JSON.stringify(b.easing)
+        ) {
+          throw new Error(
+            "Ghost: fill/outline keyframe mismatch"
+          );
+        }
+      }
     }
   }
 
@@ -4674,9 +5554,12 @@ export function buildChar(
   // STRUCTURAL VALIDATION
   // ==========================================================
 
-  if (duration < 240 || duration > 300) {
+  if (
+    duration < 240 ||
+    duration > 300
+  ) {
     throw new Error(
-      "Ghost: invalid animation duration"
+      "Ghost: animation duration outside 240–300 frames"
     );
   }
 
@@ -4789,18 +5672,19 @@ export function buildChar(
       );
     }
 
-    const paths = shape.subpaths
-      ? shape.subpaths.map(
-          (subpath) => subpath.points
-        )
-      : shape.points
-        ? [shape.points]
-        : [];
+    const paths =
+      shape.subpaths
+        ? shape.subpaths.map(
+            (subpath) => subpath.points
+          )
+        : shape.points
+          ? [shape.points]
+          : [];
 
     for (const points of paths) {
       if (points.length < 2) {
         throw new Error(
-          `Ghost: insufficient vertices ${shape.id}`
+          `Ghost: insufficient path vertices ${shape.id}`
         );
       }
 
@@ -4814,30 +5698,35 @@ export function buildChar(
           );
         }
 
-        if (!point.cubic) {
+        const cubic =
+          point.cubic;
+
+        if (!cubic) {
           throw new Error(
             `Ghost: non-cubic path ${shape.id}`
           );
         }
 
-        const c = point.cubic;
-
         if (
-          !Number.isFinite(c.rotation) ||
+          !Number.isFinite(
+            cubic.rotation
+          ) ||
           (
-            c.inRotation !== undefined &&
-            !Number.isFinite(c.inRotation)
+            cubic.inRotation !== undefined &&
+            !Number.isFinite(
+              cubic.inRotation
+            )
           )
         ) {
           throw new Error(
-            `Ghost: invalid handle angle ${shape.id}`
+            `Ghost: invalid cubic angle ${shape.id}`
           );
         }
 
         for (const distance of [
-          c.distance,
-          c.inDistance,
-          c.outDistance
+          cubic.distance,
+          cubic.inDistance,
+          cubic.outDistance
         ]) {
           if (
             distance !== undefined &&
@@ -4847,7 +5736,7 @@ export function buildChar(
             )
           ) {
             throw new Error(
-              `Ghost: invalid handle length ${shape.id}`
+              `Ghost: invalid cubic handle ${shape.id}`
             );
           }
         }
@@ -4855,12 +5744,14 @@ export function buildChar(
     }
 
     if (shape.fill?.gradient) {
-      let previous = -Infinity;
+      let previous =
+        -Infinity;
 
       for (
         const stop of shape.fill.gradient.stops
       ) {
-        const position = stop.position ?? 0;
+        const position =
+          stop.position ?? 0;
 
         if (
           !Number.isFinite(position) ||
@@ -4869,7 +5760,7 @@ export function buildChar(
           position < previous
         ) {
           throw new Error(
-            `Ghost: invalid gradient ${shape.id}`
+            `Ghost: invalid gradient stop ${shape.id}`
           );
         }
 
@@ -4881,18 +5772,18 @@ export function buildChar(
   // ==========================================================
   // ANIMATION VALIDATION
   //
-  // Check:
-  // - Valid targets
-  // - Strictly increasing integer frames
-  // - Finite values
-  // - Valid opacity and dimensions
-  // - Valid cubic handles
-  // - Identical first/last values
-  // - Valid custom Bézier easing
+  // - Valid animation targets.
+  // - Ordered integer frame indices.
+  // - Finite numeric values.
+  // - Valid opacity and scale ranges.
+  // - Nonnegative cubic handle lengths.
+  // - Matching first and last values.
+  // - Valid custom cubic easing definitions.
   // ==========================================================
 
   for (const track of tracks) {
-    const keys = track.keyframes;
+    const keys =
+      track.keyframes;
 
     const label =
       `${track.target}.${track.property}`;
@@ -4915,8 +5806,11 @@ export function buildChar(
       );
     }
 
-    const first = keys[0];
-    const last = keys[keys.length - 1];
+    const first =
+      keys[0];
+
+    const last =
+      keys[keys.length - 1];
 
     if (
       first.frame !== 0 ||
@@ -4930,15 +5824,22 @@ export function buildChar(
     if (
       typeof first.value !== "number" ||
       typeof last.value !== "number" ||
-      Math.abs(first.value - last.value) > 1e-6
+      Math.abs(
+        first.value - last.value
+      ) > 1e-6
     ) {
       throw new Error(
         `Ghost: discontinuous loop ${label}`
       );
     }
 
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
+    for (
+      let i = 0;
+      i < keys.length;
+      i++
+    ) {
+      const key =
+        keys[i];
 
       if (
         !Number.isInteger(key.frame) ||
@@ -4946,7 +5847,7 @@ export function buildChar(
         key.frame > duration
       ) {
         throw new Error(
-          `Ghost: invalid frame ${label}`
+          `Ghost: invalid keyframe index ${label}`
         );
       }
 
@@ -4955,7 +5856,7 @@ export function buildChar(
         key.frame <= keys[i - 1].frame
       ) {
         throw new Error(
-          `Ghost: unordered keys ${label}`
+          `Ghost: unordered keyframes ${label}`
         );
       }
 
@@ -4964,7 +5865,7 @@ export function buildChar(
         !Number.isFinite(key.value)
       ) {
         throw new Error(
-          `Ghost: invalid value ${label}`
+          `Ghost: invalid keyframe value ${label}`
         );
       }
 
@@ -5003,7 +5904,7 @@ export function buildChar(
         key.value < 0
       ) {
         throw new Error(
-          `Ghost: invalid animated handle ${label}`
+          `Ghost: invalid animated cubic handle ${label}`
         );
       }
 
@@ -5011,7 +5912,8 @@ export function buildChar(
         if (
           key.easing.length !== 4 ||
           !key.easing.every(
-            (n) => Number.isFinite(n)
+            (value) =>
+              Number.isFinite(value)
           ) ||
           key.easing[0] < 0 ||
           key.easing[0] > 1 ||
@@ -5019,7 +5921,7 @@ export function buildChar(
           key.easing[2] > 1
         ) {
           throw new Error(
-            `Ghost: invalid easing ${label}`
+            `Ghost: invalid cubic easing ${label}`
           );
         }
       }
@@ -5028,6 +5930,10 @@ export function buildChar(
 
   // ==========================================================
   // FINAL ANIMATION
+  //
+  // A single looping idle animation contains hovering,
+  // secondary cloth motion, gaze, irregular blinks,
+  // a startled reaction, damped shiver and recovery.
   // ==========================================================
 
   animations.push({
