@@ -2,35 +2,34 @@
 // rive-mcp by ODU33104. Original vector character.
 // See LICENSE and AGENTS.md.
 //
-// Round 4
-// Base commit: ebbe3f0
-// Base blob: 53f7b288a7c3a3cb0b4387d01a97cbc25ecdd045
+// Round 5
+// Base commit: 1f97404
+// Base blob: 9b6aa26ed3d58025ae954c7139e943114cde2a28
 //
-// Design:
-// - Milk-tea fur, pink inner ears, mint ribbon.
-// - Long asymmetric ears, rounded cheeks, large hind feet.
-// - Preserve the original seated bunny character.
+// Round 4 の主要な cubic Bezier の輪郭と配色を維持。
+// アニメーションの演技、跳躍、接地、視線、鼻、耳を改善。
+// 接地影のグラデーションを簡略化し、粒状の縁を抑える。
+// 耳の変形は全レイヤーに共通の変位場を適用する。
+// 頂点参照と許可プロパティを生成時に検証する。
 //
-// Improvements:
-// - Rebuild major silhouettes using explicit cubic control points.
-// - Subdivide curves with De Casteljau without changing their geometry.
-// - Preserve independent incoming/outgoing handles where necessary.
-// - Use smooth curvature for ears, forehead, cheeks and feet.
-// - Avoid disconnected haunch shading and excessive internal outlines.
-// - Improve gaze, nose twitch, smile and eyelid coordination.
-// - Two hops with anticipation, contact squash and delayed recovery.
-// - Apply a shared deformation field to all ear layers.
-// - Validate every animated vertex against actual path topology.
-//
-// Animation:
 // 288 frames / 60 fps / 4.8 seconds at speed=1.
 //
-// Verification:
-// GitHub source and writer vertex constraints inspected.
-// Compilation and runtime rendering of this revision are not verified.
-// No changes have been written to GitHub.
+// 実装上の判断:
+// - Round 4 の造形を基本としてコードを整理。
+// - 跳躍の予備動作を短くし、空中と接地の差を明確化。
+// - 全身を機械的に左右移動させず、その場で跳ねる演技に変更。
+// - 閉眼は専用の曲線と目の縮小を組み合わせる。
+// - 頂点トラックの不要な増加を抑制。
+//
+// GitHub の Round 4 ソースは確認済み。
+// 本修正版のコンパイルおよびランタイム描画は未検証。
+// GitHub への書き込みは行っていない。
 
-import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
+import type {
+  SceneSpec,
+  ShapeSpec,
+  TrackSpec,
+} from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
 type Fill = NonNullable<ShapeSpec["fill"]>;
@@ -57,7 +56,12 @@ type Vec = {
   y: number;
 };
 
-type Cubic = readonly [Vec, Vec, Vec, Vec];
+type Cubic = readonly [
+  Vec,
+  Vec,
+  Vec,
+  Vec,
+];
 
 type Segment = readonly [
   c1x: number,
@@ -87,9 +91,9 @@ const E = {
   hold: "hold" as Ease,
 };
 
-// ------------------------------------------------------------
-// 01. Numeric and geometric helpers
-// ------------------------------------------------------------
+// ============================================================
+// 01. Numeric helpers
+// ============================================================
 
 function clamp(
   value: number,
@@ -107,8 +111,15 @@ function mix(
   const t = clamp(amount, 0, 1);
 
   return "#" + [1, 3, 5].map((i) => {
-    const x = Number.parseInt(a.slice(i, i + 2), 16);
-    const y = Number.parseInt(b.slice(i, i + 2), 16);
+    const x = Number.parseInt(
+      a.slice(i, i + 2),
+      16,
+    );
+
+    const y = Number.parseInt(
+      b.slice(i, i + 2),
+      16,
+    );
 
     return Math.round(x + (y - x) * t)
       .toString(16)
@@ -128,7 +139,10 @@ function lerp(a: Vec, b: Vec, t: number): Vec {
 }
 
 function distance(a: Vec, b: Vec): number {
-  return Math.hypot(b.x - a.x, b.y - a.y);
+  return Math.hypot(
+    b.x - a.x,
+    b.y - a.y,
+  );
 }
 
 function direction(a: Vec, b: Vec): number {
@@ -142,8 +156,24 @@ function angleDifference(
   a: number,
   b: number,
 ): number {
-  return ((a - b + 540) % 360) - 180;
+  return (
+    ((a - b + 180) % 360 + 360) % 360
+  ) - 180;
 }
+
+function smootherStep(u: number): number {
+  const t = clamp(u, 0, 1);
+
+  return t * t * t *
+    (t * (t * 6 - 15) + 10);
+}
+
+// ============================================================
+// 02. Cubic Bezier geometry
+//
+// Round 4 で改善した明示的な cubic 曲線を維持する。
+// De Casteljau 分割は曲線の元の形状を変更しない。
+// ============================================================
 
 function splitCubic(
   curve: Cubic,
@@ -157,7 +187,6 @@ function splitCubic(
 
   const d = lerp(a, b, t);
   const e = lerp(b, c, t);
-
   const m = lerp(d, e, t);
 
   return [
@@ -182,20 +211,25 @@ function subdivide(
     return;
   }
 
-  const [left, right] = splitCubic(curve, 0.5);
+  const [left, right] = splitCubic(
+    curve,
+    0.5,
+  );
 
-  subdivide(left, output, maxLength, depth + 1);
-  subdivide(right, output, maxLength, depth + 1);
+  subdivide(
+    left,
+    output,
+    maxLength,
+    depth + 1,
+  );
+
+  subdivide(
+    right,
+    output,
+    maxLength,
+    depth + 1,
+  );
 }
-
-// Convert explicit cubic segments into writer-compatible vertices.
-//
-// When incoming and outgoing tangents are collinear,
-// use a mirrored/asymmetric cubic vertex.
-//
-// When they are not collinear, preserve both actual directions
-// using a detached cubic vertex instead of silently changing
-// the original curve.
 
 function curvesToPoints(
   curves: readonly Cubic[],
@@ -205,7 +239,11 @@ function curvesToPoints(
   const segments: Cubic[] = [];
 
   for (const curve of curves) {
-    subdivide(curve, segments, maxLength);
+    subdivide(
+      curve,
+      segments,
+      maxLength,
+    );
   }
 
   if (segments.length === 0) {
@@ -225,7 +263,10 @@ function curvesToPoints(
 
     const p = current[0];
 
-    const outDistance = distance(p, current[1]);
+    const outDistance = distance(
+      p,
+      current[1],
+    );
 
     const inDistance = previous
       ? distance(p, previous[2])
@@ -237,24 +278,30 @@ function curvesToPoints(
         ? direction(previous[2], p)
         : direction(p, current[3]);
 
-    const inAngle = previous && inDistance > 1e-7
-      ? direction(p, previous[2])
-      : outAngle + 180;
+    const inAngle =
+      previous && inDistance > 1e-7
+        ? direction(p, previous[2])
+        : outAngle + 180;
 
     const detached =
       inDistance > 1e-7 &&
       outDistance > 1e-7 &&
       Math.abs(
-        angleDifference(inAngle, outAngle + 180),
+        angleDifference(
+          inAngle,
+          outAngle + 180,
+        ),
       ) > 0.0001;
 
     result.push({
       x: p.x,
       y: p.y,
+
       cubic: {
         rotation: outAngle,
         inDistance,
         outDistance,
+
         ...(detached
           ? { inRotation: inAngle }
           : {}),
@@ -263,17 +310,25 @@ function curvesToPoints(
   }
 
   if (!closed) {
-    const last = segments[segments.length - 1]!;
+    const last =
+      segments[segments.length - 1]!;
+
     const p = last[3];
-    const inDistance = distance(p, last[2]);
+
+    const inDistance = distance(
+      p,
+      last[2],
+    );
 
     result.push({
       x: p.x,
       y: p.y,
+
       cubic: {
         rotation: inDistance > 1e-7
           ? direction(last[2], p)
           : direction(last[0], p),
+
         inDistance,
         outDistance: 0,
       },
@@ -283,11 +338,6 @@ function curvesToPoints(
   return result;
 }
 
-// Explicit SVG-style cubic path builder.
-//
-// Unlike automatic corner rounding, every segment has
-// independently authored control points.
-
 function bezier(
   start: XY,
   commands: readonly Segment[],
@@ -296,7 +346,10 @@ function bezier(
 ): Point[] {
   const curves: Cubic[] = [];
 
-  const first = vec(start[0], start[1]);
+  const first = vec(
+    start[0],
+    start[1],
+  );
 
   let current = first;
 
@@ -317,17 +370,21 @@ function bezier(
     current = end;
   }
 
-  if (closed && distance(first, current) > 1e-6) {
+  if (
+    closed &&
+    distance(first, current) > 1e-6
+  ) {
     throw new Error(
-      "Bunny: closed cubic path must return to its start",
+      "Bunny: closed cubic path must return to start",
     );
   }
 
-  return curvesToPoints(curves, closed, maxLength);
+  return curvesToPoints(
+    curves,
+    closed,
+    maxLength,
+  );
 }
-
-// Smooth path helper for secondary highlights and details.
-// Main silhouettes use explicit bezier() geometry.
 
 function organic(
   vertices: readonly XY[],
@@ -339,7 +396,7 @@ function organic(
 
   if (n < 2) {
     throw new Error(
-      "Bunny: organic path requires two or more vertices",
+      "Bunny: insufficient organic path vertices",
     );
   }
 
@@ -398,7 +455,9 @@ function organic(
 
   const curves: Cubic[] = [];
 
-  const count = closed ? n : n - 1;
+  const count = closed
+    ? n
+    : n - 1;
 
   for (let i = 0; i < count; i++) {
     const a = points[i]!;
@@ -432,7 +491,8 @@ function mirrorX(
           cubic: {
             ...p.cubic,
 
-            rotation: 180 - p.cubic.rotation,
+            rotation:
+              180 - p.cubic.rotation,
 
             ...(p.cubic.inRotation !== undefined
               ? {
@@ -446,9 +506,9 @@ function mirrorX(
   }));
 }
 
-// ------------------------------------------------------------
-// 02. Paint helpers
-// ------------------------------------------------------------
+// ============================================================
+// 03. Paint helpers
+// ============================================================
 
 function linear(
   light: string,
@@ -508,9 +568,9 @@ function radial(
   };
 }
 
-// ------------------------------------------------------------
-// 03. Vertex topology and property validation
-// ------------------------------------------------------------
+// ============================================================
+// 04. Vertex topology validation
+// ============================================================
 
 function getSubpaths(
   shape: ShapeSpec,
@@ -520,7 +580,9 @@ function getSubpaths(
   }
 
   if (shape.subpaths !== undefined) {
-    return shape.subpaths.map((s) => s.points);
+    return shape.subpaths.map(
+      (subpath) => subpath.points,
+    );
   }
 
   return shape.points
@@ -562,7 +624,10 @@ function supportsVertexProperty(
   point: Point,
   property: string,
 ): boolean {
-  if (property === "x" || property === "y") {
+  if (
+    property === "x" ||
+    property === "y"
+  ) {
     return true;
   }
 
@@ -635,12 +700,17 @@ function vertexTarget(
 
   if (
     !point ||
-    !supportsVertexProperty(point, property)
+    !supportsVertexProperty(
+      point,
+      property,
+    )
   ) {
     return undefined;
   }
 
-  return `${shape.id}#p${subpathIndex}_${pointIndex}`;
+  return (
+    `${shape.id}#p${subpathIndex}_${pointIndex}`
+  );
 }
 
 function validateVertexTarget(
@@ -663,13 +733,54 @@ function validateVertexTarget(
 
   return (
     point !== undefined &&
-    supportsVertexProperty(point, property)
+    supportsVertexProperty(
+      point,
+      property,
+    )
   );
 }
 
-// ------------------------------------------------------------
-// 04. Character entry point
-// ------------------------------------------------------------
+// ============================================================
+// 05. Animation helpers
+// ============================================================
+
+function drive(
+  source: readonly Key[],
+  base: number,
+  amplitude: number,
+): Key[] {
+  return source.map(
+    ([frame, value, easing]): Key => [
+      frame,
+      base + value * amplitude,
+      easing,
+    ],
+  );
+}
+
+function delay(
+  source: readonly Key[],
+  frames: number,
+): Key[] {
+  return source.map(
+    ([frame, value, easing]): Key => [
+      frame === 0 || frame === END
+        ? frame
+        : clamp(
+            frame + frames,
+            1,
+            END - 1,
+          ),
+
+      value,
+      easing,
+    ],
+  );
+}
+
+// ============================================================
+// 06. Character entry point
+// ============================================================
 
 export function buildChar(
   scene: SceneSpec,
@@ -685,11 +796,14 @@ export function buildChar(
 
   const dark = theme === "dark";
 
-  // Original hand-authored palette.
-
   const C = {
-    ink: dark ? "#443148" : "#49343E",
-    inkSoft: dark ? "#795565" : "#89636A",
+    ink: dark
+      ? "#443148"
+      : "#49343E",
+
+    inkSoft: dark
+      ? "#795565"
+      : "#89636A",
 
     furLight: "#FFF5E6",
     fur: "#F1D8BC",
@@ -703,11 +817,9 @@ export function buildChar(
 
     pinkLight: "#FFD3D5",
     pink: "#EFA0AB",
-    pinkDark: "#CF778E",
     pinkDeep: "#B96882",
 
     blush: "#F1A1AF",
-    blushLight: "#FFD1CA",
 
     eye: "#382938",
     iris: "#79505C",
@@ -723,7 +835,9 @@ export function buildChar(
     ribbon: "#72B7AB",
     ribbonDark: "#418F8D",
 
-    shadow: dark ? "#100B18" : "#856476",
+    shadow: dark
+      ? "#100B18"
+      : "#856476",
   };
 
   const accent =
@@ -865,42 +979,101 @@ export function buildChar(
       points,
       closed: false,
       opacity,
-      stroke: stroke(thickness, color),
+      stroke: stroke(
+        thickness,
+        color,
+      ),
     });
   };
 
-  // ----------------------------------------------------------
-  // 05. Hierarchy and framing
+  // ==========================================================
+  // 07. Hierarchy
   //
-  // Keep the original visual proportions.
-  // Height occupancy remains the relevant framing criterion.
-  // The hop pivot is located at the ground contact point.
-  // ----------------------------------------------------------
+  // layout: 固定のフレーミング
+  // hop: 地面を基準とする全身の跳躍
+  // body: 胴体と前足
+  // head: 頭部と耳、表情、首元のリボン
+  //
+  // 影は hop の外側に置く。
+  // ==========================================================
 
-  g("bunny-shadow", "root", -3, 105);
+  g(
+    "bunny-shadow",
+    "root",
+    -3,
+    105,
+  );
 
-  g("bunny-layout", "root", -3, 103, {
-    scaleX: 1.035,
-    scaleY: 0.97,
-  });
+  g(
+    "bunny-layout",
+    "root",
+    -3,
+    103,
+    {
+      scaleX: 1.035,
+      scaleY: 0.97,
+    },
+  );
 
-  g("bunny-hop", "bunny-layout");
+  g(
+    "bunny-hop",
+    "bunny-layout",
+  );
 
-  g("bunny-tail", "bunny-hop", 47, -45);
-  g("bunny-body", "bunny-hop", 0, -43);
+  g(
+    "bunny-tail",
+    "bunny-hop",
+    47,
+    -45,
+  );
 
-  g("bunny-foot-L", "bunny-hop", -28, -12);
-  g("bunny-foot-R", "bunny-hop", 28, -12);
+  g(
+    "bunny-body",
+    "bunny-hop",
+    0,
+    -43,
+  );
 
-  g("bunny-head", "bunny-hop", -3, -103);
+  g(
+    "bunny-foot-L",
+    "bunny-hop",
+    -28,
+    -12,
+  );
 
-  g("bunny-ear-R", "bunny-head", 25, -34, {
-    rotation: 17,
-  });
+  g(
+    "bunny-foot-R",
+    "bunny-hop",
+    28,
+    -12,
+  );
 
-  g("bunny-ear-L", "bunny-head", -25, -34, {
-    rotation: -13,
-  });
+  g(
+    "bunny-head",
+    "bunny-hop",
+    -3,
+    -103,
+  );
+
+  g(
+    "bunny-ear-R",
+    "bunny-head",
+    25,
+    -34,
+    {
+      rotation: 17,
+    },
+  );
+
+  g(
+    "bunny-ear-L",
+    "bunny-head",
+    -25,
+    -34,
+    {
+      rotation: -13,
+    },
+  );
 
   for (const [suffix, side] of SIDES) {
     g(
@@ -922,7 +1095,9 @@ export function buildChar(
       "bunny-head",
       side * 23,
       -1,
-      { opacity: 0 },
+      {
+        opacity: 0,
+      },
     );
 
     g(
@@ -951,40 +1126,80 @@ export function buildChar(
       "bunny-body",
       side * 24,
       -7,
-      { rotation: -side * 9 },
+      {
+        rotation: -side * 9,
+      },
     );
   }
 
-  g("bunny-sniff", "bunny-head", 0, 19);
-  g("bunny-nose", "bunny-sniff", 0, -3);
-  g("bunny-mouth", "bunny-sniff", 0, 4);
+  g(
+    "bunny-sniff",
+    "bunny-head",
+    0,
+    19,
+  );
 
-  g("bunny-ribbon", "bunny-head", 3, 39);
-  g("bunny-ribbon-tail", "bunny-ribbon", 3, 3);
+  g(
+    "bunny-nose",
+    "bunny-sniff",
+    0,
+    -3,
+  );
 
-  // ----------------------------------------------------------
-  // 06. Ground shadow
-  // ----------------------------------------------------------
+  g(
+    "bunny-mouth",
+    "bunny-sniff",
+    0,
+    4,
+  );
 
-  const shadowWide = dark ? 0.16 : 0.13;
-  const shadowMid = dark ? 0.22 : 0.14;
-  const shadowContact = dark ? 0.32 : 0.22;
+  g(
+    "bunny-ribbon",
+    "bunny-head",
+    3,
+    39,
+  );
+
+  g(
+    "bunny-ribbon-tail",
+    "bunny-ribbon",
+    3,
+    3,
+  );
+
+  // ==========================================================
+  // 08. Ground shadow
+  //
+  // Round 4 の画像で見られた粒状の影の縁に対し、
+  // 透明色を含む radial gradient を使用しない。
+  //
+  // 低不透明度の楕円を重ね、柔らかな接地影を作る。
+  // ==========================================================
+
+  const shadowWide = dark ? 0.075 : 0.065;
+  const shadowSoft = dark ? 0.11 : 0.085;
+  const shadowMid = dark ? 0.17 : 0.12;
+  const shadowContact = dark ? 0.3 : 0.21;
 
   oval(
     "bunny-shadow-wide",
     "bunny-shadow",
     0, 0,
-    154, 21,
+    154, 20,
     C.shadow,
     {
-      fill: paint(
-        radial(
-          C.shadow,
-          dark ? "#00100B18" : "#00856476",
-          77,
-        ),
-      ),
       opacity: shadowWide,
+    },
+  );
+
+  oval(
+    "bunny-shadow-soft",
+    "bunny-shadow",
+    0, -0.5,
+    145, 16,
+    C.shadow,
+    {
+      opacity: shadowSoft,
     },
   );
 
@@ -992,9 +1207,11 @@ export function buildChar(
     "bunny-shadow-mid",
     "bunny-shadow",
     0, -1,
-    130, 12,
+    130, 11,
     C.shadow,
-    { opacity: shadowMid },
+    {
+      opacity: shadowMid,
+    },
   );
 
   oval(
@@ -1003,14 +1220,16 @@ export function buildChar(
     0, -3,
     109, 6,
     C.shadow,
-    { opacity: shadowContact },
+    {
+      opacity: shadowContact,
+    },
   );
 
-  // ----------------------------------------------------------
-  // 07. Cotton tail
+  // ==========================================================
+  // 09. Cotton tail
   //
-  // Continuous rounded lobes rather than angular tufts.
-  // ----------------------------------------------------------
+  // Round 4 の輪郭を維持。
+  // ==========================================================
 
   const tail = bezier(
     [-19, 7],
@@ -1039,6 +1258,7 @@ export function buildChar(
           C.cream,
         ),
       ),
+
       stroke: stroke(),
     },
   );
@@ -1057,7 +1277,9 @@ export function buildChar(
       ],
     ),
     C.creamLight,
-    { opacity: 0.74 },
+    {
+      opacity: 0.74,
+    },
   );
 
   line(
@@ -1077,11 +1299,9 @@ export function buildChar(
     0.35,
   );
 
-  // ----------------------------------------------------------
-  // 08. Body
-  //
-  // Broad continuous body with controlled shoulder curvature.
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 10. Body
+  // ==========================================================
 
   const body = bezier(
     [0, -39],
@@ -1122,7 +1342,9 @@ export function buildChar(
       ],
     ),
     C.furDeep,
-    { opacity: 0.12 },
+    {
+      opacity: 0.12,
+    },
   );
 
   path(
@@ -1139,7 +1361,9 @@ export function buildChar(
       ],
     ),
     C.cream,
-    { fill: creamPaint(62, 59) },
+    {
+      fill: creamPaint(62, 59),
+    },
   );
 
   path(
@@ -1156,14 +1380,14 @@ export function buildChar(
       ],
     ),
     C.creamLight,
-    { opacity: 0.36 },
+    {
+      opacity: 0.36,
+    },
   );
 
-  // ----------------------------------------------------------
-  // 09. Haunch shading
-  //
-  // Integrated tonal shapes replace hard overlapping outlines.
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 11. Haunch shading
+  // ==========================================================
 
   const haunch = bezier(
     [-6, -16],
@@ -1204,6 +1428,7 @@ export function buildChar(
             C.furMid,
           ),
         ),
+
         opacity: 0.82,
       },
     );
@@ -1235,13 +1460,13 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 10. Hind feet
+  // ==========================================================
+  // 12. Hind feet
   //
-  // Rebuild using continuous rounded cubic curves.
-  // The lower edge has a slight curvature rather than a long,
-  // flat polygon-like segment.
-  // ----------------------------------------------------------
+  // Round 4 の滑らかな足裏を維持。
+  // 足の頂点上の最大 y は 12。
+  // 接地アニメーションではこの値を利用する。
+  // ==========================================================
 
   const foot = bezier(
     [-27, 1],
@@ -1299,7 +1524,9 @@ export function buildChar(
       0, 0,
       footShade,
       C.furDeep,
-      { opacity: 0.16 },
+      {
+        opacity: 0.16,
+      },
     );
 
     path(
@@ -1308,7 +1535,9 @@ export function buildChar(
       -2, -1,
       footHighlight,
       C.furLight,
-      { opacity: 0.7 },
+      {
+        opacity: 0.7,
+      },
     );
 
     for (let i = 0; i < 2; i++) {
@@ -1336,14 +1565,11 @@ export function buildChar(
     }
   }
 
-  // ----------------------------------------------------------
-  // 11. Long ears
+  // ==========================================================
+  // 13. Ears
   //
-  // Explicit long cubic segments produce rounded tips,
-  // gradual taper and continuous side contours.
-  //
-  // All ear details use the same local coordinate system.
-  // ----------------------------------------------------------
+  // Round 4 の外耳・内耳の主曲線をそのまま維持する。
+  // ==========================================================
 
   const earOuterL = bezier(
     [-11, 10],
@@ -1404,14 +1630,15 @@ export function buildChar(
 
     const outerHeight = left ? 88 : 77;
     const innerHeight = left ? 69 : 58;
-
     const tipY = left ? -74 : -63;
 
     path(
       `bunny-ear-silhouette-${suffix}`,
       parent,
       0, 0,
-      left ? earOuterL : earOuterR,
+      left
+        ? earOuterL
+        : earOuterR,
       C.fur,
       {
         fill: furPaint(
@@ -1419,6 +1646,7 @@ export function buildChar(
           outerHeight,
           -outerHeight * 0.36,
         ),
+
         stroke: stroke(),
       },
     );
@@ -1427,7 +1655,9 @@ export function buildChar(
       `bunny-ear-inner-${suffix}`,
       parent,
       0, 0,
-      left ? earInnerL : earInnerR,
+      left
+        ? earInnerL
+        : earInnerR,
       C.pink,
       {
         fill: paint(
@@ -1440,6 +1670,7 @@ export function buildChar(
             -innerHeight * 0.4,
           ),
         ),
+
         stroke: stroke(
           W.detail,
           C.furDeep,
@@ -1454,9 +1685,21 @@ export function buildChar(
       bezier(
         [-12, -10],
         [
-          [-16, -27, -15, tipY + 25, -9, tipY + 12],
-          [-6, tipY + 6, -3, tipY + 4, 0, tipY + 4],
-          [-6, tipY + 12, -10, tipY + 27, -11, -31],
+          [
+            -16, -27,
+            -15, tipY + 25,
+            -9, tipY + 12,
+          ],
+          [
+            -6, tipY + 6,
+            -3, tipY + 4,
+            0, tipY + 4,
+          ],
+          [
+            -6, tipY + 12,
+            -10, tipY + 27,
+            -11, -31,
+          ],
           [-12, -21, -9, -13, -9, -10],
           [-9, -7, -11, -7, -12, -10],
         ],
@@ -1464,7 +1707,9 @@ export function buildChar(
         3.5,
       ),
       C.creamLight,
-      { opacity: 0.72 },
+      {
+        opacity: 0.72,
+      },
     );
 
     path(
@@ -1474,16 +1719,30 @@ export function buildChar(
       bezier(
         [-5, tipY + 21],
         [
-          [-3, tipY + 13, 3, tipY + 11, 6, tipY + 19],
-          [9, tipY + 29, 7, -30, 4, -22],
+          [
+            -3, tipY + 13,
+            3, tipY + 11,
+            6, tipY + 19,
+          ],
+          [
+            9, tipY + 29,
+            7, -30,
+            4, -22,
+          ],
           [2, -17, -1, -18, -3, -24],
-          [-7, -34, -8, tipY + 30, -5, tipY + 21],
+          [
+            -7, -34,
+            -8, tipY + 30,
+            -5, tipY + 21,
+          ],
         ],
         true,
         3.5,
       ),
       C.pinkLight,
-      { opacity: 0.48 },
+      {
+        opacity: 0.48,
+      },
     );
 
     path(
@@ -1499,7 +1758,9 @@ export function buildChar(
         ],
       ),
       C.pinkDeep,
-      { opacity: 0.16 },
+      {
+        opacity: 0.16,
+      },
     );
 
     line(
@@ -1520,14 +1781,11 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 12. Head silhouette
+  // ==========================================================
+  // 14. Head
   //
-  // Four principal curves replace many short, manually angled
-  // segments around the forehead and cheeks.
-  //
-  // Each principal junction has matching tangent direction.
-  // ----------------------------------------------------------
+  // Round 4 の滑らかな額と頬を維持。
+  // ==========================================================
 
   const head = bezier(
     [0, -45],
@@ -1570,7 +1828,9 @@ export function buildChar(
       ],
     ),
     C.furDeep,
-    { opacity: 0.13 },
+    {
+      opacity: 0.13,
+    },
   );
 
   path(
@@ -1587,7 +1847,9 @@ export function buildChar(
       ],
     ),
     C.creamLight,
-    { opacity: 0.38 },
+    {
+      opacity: 0.38,
+    },
   );
 
   oval(
@@ -1614,9 +1876,9 @@ export function buildChar(
     },
   );
 
-  // ----------------------------------------------------------
-  // 13. Face mask and cheeks
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 15. Face mask and cheeks
+  // ==========================================================
 
   path(
     "bunny-face-mask",
@@ -1684,6 +1946,7 @@ export function buildChar(
             14,
           ),
         ),
+
         opacity: 0.58,
         rotation: -side * 8,
       },
@@ -1703,6 +1966,7 @@ export function buildChar(
             11,
           ),
         ),
+
         opacity: 0.76,
         rotation: -side * 8,
       },
@@ -1721,14 +1985,12 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 14. Eyes and eyelids
+  // ==========================================================
+  // 16. Eyes and eyelids
   //
-  // The white of the eye provides sufficient clearance for gaze.
-  // The iris, pupil and specular highlights move together.
-  //
-  // Closed eyelids remain separate paths.
-  // ----------------------------------------------------------
+  // 白目・虹彩の基本形状は Round 4 を維持。
+  // 視線、目の開き方、閉眼曲線を独立して制御する。
+  // ==========================================================
 
   const brow = bezier(
     [-7, 2],
@@ -1739,6 +2001,15 @@ export function buildChar(
     3,
   );
 
+  const closedLid = bezier(
+    [-8.5, 1.4],
+    [
+      [-4, -2.8, 4, -2.8, 8.5, 1.4],
+    ],
+    false,
+    2.8,
+  );
+
   for (const [suffix, side] of SIDES) {
     const parent = `bunny-eye-${suffix}`;
     const gaze = `bunny-gaze-${suffix}`;
@@ -1747,7 +2018,9 @@ export function buildChar(
       `bunny-brow-${suffix}`,
       `bunny-brow-group-${suffix}`,
       0, 0,
-      side < 0 ? brow : mirrorX(brow),
+      side < 0
+        ? brow
+        : mirrorX(brow),
       C.inkSoft,
       W.face,
       0.86,
@@ -1759,7 +2032,9 @@ export function buildChar(
       0, 1,
       19.5, 26,
       C.furDeep,
-      { opacity: 0.11 },
+      {
+        opacity: 0.11,
+      },
     );
 
     oval(
@@ -1768,7 +2043,9 @@ export function buildChar(
       0, 0,
       18.5, 24,
       C.creamLight,
-      { stroke: stroke(W.detail) },
+      {
+        stroke: stroke(W.detail),
+      },
     );
 
     oval(
@@ -1812,7 +2089,9 @@ export function buildChar(
         2.5,
       ),
       C.eyeBounce,
-      { opacity: 0.48 },
+      {
+        opacity: 0.48,
+      },
     );
 
     oval(
@@ -1821,7 +2100,9 @@ export function buildChar(
       -2.8, -4.4,
       4.7, 5.6,
       C.eyeLight,
-      { rotation: -15 },
+      {
+        rotation: -15,
+      },
     );
 
     oval(
@@ -1830,7 +2111,9 @@ export function buildChar(
       2.8, 3.4,
       2.2, 2.5,
       C.eyeLight,
-      { opacity: 0.92 },
+      {
+        opacity: 0.92,
+      },
     );
 
     line(
@@ -1854,25 +2137,18 @@ export function buildChar(
       `bunny-closed-lid-${suffix}`,
       `bunny-lid-${suffix}`,
       0, 0,
-      bezier(
-        [-8.5, 1.4],
-        [
-          [-4, -2.8, 4, -2.8, 8.5, 1.4],
-        ],
-        false,
-        2.8,
-      ),
+      closedLid,
       C.ink,
       W.inner,
     );
   }
 
-  // ----------------------------------------------------------
-  // 15. Muzzle and mouth
+  // ==========================================================
+  // 17. Muzzle and mouth
   //
-  // Smooth overlapping muzzle pads.
-  // Mouth and incisors remain a coordinated group.
-  // ----------------------------------------------------------
+  // 口元の元の形状は維持。
+  // 内側の口と前歯を同じグループに保持する。
+  // ==========================================================
 
   const muzzle = bezier(
     [-2, -10],
@@ -1891,7 +2167,9 @@ export function buildChar(
     0, 10,
     31, 11,
     C.creamShadow,
-    { opacity: 0.32 },
+    {
+      opacity: 0.32,
+    },
   );
 
   path(
@@ -1958,7 +2236,9 @@ export function buildChar(
     -1.5, 0,
     muzzle,
     C.creamLight,
-    { fill: creamPaint(26, 22) },
+    {
+      fill: creamPaint(26, 22),
+    },
   );
 
   path(
@@ -1967,7 +2247,9 @@ export function buildChar(
     1.5, 0,
     mirrorX(muzzle),
     C.creamLight,
-    { fill: creamPaint(26, 22) },
+    {
+      fill: creamPaint(26, 22),
+    },
   );
 
   const smileL = bezier(
@@ -1998,9 +2280,9 @@ export function buildChar(
     W.face,
   );
 
-  // ----------------------------------------------------------
-  // 16. Heart-shaped nose
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 18. Heart-shaped nose
+  // ==========================================================
 
   const nose = bezier(
     [0, -4],
@@ -2029,6 +2311,7 @@ export function buildChar(
           C.nose,
         ),
       ),
+
       stroke: stroke(
         W.detail,
         C.noseDark,
@@ -2048,9 +2331,9 @@ export function buildChar(
     },
   );
 
-  // ----------------------------------------------------------
-  // 17. Whiskers and freckles
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 19. Whiskers and freckles
+  // ==========================================================
 
   const whiskerUpper = bezier(
     [0, 0],
@@ -2086,7 +2369,9 @@ export function buildChar(
         size,
         size,
         C.inkSoft,
-        { opacity: 0.62 },
+        {
+          opacity: 0.62,
+        },
       );
     });
 
@@ -2115,11 +2400,9 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 18. Front paws
-  //
-  // Rounded, tapered paws with softened internal shading.
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 20. Front paws
+  // ==========================================================
 
   const paw = bezier(
     [0, -12],
@@ -2178,7 +2461,9 @@ export function buildChar(
       -2, 0,
       pawHighlight,
       C.furLight,
-      { opacity: 0.64 },
+      {
+        opacity: 0.64,
+      },
     );
 
     path(
@@ -2187,7 +2472,9 @@ export function buildChar(
       0, 0,
       pawShade,
       C.furDeep,
-      { opacity: 0.12 },
+      {
+        opacity: 0.12,
+      },
     );
 
     for (let i = 0; i < 2; i++) {
@@ -2211,12 +2498,9 @@ export function buildChar(
     }
   }
 
-  // ----------------------------------------------------------
-  // 19. Mint ribbon
-  //
-  // The ribbon remains attached to the head/neck.
-  // Its tails respond independently with delayed motion.
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 21. Mint ribbon
+  // ==========================================================
 
   const ribbonLoop = bezier(
     [0, -2],
@@ -2252,6 +2536,7 @@ export function buildChar(
           19, 20,
         ),
       ),
+
       stroke: stroke(W.face),
     },
   );
@@ -2278,6 +2563,7 @@ export function buildChar(
           15, 18,
         ),
       ),
+
       stroke: stroke(W.face),
     },
   );
@@ -2300,6 +2586,7 @@ export function buildChar(
             accent,
           ),
         ),
+
         stroke: stroke(W.inner),
       },
     );
@@ -2341,6 +2628,7 @@ export function buildChar(
           accent,
         ),
       ),
+
       stroke: stroke(W.inner),
     },
   );
@@ -2357,12 +2645,13 @@ export function buildChar(
     },
   );
 
-  // ----------------------------------------------------------
-  // 20. Animation infrastructure
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 22. Animation infrastructure
+  // ==========================================================
 
   const rate =
-    Number.isFinite(speed) && speed > 0
+    Number.isFinite(speed) &&
+    speed > 0
       ? clamp(speed, 0.1, 8)
       : 1;
 
@@ -2371,12 +2660,15 @@ export function buildChar(
     Math.round(END / rate),
   );
 
-  const frame = (value: number): number =>
-    clamp(
-      Math.round(value * duration / END),
-      0,
-      duration,
-    );
+  const frame = (
+    value: number,
+  ): number => clamp(
+    Math.round(
+      value * duration / END,
+    ),
+    0,
+    duration,
+  );
 
   const ids = new Set<string>();
 
@@ -2420,7 +2712,7 @@ export function buildChar(
       }
     } else if (!ids.has(target)) {
       throw new Error(
-        `Bunny: unknown target ${target}`,
+        `Bunny: unknown animation target ${target}`,
       );
     }
 
@@ -2432,25 +2724,46 @@ export function buildChar(
       );
     }
 
-    const mapped = new Map<number, Keyframe>();
+    let previousFrame = -1;
 
-    for (const [f, value, easing] of keys) {
+    for (const [f, value] of keys) {
       if (
         !Number.isFinite(f) ||
         !Number.isFinite(value) ||
         f < 0 ||
-        f > END
+        f > END ||
+        f <= previousFrame
       ) {
         throw new Error(
           `Bunny: invalid keyframe ${identity}`,
         );
       }
 
+      previousFrame = f;
+    }
+
+    const first = keys[0]!;
+    const last = keys[keys.length - 1]!;
+
+    if (
+      first[0] !== 0 ||
+      last[0] !== END ||
+      Math.abs(first[1] - last[1]) > 1e-7
+    ) {
+      throw new Error(
+        `Bunny: invalid source loop ${identity}`,
+      );
+    }
+
+    const mapped = new Map<number, Keyframe>();
+
+    for (const [f, value, easing] of keys) {
       const k = frame(f);
 
       mapped.set(k, {
         frame: k,
         value,
+
         ...(k < duration
           ? {
               easing: easing ?? E.smooth,
@@ -2458,8 +2771,6 @@ export function buildChar(
           : {}),
       });
     }
-
-    const first = keys[0]!;
 
     mapped.set(0, {
       frame: 0,
@@ -2472,15 +2783,36 @@ export function buildChar(
       value: first[1],
     });
 
+    const keyframes = [
+      ...mapped.values(),
+    ].sort(
+      (a, b) => a.frame - b.frame,
+    );
+
+    identities.add(identity);
+
+    // 定数だけのトラックは出力しない。
+    // 初期値は各 shape / group の定義で保持される。
+    //
+    // 動的な値を持つトラックだけを生成して
+    // 不要な .riv の肥大化を抑える。
+
+    const constant = keyframes.every(
+      (key) =>
+        Math.abs(
+          (key.value ?? 0) - first[1],
+        ) < 1e-8,
+    );
+
+    if (constant) {
+      return;
+    }
+
     tracks.push({
       target,
       property,
-      keyframes: [...mapped.values()].sort(
-        (a, b) => a.frame - b.frame,
-      ),
+      keyframes,
     });
-
-    identities.add(identity);
   };
 
   const vt = (
@@ -2490,10 +2822,8 @@ export function buildChar(
     property: VertexProperty,
     keys: readonly Key[],
   ): void => {
-    const shape = shapeMap.get(shapeId);
-
     const target = vertexTarget(
-      shape,
+      shapeMap.get(shapeId),
       subpathIndex,
       pointIndex,
       property,
@@ -2501,58 +2831,38 @@ export function buildChar(
 
     if (target === undefined) {
       throw new Error(
-        `Bunny: unsupported vertex ${shapeId}#p${subpathIndex}_${pointIndex}:${property}`,
+        `Bunny: invalid vertex ${shapeId}#p${subpathIndex}_${pointIndex}:${property}`,
       );
     }
 
-    tr(target, property, keys);
+    tr(
+      target,
+      property,
+      keys,
+    );
   };
 
-  const drive = (
-    source: readonly Key[],
-    base: number,
-    amplitude: number,
-  ): Key[] =>
-    source.map(
-      ([f, value, easing]): Key => [
-        f,
-        base + value * amplitude,
-        easing,
-      ],
-    );
-
-  const delay = (
-    source: readonly Key[],
-    amount: number,
-  ): Key[] =>
-    source.map(
-      ([f, value, easing]): Key => [
-        f === 0 || f === END
-          ? f
-          : clamp(f + amount, 1, END - 1),
-        value,
-        easing,
-      ],
-    );
-
-  // ----------------------------------------------------------
-  // 21. Primary motion
+  // ==========================================================
+  // 23. Main acting timeline
   //
-  // 0-34:   relaxed breathing and sniffing
-  // 35-66:  attention and asymmetric ear response
-  // 67-90:  anticipation
-  // 91-119: first hop
-  // 120-156: landing and delayed recovery
-  // 157-201: gaze change and expression
-  // 202-215: second anticipation
-  // 216-238: smaller hop
-  // 239-270: recovery
-  // 271-288: seamless return
-  // ----------------------------------------------------------
+  // 000-034: relaxed breathing and short sniffs
+  // 035-065: notices something, gaze and ears react
+  // 066-087: anticipation
+  // 088-114: main hop
+  // 115-151: landing, follow-through and recovery
+  // 152-197: curious look and cheerful expression
+  // 198-215: second anticipation
+  // 216-238: small happy hop
+  // 239-267: landing and settling
+  // 268-288: seamless return to neutral
+  //
+  // 跳躍軌道のピークを短く明確にする。
+  // 全身の y は重力に近い放物線で制御する。
+  // ==========================================================
 
   const hop: Key[] = [
     [0, 0],
-    [90, 0, E.linear],
+    [87, 0, E.linear],
   ];
 
   const appendArc = (
@@ -2560,8 +2870,9 @@ export function buildChar(
     to: number,
     height: number,
   ): void => {
-    for (let f = from; f <= to; f += 2) {
-      const u = (f - from) / (to - from);
+    for (let f = from; f <= to; f += 1) {
+      const u =
+        (f - from) / (to - from);
 
       hop.push([
         f,
@@ -2569,62 +2880,77 @@ export function buildChar(
         E.linear,
       ]);
     }
-
-    if ((to - from) % 2 !== 0) {
-      hop.push([
-        to,
-        0,
-        E.linear,
-      ]);
-    }
   };
 
-  appendArc(91, 119, 17);
+  appendArc(
+    88,
+    114,
+    18,
+  );
 
   hop.push(
-    [120, 0],
+    [115, 0],
     [215, 0, E.linear],
   );
 
-  appendArc(216, 238, 9);
+  appendArc(
+    216,
+    238,
+    12,
+  );
 
   hop.push(
     [239, 0],
     [END, 0],
   );
 
-  tr("bunny-hop", "y", hop);
+  tr(
+    "bunny-hop",
+    "y",
+    hop,
+  );
+
+  // 全身の潰れと伸び。
+  //
+  // 正の値 = squash
+  // 負の値 = stretch
+  //
+  // 着地の潰れは予備動作より速く、
+  // 回復時は小さなオーバーシュートを入れる。
 
   const squash: Key[] = [
     [0, 0],
 
-    [60, 0],
-    [71, 0.16, E.anticipate],
-    [82, 0.65, E.anticipate],
-    [89, 1, E.launch],
+    [65, 0],
+    [75, 0.22, E.anticipate],
+    [83, 0.76, E.anticipate],
+    [86, 1, E.launch],
 
-    [94, -0.34, E.settle],
-    [101, -0.15],
-    [107, 0.04],
-    [114, -0.11],
-    [119, 0, E.linear],
+    [90, -0.43, E.settle],
+    [95, -0.35],
+    [101, 0.02],
+    [108, -0.12],
+    [114, 0],
 
-    [123, 0.95, E.settle],
-    [132, -0.2],
-    [143, 0.12],
-    [157, 0],
+    [117, 1.02, E.settle],
+    [124, 0.32],
+    [131, -0.21],
+    [139, 0.09],
+    [149, 0],
 
-    [201, 0],
-    [210, 0.27, E.anticipate],
-    [215, 0.61, E.launch],
+    [198, 0],
+    [207, 0.24, E.anticipate],
+    [214, 0.68, E.launch],
 
-    [220, -0.22],
+    [218, -0.28, E.settle],
+    [223, -0.18],
     [229, 0.03],
     [238, 0],
 
-    [242, 0.64, E.settle],
-    [251, -0.13],
-    [262, 0],
+    [241, 0.76, E.settle],
+    [249, -0.14],
+    [258, 0.05],
+    [268, 0],
 
     [END, 0],
   ];
@@ -2632,52 +2958,62 @@ export function buildChar(
   tr(
     "bunny-hop",
     "scaleY",
-    drive(squash, 1, -0.135),
+    drive(
+      squash,
+      1,
+      -0.14,
+    ),
   );
 
   tr(
     "bunny-hop",
     "scaleX",
-    drive(squash, 1, 0.09),
+    drive(
+      squash,
+      1,
+      0.085,
+    ),
   );
 
-  tr(
-    "bunny-hop",
-    "x",
-    [
-      [0, 0],
-      [90, 0, E.linear],
-      [119, 3, E.linear],
-      [215, 3, E.linear],
-      [238, 0, E.linear],
-      [END, 0],
-    ],
-  );
+  // 地面に接している間は左右移動させない。
+  // 空中の微小な回転だけで軽さを演出する。
 
   tr(
     "bunny-hop",
     "rotation",
     [
       [0, 0],
-      [91, 0],
-      [98, -0.7],
-      [107, 0.8],
-      [119, 0],
+
+      [88, 0],
+      [95, -0.65],
+      [103, 0.55],
+      [109, 0.3],
+      [114, 0],
+
       [216, 0],
-      [227, -0.45],
+      [222, -0.45],
+      [230, 0.35],
       [238, 0],
+
       [END, 0],
     ],
   );
 
-  // ----------------------------------------------------------
-  // 22. Ground reaction
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 24. Ground shadow reaction
+  //
+  // 影は地面に固定。
+  // 空中にいる時は接地影を薄く、外側を少し広げる。
+  // ==========================================================
 
   const air: Key[] = hop.map(
     ([f, y, easing]): Key => [
       f,
-      clamp(-y / 17, 0, 1),
+      clamp(
+        -y / 18,
+        0,
+        1,
+      ),
       easing,
     ],
   );
@@ -2685,22 +3021,32 @@ export function buildChar(
   tr(
     "bunny-shadow",
     "scaleX",
-    drive(air, 1, 0.12),
+    drive(air, 1, 0.13),
   );
 
   tr(
     "bunny-shadow",
     "scaleY",
-    drive(air, 1, 0.14),
+    drive(air, 1, 0.1),
   );
 
   tr(
-    "bunny-shadow-contact",
+    "bunny-shadow-wide",
     "opacity",
     drive(
       air,
-      shadowContact,
-      -shadowContact * 0.95,
+      shadowWide,
+      -shadowWide * 0.12,
+    ),
+  );
+
+  tr(
+    "bunny-shadow-soft",
+    "opacity",
+    drive(
+      air,
+      shadowSoft,
+      -shadowSoft * 0.28,
     ),
   );
 
@@ -2710,104 +3056,128 @@ export function buildChar(
     drive(
       air,
       shadowMid,
-      -shadowMid * 0.58,
+      -shadowMid * 0.6,
     ),
   );
 
   tr(
-    "bunny-shadow-wide",
+    "bunny-shadow-contact",
     "opacity",
     drive(
       air,
-      shadowWide,
-      -shadowWide * 0.18,
+      shadowContact,
+      -shadowContact * 0.96,
     ),
   );
 
-  tr(
-    "bunny-shadow",
-    "x",
-    [
-      [0, -3],
-      [90, -3, E.linear],
-      [119, -3 + 3 * 1.035],
-      [215, -3 + 3 * 1.035, E.linear],
-      [238, -3],
-      [END, -3],
-    ],
-  );
-
-  // ----------------------------------------------------------
-  // 23. Breathing
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 25. Breathing
+  //
+  // 呼吸は静止時間に限定して目立たせる。
+  // 跳躍と着地の最中に機械的な周期を重ねない。
+  // ==========================================================
 
   const breath: Key[] = [
     [0, 0],
-    [27, 1],
-    [53, 0],
-    [71, 0.35],
-    [89, 0],
-    [120, 0],
-    [143, 0.42],
-    [160, 0],
-    [183, 1],
-    [203, 0],
-    [239, 0],
-    [257, 0.6],
-    [276, 0],
+
+    [24, 1],
+    [48, 0],
+
+    [62, 0.35],
+    [80, 0],
+
+    [114, 0],
+    [139, 0.35],
+    [153, 0],
+
+    [176, 1],
+    [198, 0],
+
+    [238, 0],
+    [259, 0.65],
+    [279, 0],
+
     [END, 0],
   ];
 
   tr(
     "bunny-body",
     "scaleX",
-    drive(breath, 1, 0.018),
+    drive(
+      breath,
+      1,
+      0.018,
+    ),
   );
 
   tr(
     "bunny-body",
     "scaleY",
-    drive(breath, 1, 0.028),
+    drive(
+      breath,
+      1,
+      0.026,
+    ),
   );
 
   tr(
     "bunny-belly",
     "scaleX",
-    drive(delay(breath, 3), 1, 0.018),
+    drive(
+      delay(breath, 3),
+      1,
+      0.018,
+    ),
   );
 
-  // ----------------------------------------------------------
-  // 24. Head follow-through
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 26. Head acting and inertia
+  //
+  // 視線が先に移動する。
+  // 頭は数フレーム遅れて傾く。
+  // 跳躍開始時は少し遅れ、着地時に沈む。
+  // ==========================================================
 
   tr(
     "bunny-head",
     "y",
     [
       [0, -103],
-      [27, -104.5],
-      [43, -103],
-      [55, -105],
-      [67, -104.2],
 
-      [82, -100.4],
-      [93, -99.8],
-      [101, -103.8],
-      [108, -104.5],
-      [119, -103.8],
+      [24, -104.2],
+      [38, -103],
 
-      [126, -98.8, E.settle],
-      [137, -105],
-      [148, -102.2],
-      [160, -103],
+      [47, -105],
+      [59, -105.6],
+      [68, -103.8],
 
-      [182, -104.8],
-      [201, -103],
-      [216, -101],
-      [229, -104],
-      [244, -100.5],
-      [255, -104],
-      [271, -103],
+      [80, -101.5],
+      [86, -100.2],
+
+      [91, -99.6],
+      [98, -103.8],
+      [105, -105],
+      [114, -103.8],
+
+      [120, -98.5, E.settle],
+      [131, -104.8],
+      [141, -102.5],
+      [152, -103],
+
+      [165, -104.1],
+      [179, -105.3],
+      [190, -104.3],
+      [200, -103],
+
+      [214, -100.8],
+      [219, -100.2],
+      [227, -104.5],
+      [238, -103.5],
+
+      [244, -100],
+      [253, -104],
+      [262, -102.8],
+      [273, -103],
 
       [END, -103],
     ],
@@ -2818,30 +3188,40 @@ export function buildChar(
     "rotation",
     [
       [0, 0],
-      [14, -1.5],
-      [28, -0.5],
-      [42, -3.8],
-      [55, -5.0],
-      [68, -3.1],
-      [81, -0.8],
 
-      [91, -1.6],
-      [103, 2.3],
-      [118, 0.4],
-      [128, -2.9],
-      [140, 1.2],
-      [157, 0],
+      [13, -0.9],
+      [27, -0.4],
+      [35, 0],
 
-      [173, 3.2],
-      [187, 5.4],
-      [199, 3.2],
-      [210, 0.4],
+      [45, -3],
+      [54, -5.8],
+      [64, -4.6],
+      [75, -1.5],
 
-      [220, -1.4],
-      [230, 1.1],
-      [244, -1.9],
-      [256, 0.6],
-      [273, 0],
+      [87, -0.8],
+      [93, -1.2],
+      [101, 2],
+      [110, 0.6],
+      [114, 0.1],
+
+      [122, -2.8],
+      [132, 1.3],
+      [141, -0.45],
+      [153, 0],
+
+      [163, 1.5],
+      [175, 5.8],
+      [187, 6.2],
+      [198, 2.5],
+      [209, 0],
+
+      [218, -1.1],
+      [228, 1.15],
+      [238, 0],
+
+      [246, -1.8],
+      [255, 0.65],
+      [266, 0],
 
       [END, 0],
     ],
@@ -2849,18 +3229,24 @@ export function buildChar(
 
   const headImpact: Key[] = [
     [0, 0],
-    [89, 0],
-    [97, 0.14],
-    [109, -0.12],
-    [120, 0],
-    [127, 1, E.settle],
-    [139, -0.3],
-    [154, 0],
 
-    [239, 0],
-    [245, 0.55],
-    [256, -0.15],
-    [271, 0],
+    [83, 0],
+    [90, 0.14],
+    [102, -0.15],
+    [114, 0],
+
+    [122, 1],
+    [132, -0.28],
+    [142, 0.08],
+    [152, 0],
+
+    [213, 0],
+    [222, -0.1],
+    [238, 0],
+
+    [245, 0.65],
+    [255, -0.18],
+    [268, 0],
 
     [END, 0],
   ];
@@ -2868,98 +3254,125 @@ export function buildChar(
   tr(
     "bunny-head",
     "scaleY",
-    drive(headImpact, 1, -0.034),
+    drive(
+      headImpact,
+      1,
+      -0.038,
+    ),
   );
 
   tr(
     "bunny-head",
     "scaleX",
-    drive(headImpact, 1, 0.024),
+    drive(
+      headImpact,
+      1,
+      0.026,
+    ),
   );
 
-  // ----------------------------------------------------------
-  // 25. Ear acting
+  // ==========================================================
+  // 27. Ear acting
   //
-  // Establish different left/right response times.
-  // Keep the base rotations close to Round 3.
-  // ----------------------------------------------------------
+  // 耳を常に振り続けず、動く区間と止まる区間を分離。
+  //
+  // 左耳:
+  // 短い音への反応、跳躍の遅れ、着地後の減衰。
+  //
+  // 右耳:
+  // 左耳より遅れて反応し、少し大きく傾く。
+  // ==========================================================
 
   const earActionL: Key[] = [
     [0, 0],
-    [19, 0],
-    [28, -1.4],
+
+    [17, 0],
+    [23, -1.5],
+    [29, 0],
+
     [38, 0],
+    [42, 5, E.launch],
+    [48, -16, E.settle],
+    [55, 4.8],
+    [61, -2.4],
+    [68, 0],
 
-    [44, 6, E.launch],
-    [52, -14, E.settle],
-    [61, 3.7],
-    [68, -3.1],
-    [77, 0],
+    [82, -2.4],
+    [88, -4.5],
+    [94, -12],
+    [103, -21],
+    [111, -14],
 
-    [89, -4.5],
-    [97, -16],
-    [106, -23],
-    [115, -13],
-    [123, 5],
-    [130, 9],
-    [138, -17, E.settle],
-    [147, 4.8],
-    [155, -3.8],
+    [116, -3],
+    [121, 10],
+    [128, -13],
+    [135, 5.5],
+    [143, -2.6],
+    [154, 0],
+
     [165, 0],
+    [171, 5.5],
+    [178, 3.5],
+    [185, -9],
+    [192, 3.2],
+    [199, 0],
 
-    [176, 5],
-    [184, 7],
-    [191, -12],
-    [200, 3.6],
-    [209, 0],
+    [213, -2.8],
+    [222, -13],
+    [230, -17],
+    [238, -6],
 
-    [217, -3],
-    [226, -14],
-    [235, -9],
-    [243, 7],
-    [251, -9],
-    [261, 2.7],
-    [274, 0],
+    [244, 7],
+    [251, -7],
+    [258, 2.8],
+    [269, 0],
 
     [END, 0],
   ];
 
   const earActionR: Key[] = [
     [0, 0],
-    [24, 0],
-    [33, 1.6],
+
+    [22, 0],
+    [29, 1.6],
+    [37, 0],
+
     [43, 0],
+    [49, -5.2, E.launch],
+    [56, 16, E.settle],
+    [63, -4.5],
+    [70, 2.1],
+    [77, 0],
 
-    [50, -5.5, E.launch],
-    [59, 13, E.settle],
-    [68, -3.2],
-    [76, 3.3],
-    [84, 0],
+    [85, 2.5],
+    [91, 5],
+    [99, 15],
+    [108, 25],
+    [117, 16],
 
-    [92, 4],
-    [101, 17],
-    [111, 25],
-    [120, 15],
-    [129, -5],
-    [136, -8],
-    [143, 17.5, E.settle],
-    [152, -4.6],
-    [161, 3.8],
-    [174, 0],
+    [122, -2],
+    [127, -10],
+    [134, 13],
+    [142, -5],
+    [150, 2.4],
+    [160, 0],
 
-    [183, -4.8],
-    [191, -6],
-    [199, 12],
-    [208, -3.2],
-    [217, 0],
+    [172, 0],
+    [178, -4.5],
+    [185, -6],
+    [192, 12],
+    [199, -3.3],
+    [208, 0],
 
-    [223, 3],
-    [233, 14],
-    [241, 8],
-    [249, -6],
-    [257, 10],
-    [266, -2.8],
-    [278, 0],
+    [218, 3],
+    [226, 13],
+    [234, 19],
+    [242, 8],
+
+    [249, -7.5],
+    [256, 7.5],
+    [263, -2.5],
+    [274, 0],
 
     [END, 0],
   ];
@@ -2967,36 +3380,45 @@ export function buildChar(
   tr(
     "bunny-ear-L",
     "rotation",
-    drive(earActionL, -13, 1),
+    drive(
+      earActionL,
+      -13,
+      1,
+    ),
   );
 
   tr(
     "bunny-ear-R",
     "rotation",
-    drive(earActionR, 17, 1),
+    drive(
+      earActionR,
+      17,
+      1,
+    ),
   );
 
   const earCompression: Key[] = [
     [0, 0],
-    [42, 0],
-    [53, 0.25],
-    [70, 0],
 
-    [90, 0],
-    [100, 0.8],
-    [109, 1],
-    [119, 0.45],
+    [38, 0],
+    [48, 0.25],
+    [65, 0],
 
-    [129, -0.22],
-    [138, 0.6],
-    [149, -0.11],
-    [167, 0],
+    [88, 0],
+    [98, 0.5],
+    [107, 1],
+    [114, 0.4],
 
-    [215, 0],
-    [228, 0.54],
-    [242, -0.15],
-    [252, 0.37],
-    [274, 0],
+    [122, -0.24],
+    [130, 0.58],
+    [140, -0.12],
+    [154, 0],
+
+    [216, 0],
+    [230, 0.62],
+    [241, -0.15],
+    [250, 0.36],
+    [267, 0],
 
     [END, 0],
   ];
@@ -3004,92 +3426,115 @@ export function buildChar(
   for (const [suffix] of SIDES) {
     const keys = delay(
       earCompression,
-      suffix === "L" ? 0 : 5,
+      suffix === "L" ? 0 : 4,
     );
 
     tr(
       `bunny-ear-${suffix}`,
       "scaleY",
-      drive(keys, 1, -0.062),
+      drive(
+        keys,
+        1,
+        -0.06,
+      ),
     );
 
     tr(
       `bunny-ear-${suffix}`,
       "scaleX",
-      drive(keys, 1, 0.024),
+      drive(
+        keys,
+        1,
+        0.023,
+      ),
     );
   }
 
-  // ----------------------------------------------------------
-  // 26. Continuous ear deformation
+  // ==========================================================
+  // 28. Continuous ear deformation
   //
-  // Use one shared displacement field for outer ears,
-  // inner ears, highlights, shading and fold lines.
+  // 耳の根元は固定。
+  // 先端ほど強く変位させる。
   //
-  // The field is C2-continuous:
+  // X' = X + delta * w(u)
   //
   // w(u) = 6u^5 - 15u^4 + 10u^3
   //
-  // Both displacement and its first derivative approach
-  // zero smoothly at the fixed base.
+  // 接線も変位場の Jacobian で補正する。
   //
-  // Only x, rotation, inDistance and outDistance are used.
-  // Detached vertices use positional animation only,
-  // because outRotation/inRotation animation is forbidden.
-  // ----------------------------------------------------------
+  // DetachedVertex の rotation は変更しない。
+  // MirroredVertex の inDistance / outDistance は
+  // 登録しない。
+  //
+  // 頂点参照は実際の points / subpaths から生成する。
+  // ==========================================================
 
   const bendL: Key[] = [
     [0, 0],
-    [44, 0],
-    [55, -6.5, E.settle],
-    [65, 2.7],
-    [78, 0],
 
-    [93, 0],
-    [105, -8.2],
-    [117, -2.1],
-    [130, 6.2],
-    [140, -5.6],
-    [151, 2.3],
+    [40, 0],
+    [51, -7.2, E.settle],
+    [59, 2.7],
+    [68, -0.8],
+    [77, 0],
+
+    [88, 0],
+    [98, -4.5],
+    [108, -8.5],
+    [116, -1.8],
+
+    [125, 6.3],
+    [133, -5.2],
+    [141, 2],
+    [150, -0.7],
+    [160, 0],
+
     [169, 0],
+    [180, -4.2],
+    [188, 2.1],
+    [199, 0],
 
-    [181, 0],
-    [192, -4.7],
-    [206, 0],
-
-    [219, 0],
-    [231, -5.4],
-    [245, 3.4],
-    [254, -2.1],
-    [273, 0],
+    [216, 0],
+    [232, -6.3],
+    [241, 1.5],
+    [250, 4.1],
+    [259, -1.6],
+    [270, 0],
 
     [END, 0],
   ];
 
   const bendR: Key[] = [
     [0, 0],
-    [50, 0],
-    [63, 5.9],
-    [74, -2.3],
-    [85, 0],
 
-    [96, 0],
-    [110, 7.8],
-    [122, 2.4],
-    [135, -5.9],
-    [145, 5.2],
-    [157, -2.2],
-    [179, 0],
+    [46, 0],
+    [58, 6.8, E.settle],
+    [66, -2.8],
+    [75, 0.8],
+    [84, 0],
 
-    [189, 0],
-    [200, 4.1],
-    [213, 0],
+    [92, 0],
+    [103, 4.2],
+    [113, 8.3],
+    [121, 2.1],
 
-    [224, 0],
-    [236, 5],
-    [250, -3.2],
-    [259, 1.8],
-    [278, 0],
+    [130, -5.8],
+    [138, 5.1],
+    [146, -1.9],
+    [155, 0.6],
+    [166, 0],
+
+    [176, 0],
+    [187, 4.3],
+    [195, -1.9],
+    [207, 0],
+
+    [220, 0],
+    [237, 6.2],
+    [246, -1.4],
+    [255, -3.8],
+    [264, 1.5],
+    [276, 0],
 
     [END, 0],
   ];
@@ -3101,7 +3546,10 @@ export function buildChar(
   ): void => {
     const shape = shapeMap.get(id);
 
-    if (!shape || shape.type !== "polygon") {
+    if (
+      !shape ||
+      shape.type !== "polygon"
+    ) {
       throw new Error(
         `Bunny: missing ear shape ${id}`,
       );
@@ -3128,23 +3576,14 @@ export function buildChar(
 
             const u = clamp(raw, 0, 1);
 
-            const u2 = u * u;
-            const u3 = u2 * u;
-            const u4 = u3 * u;
-            const u5 = u4 * u;
-
             const weight =
-              6 * u5 -
-              15 * u4 +
-              10 * u3;
+              smootherStep(u);
 
             const slope =
               raw > 0 && raw < 1
-                ? -(
-                    30 * u4 -
-                    60 * u3 +
-                    30 * u2
-                  ) / length
+                ? -30 * u * u *
+                  (1 - u) * (1 - u) /
+                  length
                 : 0;
 
             if (
@@ -3154,13 +3593,19 @@ export function buildChar(
               return;
             }
 
-            vt(
-              id,
-              subpathIndex,
-              pointIndex,
-              "x",
-              drive(keys, p.x, weight),
-            );
+            if (Math.abs(weight) >= 1e-6) {
+              vt(
+                id,
+                subpathIndex,
+                pointIndex,
+                "x",
+                drive(
+                  keys,
+                  p.x,
+                  weight,
+                ),
+              );
+            }
 
             const c = p.cubic;
 
@@ -3203,10 +3648,12 @@ export function buildChar(
               };
             };
 
-            if (supportsVertexProperty(
-              p,
-              "rotation",
-            )) {
+            if (
+              supportsVertexProperty(
+                p,
+                "rotation",
+              )
+            ) {
               vt(
                 id,
                 subpathIndex,
@@ -3226,10 +3673,12 @@ export function buildChar(
               "inDistance",
               "outDistance",
             ] as const) {
-              if (!supportsVertexProperty(
-                p,
-                property,
-              )) {
+              if (
+                !supportsVertexProperty(
+                  p,
+                  property,
+                )
+              ) {
                 continue;
               }
 
@@ -3286,38 +3735,45 @@ export function buildChar(
     }
   }
 
-  // ----------------------------------------------------------
-  // 27. Hind foot mechanics
+  // ==========================================================
+  // 29. Hind foot contact mechanics
   //
-  // Ground contact remains at local y=0.
-  // Vertical scale and position use matching keyframes.
-  // Foot rotation occurs only during airborne phases.
-  // ----------------------------------------------------------
+  // 足の scaleY と y を同時に変更し、
+  // 地面にいる間の足裏位置を維持する。
+  //
+  // 足の回転は十分に浮いている区間に限定する。
+  // ==========================================================
 
   const footSquash: Key[] = [
     [0, 1],
-    [78, 1],
-    [89, 0.94],
 
-    [91, 1],
-    [98, 1.025],
-    [105, 1.035],
-    [112, 1.015],
-    [119, 1],
+    [66, 1],
+    [80, 0.98],
+    [86, 0.94],
 
-    [124, 0.92],
-    [135, 1.018],
-    [150, 1],
+    [88, 1],
+    [94, 1.025],
+    [101, 1.04],
+    [107, 1.015],
+    [114, 1],
 
-    [204, 1],
-    [215, 0.96],
+    [118, 0.91],
+    [126, 0.97],
+    [133, 1.015],
+    [145, 1],
+
+    [198, 1],
+    [209, 0.98],
+    [214, 0.95],
+
     [216, 1],
-    [225, 1.018],
-    [231, 1.012],
+    [222, 1.018],
+    [229, 1.025],
     [238, 1],
 
-    [243, 0.95],
-    [255, 1],
+    [242, 0.945],
+    [251, 1.01],
+    [263, 1],
 
     [END, 1],
   ];
@@ -3330,14 +3786,18 @@ export function buildChar(
       "rotation",
       [
         [0, 0],
-        [91, 0],
-        [99, side * 6],
-        [106, side * 8],
-        [113, side * 4],
-        [119, 0],
+
+        [88, 0],
+        [94, 0],
+        [99, side * 5.5],
+        [104, side * 6.5],
+        [109, 0],
+        [114, 0],
 
         [216, 0],
+        [222, 0],
         [227, side * 4],
+        [232, 0],
         [238, 0],
 
         [END, 0],
@@ -3369,18 +3829,20 @@ export function buildChar(
         ([f, value, easing]): Key => {
           let lift = 0;
 
-          if (f > 91 && f < 119) {
-            const u = (f - 91) / 28;
+          if (f > 88 && f < 114) {
+            const u =
+              (f - 88) / 26;
 
             lift =
-              -2.8 * Math.sin(Math.PI * u);
-          }
-
-          if (f > 216 && f < 238) {
-            const u = (f - 216) / 22;
+              -2.8 *
+              Math.sin(Math.PI * u);
+          } else if (f > 216 && f < 238) {
+            const u =
+              (f - 216) / 22;
 
             lift =
-              -1.4 * Math.sin(Math.PI * u);
+              -1.6 *
+              Math.sin(Math.PI * u);
           }
 
           return [
@@ -3393,64 +3855,90 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 28. Front paw follow-through
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 30. Front paw follow-through
+  //
+  // 離陸時に少し引き上げる。
+  // 空中で胸元に寄せ、着地後に遅れて戻す。
+  //
+  // 左右の前足は完全に同期させない。
+  // ==========================================================
 
   const pawAction: Key[] = [
     [0, 0],
-    [27, 0.8],
-    [52, 0],
 
-    [72, 2],
-    [88, 6],
-    [96, 3],
-    [104, 11],
-    [114, 6],
+    [24, 0.8],
+    [49, 0],
 
-    [125, -5.5],
-    [137, 4.6],
-    [151, -1],
-    [165, 0],
+    [70, 2],
+    [82, 6],
+    [87, 7.5],
 
-    [182, -2.8],
+    [94, 4],
+    [103, 13],
+    [111, 9],
+
+    [119, -5],
+    [128, 5.2],
+    [137, -1.8],
+    [150, 0],
+
+    [169, -2.2],
+    [181, -3.2],
     [198, 0],
 
-    [215, 4.5],
-    [228, 7.5],
-    [243, -4.5],
-    [254, 2.8],
-    [273, 0],
+    [210, 3.5],
+    [218, 5],
+    [228, 9],
+
+    [242, -4.8],
+    [252, 3.2],
+    [266, 0],
 
     [END, 0],
   ];
 
   const pawLift: Key[] = [
     [0, 0],
-    [77, 0],
-    [88, -0.8],
-    [101, -3.5],
-    [114, -2.1],
-    [127, 1.5],
-    [145, 0],
 
-    [209, 0],
-    [228, -2],
-    [244, 1],
-    [260, 0],
+    [69, 0],
+    [83, -0.9],
+
+    [93, -2.4],
+    [103, -4.6],
+    [112, -3.1],
+
+    [120, 1.2],
+    [132, -0.7],
+    [150, 0],
+
+    [167, 0],
+    [180, -0.65],
+    [198, 0],
+
+    [211, 0],
+    [226, -2.8],
+    [235, -1.1],
+
+    [244, 1.1],
+    [256, -0.4],
+    [267, 0],
 
     [END, 0],
   ];
 
   for (const [suffix, side] of SIDES) {
     const offset =
-      suffix === "L" ? 0 : 3;
+      suffix === "L" ? 0 : 2;
 
     tr(
       `bunny-paw-${suffix}`,
       "rotation",
       drive(
-        delay(pawAction, offset),
+        delay(
+          pawAction,
+          offset,
+        ),
         -side * 9,
         -side,
       ),
@@ -3460,65 +3948,71 @@ export function buildChar(
       `bunny-paw-${suffix}`,
       "y",
       drive(
-        delay(pawLift, offset),
+        delay(
+          pawLift,
+          offset,
+        ),
         -7,
         1,
       ),
     );
   }
 
-  // ----------------------------------------------------------
-  // 29. Nose twitch
+  // ==========================================================
+  // 31. Nose acting
   //
-  // Alternating short sniff bursts and deliberate pauses.
-  // Nose movement leads muzzle and whisker movement.
-  // ----------------------------------------------------------
+  // 鼻を高速で連続振動させるのではなく、
+  // 短い嗅ぎ動作を複数回まとめて演技にする。
+  //
+  // 鼻が先行し、口周りとヒゲが 1-2 frame 遅れる。
+  // ==========================================================
 
   const sniff: Key[] = [
     [0, 0],
 
-    [8, 0, E.launch],
-    [12, 0.92, E.settle],
-    [16, 0.08, E.launch],
-    [20, 1, E.settle],
-    [24, 0.05, E.launch],
-    [28, 0.74],
-    [33, 0],
+    [7, 0, E.launch],
+    [11, 0.92, E.settle],
+    [15, 0.08, E.launch],
+    [19, 1, E.settle],
+    [23, 0.1, E.launch],
+    [27, 0.78],
+    [32, 0],
 
-    [43, 0, E.launch],
-    [47, 0.85],
-    [53, 0.6],
-    [58, 0],
+    [42, 0, E.launch],
+    [46, 0.9],
+    [50, 0.28],
+    [54, 0.8],
+    [59, 0],
 
-    [65, 0, E.launch],
-    [70, 0.72],
-    [74, 0.12, E.launch],
-    [79, 0.95],
-    [85, 0],
+    [66, 0],
+    [70, 0.7],
+    [75, 0.12],
+    [79, 0.86],
+    [84, 0],
 
-    [141, 0, E.launch],
-    [146, 0.78],
-    [150, 0.08, E.launch],
-    [154, 1],
-    [159, 0.06, E.launch],
-    [163, 0.7],
-    [169, 0],
+    [137, 0, E.launch],
+    [141, 0.82],
+    [146, 0.1, E.launch],
+    [150, 1],
+    [155, 0.08],
+    [159, 0.74],
+    [165, 0],
 
-    [177, 0, E.launch],
-    [182, 0.85],
-    [186, 0.12, E.launch],
-    [190, 1],
-    [195, 0.1, E.launch],
-    [199, 0.65],
-    [204, 0],
+    [174, 0, E.launch],
+    [178, 1],
+    [182, 0.18, E.launch],
+    [186, 0.94],
+    [191, 0.1],
+    [195, 0.56],
+    [200, 0],
 
-    [253, 0, E.launch],
-    [257, 0.8],
-    [261, 0.14, E.launch],
-    [265, 0.92],
-    [270, 0.08, E.launch],
-    [274, 0.48],
-    [280, 0],
+    [249, 0, E.launch],
+    [253, 0.86],
+    [257, 0.1, E.launch],
+    [261, 0.95],
+    [265, 0.15],
+    [270, 0.48],
+    [276, 0],
 
     [END, 0],
   ];
@@ -3526,19 +4020,31 @@ export function buildChar(
   tr(
     "bunny-nose",
     "y",
-    drive(sniff, -3, -2.5),
+    drive(
+      sniff,
+      -3,
+      -2.35,
+    ),
   );
 
   tr(
     "bunny-nose",
     "scaleX",
-    drive(sniff, 1, 0.17),
+    drive(
+      sniff,
+      1,
+      0.17,
+    ),
   );
 
   tr(
     "bunny-nose",
     "scaleY",
-    drive(sniff, 1, -0.22),
+    drive(
+      sniff,
+      1,
+      -0.2,
+    ),
   );
 
   tr(
@@ -3546,50 +4052,57 @@ export function buildChar(
     "x",
     [
       [0, 0],
-      [8, 0],
-      [12, -0.45],
-      [20, 0.52],
-      [28, -0.32],
-      [34, 0],
 
-      [43, 0],
-      [48, -0.4],
-      [58, 0],
+      [7, 0],
+      [11, -0.48],
+      [19, 0.52],
+      [27, -0.28],
+      [33, 0],
 
-      [65, 0],
-      [70, 0.42],
-      [79, -0.36],
-      [85, 0],
+      [42, 0],
+      [46, -0.35],
+      [54, 0.42],
+      [60, 0],
 
-      [141, 0],
-      [146, -0.48],
-      [154, 0.54],
-      [163, -0.28],
-      [169, 0],
+      [66, 0],
+      [70, 0.35],
+      [79, -0.4],
+      [84, 0],
 
-      [177, 0],
-      [182, 0.43],
-      [190, -0.46],
-      [199, 0.29],
-      [204, 0],
+      [137, 0],
+      [141, -0.48],
+      [150, 0.55],
+      [159, -0.3],
+      [165, 0],
 
-      [253, 0],
-      [257, -0.36],
-      [265, 0.42],
-      [274, -0.2],
-      [280, 0],
+      [174, 0],
+      [178, 0.48],
+      [186, -0.48],
+      [195, 0.28],
+      [200, 0],
+
+      [249, 0],
+      [253, -0.36],
+      [261, 0.4],
+      [270, -0.22],
+      [277, 0],
 
       [END, 0],
     ],
+  );
+
+  const muzzleSniff = delay(
+    sniff,
+    1,
   );
 
   tr(
     "bunny-sniff",
     "y",
     drive(
-      delay(sniff, 1),
+      muzzleSniff,
       19,
-      -0.8,
+      -0.9,
     ),
   );
 
@@ -3597,9 +4110,9 @@ export function buildChar(
     "bunny-sniff",
     "scaleX",
     drive(
-      delay(sniff, 1),
+      muzzleSniff,
       1,
-      0.045,
+      0.05,
     ),
   );
 
@@ -3607,9 +4120,9 @@ export function buildChar(
     "bunny-sniff",
     "scaleY",
     drive(
-      delay(sniff, 1),
+      muzzleSniff,
       1,
-      -0.048,
+      -0.05,
     ),
   );
 
@@ -3622,13 +4135,21 @@ export function buildChar(
     tr(
       `bunny-muzzle-${suffix}`,
       "scaleX",
-      drive(keys, 1, 0.052),
+      drive(
+        keys,
+        1,
+        0.055,
+      ),
     );
 
     tr(
       `bunny-muzzle-${suffix}`,
       "scaleY",
-      drive(keys, 1, -0.062),
+      drive(
+        keys,
+        1,
+        -0.07,
+      ),
     );
 
     tr(
@@ -3637,64 +4158,65 @@ export function buildChar(
       drive(
         delay(keys, 1),
         0,
-        -side * 10,
+        -side * 9.5,
       ),
     );
 
     tr(
       `bunny-whiskers-${suffix}`,
       "y",
-      drive(keys, 18, -0.7),
-    );
-
-    tr(
-      `bunny-cheek-${suffix}`,
-      "scaleY",
-      drive(keys, 1, 0.065),
+      drive(
+        keys,
+        18,
+        -0.8,
+      ),
     );
   }
 
-  // ----------------------------------------------------------
-  // 30. Gaze and facial attention
+  // ==========================================================
+  // 32. Gaze
   //
-  // Gaze moves first, followed by head and ears.
-  // Maintain sufficient clearance inside the eye white.
-  // ----------------------------------------------------------
+  // 視線を動かした後に頭と耳を動かす。
+  // 視線の移動は短く、注視時間は長くする。
+  //
+  // 白目から虹彩が飛び出さないよう、
+  // x/y の移動量を控えめに維持する。
+  // ==========================================================
 
   const gazeX: Key[] = [
     [0, 0],
 
-    [9, 0, E.settle],
-    [13, -1.9],
-    [29, -1.9],
-    [35, -0.4],
-    [40, 0],
+    [8, 0, E.settle],
+    [12, -1.6],
+    [26, -1.6],
+    [31, -0.45],
+    [37, 0],
 
-    [43, 0, E.settle],
-    [47, -2.15],
-    [64, -2.15],
-    [73, -1.15],
-    [82, 0],
+    [38, 0, E.settle],
+    [42, -2.1],
+    [59, -2.1],
+    [65, -1.4],
+    [75, 0],
 
-    [90, 0],
-    [99, 0.8],
-    [109, 0.6],
-    [120, 0],
+    [87, 0],
+    [96, 0.55],
+    [107, 0.55],
+    [114, 0],
 
-    [156, 0],
-    [166, 0, E.settle],
-    [171, 2.1],
-    [191, 2.1],
-    [200, 0.9],
-    [210, 0],
+    [148, 0],
+    [156, 0, E.settle],
+    [160, 2.0],
+    [184, 2.0],
+    [191, 1.2],
+    [202, 0],
 
-    [217, 0],
-    [226, 0.7],
+    [216, 0],
+    [225, 0.5],
     [238, 0],
 
-    [260, 0],
-    [265, -0.9],
-    [276, 0],
+    [260, 0, E.settle],
+    [264, -0.7],
+    [274, 0],
 
     [END, 0],
   ];
@@ -3702,25 +4224,31 @@ export function buildChar(
   const gazeY: Key[] = [
     [0, 0],
 
-    [9, 0],
-    [13, -0.5],
-    [29, -0.5],
-    [40, 0],
+    [8, 0],
+    [12, -0.35],
+    [26, -0.35],
+    [37, 0],
 
-    [43, 0],
-    [47, -0.9],
-    [64, -0.9],
-    [82, 0],
+    [38, 0],
+    [42, -0.75],
+    [59, -0.75],
+    [75, 0],
 
-    [91, 0],
-    [100, -0.6],
-    [119, 0.65],
-    [138, 0],
+    [88, 0],
+    [96, -0.8],
+    [104, -0.6],
+    [114, 0.5],
+    [133, 0],
 
-    [166, 0],
-    [171, -0.7],
-    [191, -0.7],
-    [210, 0],
+    [156, 0],
+    [160, -0.65],
+    [184, -0.65],
+    [202, 0],
+
+    [216, 0],
+    [225, -0.5],
+    [238, 0.35],
+    [257, 0],
 
     [END, 0],
   ];
@@ -3743,42 +4271,54 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 31. Smile acting
+  // ==========================================================
+  // 33. Facial acting
   //
-  // Smile variations become more visible without replacing
-  // the original face design.
+  // neutral:
+  // 元の穏やかな表情。
   //
-  // Vertex references are derived from actual topology.
-  // ----------------------------------------------------------
+  // curious:
+  // 眉が上がり、口角が少し変化する。
+  //
+  // happy:
+  // 口角、頬、目の細まりが連動する。
+  //
+  // 口角の変形は中心を固定し、
+  // 外側だけを滑らかに動かす。
+  // ==========================================================
 
   const smileActivity: Key[] = [
     [0, 0],
 
-    [12, 0],
-    [22, 0.4],
-    [34, 0.1],
-    [43, 0],
+    [10, 0],
+    [20, 0.18],
+    [32, 0],
 
-    [52, 0.52],
-    [64, 0.68],
-    [81, 0],
+    [40, 0],
+    [49, -0.28],
+    [61, -0.24],
+    [75, 0],
 
-    [91, 0],
-    [103, 0.9],
-    [115, 0.75],
-    [127, -0.22],
-    [151, 0],
+    [87, 0],
+    [96, 0.42],
+    [108, 0.8],
+    [114, 0.6],
 
-    [164, 0],
-    [178, 0.95],
-    [191, 1],
-    [204, 0.3],
-    [215, 0],
+    [120, -0.18],
+    [133, 0.28],
+    [148, 0],
 
-    [228, 0.63],
-    [244, 0.25],
-    [260, 0],
+    [158, 0],
+    [171, 0.72],
+    [183, 1],
+    [194, 0.82],
+    [207, 0.15],
+
+    [216, 0.35],
+    [227, 0.9],
+    [238, 0.6],
+    [248, 0.35],
+    [263, 0],
 
     [END, 0],
   ];
@@ -3786,19 +4326,31 @@ export function buildChar(
   tr(
     "bunny-mouth",
     "scaleY",
-    drive(smileActivity, 1, 0.31),
+    drive(
+      smileActivity,
+      1,
+      0.34,
+    ),
   );
 
   tr(
     "bunny-mouth",
     "scaleX",
-    drive(smileActivity, 1, 0.07),
+    drive(
+      smileActivity,
+      1,
+      0.08,
+    ),
   );
 
   tr(
     "bunny-mouth",
     "y",
-    drive(smileActivity, 4, 0.65),
+    drive(
+      smileActivity,
+      4,
+      0.72,
+    ),
   );
 
   for (const [suffix, side] of SIDES) {
@@ -3806,11 +4358,19 @@ export function buildChar(
 
     const shape = shapeMap.get(id);
 
-    if (!shape) {
+    if (
+      !shape ||
+      shape.type !== "polygon"
+    ) {
       throw new Error(
         `Bunny: missing smile path ${id}`,
       );
     }
+
+    const smileKeys =
+      suffix === "L"
+        ? smileActivity
+        : delay(smileActivity, 1);
 
     getSubpaths(shape).forEach(
       (points, subpathIndex) => {
@@ -3835,7 +4395,7 @@ export function buildChar(
             );
 
             const weight =
-              u * u * (3 - 2 * u);
+              smootherStep(u);
 
             if (weight < 0.005) {
               return;
@@ -3847,9 +4407,9 @@ export function buildChar(
               pointIndex,
               "x",
               drive(
-                smileActivity,
+                smileKeys,
                 p.x,
-                side * 0.85 * weight,
+                side * 0.95 * weight,
               ),
             );
 
@@ -3859,9 +4419,9 @@ export function buildChar(
               pointIndex,
               "y",
               drive(
-                smileActivity,
+                smileKeys,
                 p.y,
-                -2.05 * weight,
+                -2.6 * weight,
               ),
             );
           },
@@ -3870,66 +4430,140 @@ export function buildChar(
     );
   }
 
-  // ----------------------------------------------------------
-  // 32. Blinking
+  // 頬を笑顔と連動して少し持ち上げる。
+  // 鼻の動きだけで頬を大きく振動させない。
+
+  for (const [suffix, side] of SIDES) {
+    const keys =
+      suffix === "L"
+        ? smileActivity
+        : delay(smileActivity, 1);
+
+    tr(
+      `bunny-cheek-${suffix}`,
+      "y",
+      drive(
+        keys,
+        14,
+        -1.5,
+      ),
+    );
+
+    tr(
+      `bunny-cheek-${suffix}`,
+      "scaleX",
+      drive(
+        keys,
+        1,
+        0.045,
+      ),
+    );
+
+    tr(
+      `bunny-cheek-${suffix}`,
+      "scaleY",
+      drive(
+        keys,
+        1,
+        -0.025,
+      ),
+    );
+
+    tr(
+      `bunny-cheek-${suffix}`,
+      "rotation",
+      drive(
+        keys,
+        0,
+        -side * 2.6,
+      ),
+    );
+  }
+
+  // ==========================================================
+  // 34. Eye acting and blinking
   //
-  // Normal blink:
-  // - Fast closure.
-  // - Short closed hold.
-  // - Slower reopening.
+  // 通常の瞬き:
+  // 3-4 frame で閉眼。
+  // 1-2 frame の閉眼保持。
+  // 6-8 frame で開眼。
   //
-  // Landing blink:
-  // - Slightly longer hold.
+  // 着地時:
+  // 着地直前から反射的に目を閉じる。
   //
-  // Partial eye narrowing is included as facial acting.
-  // ----------------------------------------------------------
+  // 笑顔:
+  // 完全に閉じず、目を少し細める。
+  //
+  // 左右の通常瞬きは同期。
+  // 感情による変化だけをわずかに非対称にする。
+  // ==========================================================
 
   const blink: Key[] = [
     [0, 1],
 
-    [31, 1, E.close],
-    [34, 0.48, E.close],
-    [36, 0.045, E.hold],
-    [38, 0.045, E.open],
-    [42, 0.8, E.settle],
-    [46, 1],
+    [28, 1, E.close],
+    [30, 0.58, E.close],
+    [32, 0.04, E.hold],
+    [34, 0.04, E.open],
+    [38, 0.78, E.settle],
+    [42, 1],
 
-    [52, 1],
-    [57, 0.89],
-    [65, 0.92],
+    [47, 1],
+    [53, 1.055],
+    [62, 1.04],
     [74, 1],
 
-    [115, 1, E.close],
-    [118, 0.5, E.close],
-    [121, 0.045, E.hold],
-    [124, 0.045, E.open],
-    [128, 0.73],
-    [134, 1],
+    [109, 1, E.close],
+    [112, 0.48, E.close],
+    [114, 0.04, E.hold],
+    [117, 0.04, E.open],
+    [121, 0.7, E.settle],
+    [128, 1],
 
-    [176, 1],
-    [181, 0.9],
-    [187, 1, E.close],
-    [190, 0.45],
-    [192, 0.045, E.hold],
-    [194, 0.045, E.open],
-    [200, 1],
+    [156, 1],
+    [165, 1.035],
+    [173, 0.89],
+    [184, 0.84],
+    [194, 0.89],
+    [200, 0.96],
 
-    [204, 1, E.close],
-    [207, 0.045, E.hold],
-    [208, 0.045, E.open],
+    [203, 1, E.close],
+    [206, 0.04, E.hold],
+    [208, 0.04, E.open],
     [214, 1],
 
-    [236, 1, E.close],
-    [239, 0.08, E.open],
-    [246, 1],
+    [233, 1, E.close],
+    [236, 0.48, E.close],
+    [238, 0.04, E.hold],
+    [240, 0.04, E.open],
+    [246, 0.85],
+    [250, 1],
 
     [END, 1],
   ];
 
   for (const [suffix] of SIDES) {
-    const keys = delay(
-      blink,
-      suffix === "L" ? 0 : 1,
+    const keys = blink.map(
+      ([f, value, easing]): Key => {
+        let v = value;
+
+        // 片方の目だけ微妙に細くなる演技。
+        // 通常の瞬きには左右差を付けない。
+
+        if (
+          suffix === "R" &&
+          f >= 173 &&
+          f <= 194
+        ) {
+          v -= 0.025;
+        }
+
+        return [
+          f,
+          v,
+          easing,
+        ];
+      },
     );
 
     tr(
@@ -3944,80 +4578,107 @@ export function buildChar(
       keys.map(
         ([f, value, easing]): Key => [
           f,
-          1 + (1 - value) * 0.035,
+          1 +
+            (1 - clamp(value, 0, 1)) *
+            0.035,
           easing,
         ],
       ),
+    );
+
+    // 開眼時は通常の目だけを表示。
+    // 閉眼間際で閉眼線へ切り替える。
+
+    const openOpacity: Key[] = keys.map(
+      ([f, value, easing]): Key => [
+        f,
+        clamp(
+          (value - 0.04) / 0.24,
+          0,
+          1,
+        ),
+        easing,
+      ],
     );
 
     tr(
       `bunny-eye-${suffix}`,
       "opacity",
-      keys.map(
-        ([f, value, easing]): Key => [
-          f,
-          clamp(
-            (value - 0.045) / 0.22,
-            0,
-            1,
-          ),
-          easing,
-        ],
-      ),
+      openOpacity,
     );
 
     tr(
       `bunny-lid-${suffix}`,
       "opacity",
+      drive(
+        openOpacity,
+        1,
+        -1,
+      ),
+    );
+
+    // 閉眼線を目の中心よりわずかに下げる。
+    // 開眼へ戻る時に線の位置も元へ戻す。
+
+    tr(
+      `bunny-lid-${suffix}`,
+      "y",
       keys.map(
         ([f, value, easing]): Key => [
           f,
-          1 - clamp(
-            (value - 0.045) / 0.22,
-            0,
-            1,
-          ),
+          -1 +
+            (1 - clamp(value, 0, 1)) *
+            1.5,
           easing,
         ],
       ),
     );
   }
 
-  // ----------------------------------------------------------
-  // 33. Eyebrow acting
+  // ==========================================================
+  // 35. Eyebrow acting
   //
-  // The leading eyebrow rises before the head tilt.
-  // Left and right eyebrows have independent expressions.
-  // ----------------------------------------------------------
+  // 好奇心の表情では片方の眉を明確に上げる。
+  // 笑顔の区間では左右とも少し緩める。
+  // 着地時は閉眼と連動して眉も下げる。
+  // ==========================================================
 
   const browL: Key[] = [
     [0, -17],
 
     [9, -17],
-    [16, -18.7],
-    [28, -17.8],
+    [15, -18.5],
+    [25, -17.8],
 
-    [36, -15.6],
-    [44, -17],
+    [32, -15.7],
+    [42, -17],
 
-    [50, -20.7],
-    [63, -19.8],
-    [73, -18.2],
-    [82, -17],
+    [45, -19],
+    [52, -21.2],
+    [63, -20.1],
+    [75, -17],
 
-    [99, -19.3],
-    [115, -17],
-    [124, -14.5],
-    [140, -17],
+    [87, -17],
+    [99, -19.1],
+    [109, -17],
 
-    [166, -17],
-    [178, -18.6],
-    [192, -15.9],
-    [201, -18.1],
+    [115, -14.4],
+    [124, -15.7],
+    [135, -17],
+
+    [156, -17],
+    [165, -18.4],
+    [175, -19.6],
+    [187, -18.2],
+    [199, -17],
+
+    [206, -15.9],
     [214, -17],
 
-    [239, -15.5],
-    [254, -17],
+    [226, -18.8],
+    [238, -15.4],
+    [250, -17],
+    [270, -17],
 
     [END, -17],
   ];
@@ -4026,30 +4687,39 @@ export function buildChar(
     [0, -17],
 
     [9, -17],
-    [18, -17.7],
-    [29, -17],
+    [17, -17.7],
+    [25, -17],
 
-    [37, -15.6],
-    [45, -17],
+    [32, -15.7],
+    [42, -17],
 
-    [53, -18.4],
-    [65, -18.2],
-    [75, -17.6],
-    [83, -17],
+    [48, -17.8],
+    [55, -18.4],
+    [65, -18.1],
+    [77, -17],
 
-    [101, -19.4],
-    [116, -17],
-    [125, -14.5],
-    [141, -17],
+    [87, -17],
+    [101, -19.3],
+    [110, -17],
 
-    [166, -17],
-    [178, -20.8],
-    [193, -15.9],
-    [202, -19.4],
-    [215, -17],
+    [115, -14.4],
+    [125, -15.8],
+    [136, -17],
 
-    [240, -15.5],
-    [255, -17],
+    [156, -17],
+    [164, -19],
+    [173, -21],
+    [184, -20.2],
+    [195, -18.8],
+    [201, -17],
+
+    [206, -15.9],
+    [214, -17],
+
+    [228, -19.1],
+    [238, -15.4],
+    [250, -17],
+    [270, -17],
 
     [END, -17],
   ];
@@ -4066,68 +4736,102 @@ export function buildChar(
     browR,
   );
 
-  const browAngle: Key[] = [
-    [0, 0],
-    [40, 0],
-    [53, 6.4],
-    [73, 0],
+  tr(
+    "bunny-brow-group-L",
+    "rotation",
+    [
+      [0, 0],
 
-    [94, 0],
-    [104, -5.3],
-    [125, 4],
-    [148, 0],
+      [39, 0],
+      [49, -7],
+      [60, -5],
+      [75, 0],
 
-    [168, 0],
-    [181, -6.4],
-    [199, -2],
-    [214, 0],
+      [88, 0],
+      [101, 4],
+      [115, -2.8],
+      [135, 0],
 
-    [END, 0],
-  ];
+      [158, 0],
+      [173, 3.8],
+      [187, 2],
+      [201, 0],
 
-  for (const [suffix, side] of SIDES) {
-    tr(
-      `bunny-brow-group-${suffix}`,
-      "rotation",
-      drive(
-        delay(
-          browAngle,
-          suffix === "L" ? 0 : 2,
-        ),
-        0,
-        side,
-      ),
-    );
-  }
+      [227, 2.6],
+      [238, -2.8],
+      [254, 0],
 
-  // ----------------------------------------------------------
-  // 34. Cotton tail overlap
-  // ----------------------------------------------------------
+      [END, 0],
+    ],
+  );
+
+  tr(
+    "bunny-brow-group-R",
+    "rotation",
+    [
+      [0, 0],
+
+      [39, 0],
+      [52, 2.2],
+      [64, 1.5],
+      [77, 0],
+
+      [88, 0],
+      [102, -4.5],
+      [115, 2.8],
+      [136, 0],
+
+      [158, 0],
+      [173, -6],
+      [186, -4.5],
+      [201, 0],
+
+      [228, -2.6],
+      [238, 2.8],
+      [254, 0],
+
+      [END, 0],
+    ],
+  );
+
+  // ==========================================================
+  // 36. Cotton tail overlap
+  //
+  // 尻尾は胴体より遅れて動かす。
+  // 着地時に小さく持ち上がり、その後に減衰する。
+  // ==========================================================
 
   tr(
     "bunny-tail",
     "rotation",
     [
       [0, 0],
-      [29, 3],
-      [55, -3],
-      [78, 0],
 
-      [93, -3],
-      [104, -11],
-      [116, 3],
-      [129, 12],
-      [140, -5.5],
-      [152, 2.8],
-      [168, 0],
+      [24, 2.5],
+      [48, -2],
+      [68, 0],
 
-      [188, 4],
-      [210, 0],
+      [83, -1.6],
+      [94, -4],
+      [104, -12],
+      [113, -5],
 
-      [230, -6.5],
-      [244, 7.5],
-      [255, -2.8],
-      [273, 0],
+      [122, 13],
+      [131, -6.2],
+      [140, 2.6],
+      [151, -0.8],
+      [163, 0],
+
+      [180, 3.6],
+      [199, 0],
+
+      [218, -2.5],
+      [230, -9],
+      [239, -2],
+
+      [247, 8.5],
+      [256, -3.4],
+      [266, 0],
 
       [END, 0],
     ],
@@ -4135,17 +4839,24 @@ export function buildChar(
 
   const tailStretch: Key[] = [
     [0, 0],
-    [92, 0],
-    [104, 0.065],
-    [119, 0],
-    [128, -0.08],
-    [140, 0.025],
-    [161, 0],
+
+    [88, 0],
+    [100, 0.07],
+    [110, 0.03],
+    [114, 0],
+
+    [122, -0.085],
+    [132, 0.025],
+    [143, -0.01],
+    [155, 0],
 
     [216, 0],
-    [230, 0.035],
-    [244, -0.04],
-    [262, 0],
+    [230, 0.045],
+    [238, 0],
+
+    [247, -0.055],
+    [257, 0.018],
+    [268, 0],
 
     [END, 0],
   ];
@@ -4153,41 +4864,57 @@ export function buildChar(
   tr(
     "bunny-tail",
     "scaleY",
-    drive(tailStretch, 1, 1),
+    drive(
+      tailStretch,
+      1,
+      1,
+    ),
   );
 
   tr(
     "bunny-tail",
     "scaleX",
-    drive(tailStretch, 1, -0.8),
+    drive(
+      tailStretch,
+      1,
+      -0.8,
+    ),
   );
 
-  // ----------------------------------------------------------
-  // 35. Ribbon follow-through
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 37. Ribbon follow-through
+  //
+  // リボン本体は小さく回転。
+  // 先端だけは大きく、数フレーム遅れて動く。
+  // ==========================================================
 
   tr(
     "bunny-ribbon",
     "rotation",
     [
       [0, 0],
-      [35, 0.6],
-      [65, 0],
 
-      [92, -1.4],
-      [104, -2.8],
-      [115, 1.3],
-      [128, 3.4],
-      [140, -1.7],
-      [153, 0.65],
-      [166, 0],
+      [30, 0.55],
+      [55, -0.4],
+      [75, 0],
 
-      [187, 0.8],
-      [214, 0],
+      [89, -1.2],
+      [99, -2.5],
+      [110, 0.9],
 
-      [231, -1.8],
-      [245, 2.2],
-      [262, 0],
+      [121, 3.5],
+      [131, -1.8],
+      [141, 0.75],
+      [153, 0],
+
+      [181, 0.8],
+      [204, 0],
+
+      [220, -1.1],
+      [230, -1.9],
+      [242, 2.8],
+      [253, -1.1],
+      [267, 0],
 
       [END, 0],
     ],
@@ -4198,26 +4925,33 @@ export function buildChar(
     "rotation",
     [
       [0, 0],
-      [37, 1.8],
-      [68, -1],
 
-      [93, 0],
-      [105, -12],
-      [117, -5],
-      [129, 12.5],
-      [137, 14],
-      [147, -6.8],
-      [157, 3.3],
-      [169, -1],
-      [181, 0],
+      [31, 1.5],
+      [55, -1.2],
+      [75, 0],
 
-      [201, 1.8],
-      [215, 0],
+      [90, 0],
+      [99, -8],
+      [107, -13.5],
+      [116, -3.5],
 
-      [233, -6.8],
-      [246, 8.7],
-      [256, -3.3],
-      [275, 0],
+      [125, 14],
+      [133, 9],
+      [142, -7],
+      [151, 3],
+      [161, -1],
+      [173, 0],
+
+      [189, 1.8],
+      [205, 0],
+
+      [219, -2],
+      [232, -8],
+      [240, -2.2],
+
+      [249, 10],
+      [258, -3.8],
+      [270, 0],
 
       [END, 0],
     ],
@@ -4228,40 +4962,52 @@ export function buildChar(
     "scaleY",
     [
       [0, 1],
-      [92, 1],
-      [105, 0.94],
-      [117, 0.98],
-      [129, 1.045],
-      [143, 0.97],
-      [157, 1.012],
-      [174, 1],
+
+      [88, 1],
+      [105, 0.935],
+      [115, 0.98],
+
+      [125, 1.055],
+      [137, 0.97],
+      [150, 1.015],
+      [166, 1],
 
       [216, 1],
-      [233, 0.97],
-      [246, 1.025],
-      [266, 1],
+      [232, 0.96],
+      [240, 0.985],
+      [249, 1.035],
+      [261, 0.99],
+      [273, 1],
 
       [END, 1],
     ],
   );
 
-  // ----------------------------------------------------------
-  // 36. Final geometry validation
-  //
-  // Ensure every emitted polygon contains valid vertices.
-  // Ensure that animated vertices actually exist.
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 38. Final geometry validation
+  // ==========================================================
 
   for (const shape of shapes) {
     if (!shape.id.startsWith("bunny-")) {
       continue;
     }
 
+    if (
+      !Number.isFinite(shape.x) ||
+      !Number.isFinite(shape.y)
+    ) {
+      throw new Error(
+        `Bunny: invalid shape transform ${shape.id}`,
+      );
+    }
+
     if (shape.type !== "polygon") {
       continue;
     }
 
-    const subpaths = getSubpaths(shape);
+    const subpaths = getSubpaths(
+      shape,
+    );
 
     if (subpaths.length === 0) {
       throw new Error(
@@ -4286,7 +5032,10 @@ export function buildChar(
           );
         }
 
-        if (p.radius !== undefined && p.cubic) {
+        if (
+          p.radius !== undefined &&
+          p.cubic
+        ) {
           throw new Error(
             `Bunny: mixed radius/cubic vertex ${shape.id}`,
           );
@@ -4295,7 +5044,9 @@ export function buildChar(
         const c = p.cubic;
 
         if (!c) {
-          continue;
+          throw new Error(
+            `Bunny: non-cubic polygon vertex ${shape.id}`,
+          );
         }
 
         const inD =
@@ -4327,19 +5078,51 @@ export function buildChar(
     }
   }
 
-  // ----------------------------------------------------------
-  // 37. Final animation validation
-  // ----------------------------------------------------------
+  // ==========================================================
+  // 39. Final animation validation
+  //
+  // 全ての頂点ターゲットが実在すること。
+  // 許可プロパティのみを使用していること。
+  // 開始と終了の値が一致すること。
+  // キーフレームが昇順かつ有限であること。
+  // ==========================================================
+
+  const allowedVertexProperties =
+    new Set<string>([
+      "x",
+      "y",
+      "rotation",
+      "inDistance",
+      "outDistance",
+    ]);
+
+  const finalTrackIds = new Set<string>();
 
   for (const track of tracks) {
+    const identity =
+      `${track.target}:${track.property}`;
+
+    if (finalTrackIds.has(identity)) {
+      throw new Error(
+        `Bunny: duplicated animation ${identity}`,
+      );
+    }
+
+    finalTrackIds.add(identity);
+
     if (track.target.includes("#")) {
-      if (!validateVertexTarget(
-        shapeMap,
-        track.target,
-        track.property,
-      )) {
+      if (
+        !allowedVertexProperties.has(
+          track.property,
+        ) ||
+        !validateVertexTarget(
+          shapeMap,
+          track.target,
+          track.property,
+        )
+      ) {
         throw new Error(
-          `Bunny: invalid vertex reference ${track.target}`,
+          `Bunny: invalid vertex reference ${identity}`,
         );
       }
     } else if (!ids.has(track.target)) {
@@ -4350,10 +5133,11 @@ export function buildChar(
 
     const keys = track.keyframes;
 
-    const first = keys[0];
-    const last = keys[keys.length - 1];
+    const first = keys[0]!;
+    const last = keys[keys.length - 1]!;
 
     if (
+      keys.length < 2 ||
       !first ||
       !last ||
       first.frame !== 0 ||
@@ -4361,7 +5145,7 @@ export function buildChar(
       first.value !== last.value
     ) {
       throw new Error(
-        `Bunny: invalid loop boundary ${track.target}:${track.property}`,
+        `Bunny: invalid loop boundary ${identity}`,
       );
     }
 
@@ -4369,13 +5153,14 @@ export function buildChar(
       const key = keys[i]!;
 
       if (
-        !Number.isFinite(key.frame) ||
+        !Number.isSafeInteger(key.frame) ||
+        key.value === undefined ||
         !Number.isFinite(key.value) ||
         key.frame < 0 ||
         key.frame > duration
       ) {
         throw new Error(
-          `Bunny: invalid keyframe ${track.target}`,
+          `Bunny: invalid keyframe ${identity}`,
         );
       }
 
@@ -4384,20 +5169,31 @@ export function buildChar(
         key.frame <= keys[i - 1]!.frame
       ) {
         throw new Error(
-          `Bunny: unordered keyframes ${track.target}`,
+          `Bunny: unordered keyframes ${identity}`,
         );
       }
 
       if (
         track.property === "opacity" &&
         (
-          key.value === undefined ||
           key.value < 0 ||
           key.value > 1
         )
       ) {
         throw new Error(
-          `Bunny: invalid opacity ${track.target}`,
+          `Bunny: invalid opacity ${identity}`,
+        );
+      }
+
+      if (
+        (
+          track.property === "scaleX" ||
+          track.property === "scaleY"
+        ) &&
+        key.value <= 0
+      ) {
+        throw new Error(
+          `Bunny: invalid scale ${identity}`,
         );
       }
 
@@ -4406,17 +5202,18 @@ export function buildChar(
           track.property === "inDistance" ||
           track.property === "outDistance"
         ) &&
-        (
-          key.value === undefined ||
-          key.value < 0
-        )
+        key.value < 0
       ) {
         throw new Error(
-          `Bunny: negative handle length ${track.target}`,
+          `Bunny: negative handle length ${identity}`,
         );
       }
     }
   }
+
+  // ==========================================================
+  // 40. Register animation
+  // ==========================================================
 
   animations.push({
     name: "idle",
