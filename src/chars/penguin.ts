@@ -1,30 +1,40 @@
 // rive-mcp by ODU33104. Original vector penguin.
 // See LICENSE and AGENTS.md.
 //
-// Penguin r3 — Little Emperor
-// Based on chars-wip, commit bbe744d.
-// Source blob: 26d0141d6e6eda9c063547897a12138eea3b0452.
+// Penguin r4 — Little Emperor
+// Based on chars-wip, commit 8c8d6b7.
+// Source blob: 472d144e11e8708de997adba978309b09379ce8c.
 //
-// Round 3 improvements:
-// - Deeper shoulder attachment and concealed flipper roots.
-// - Increased head-to-torso overlap.
-// - More coherent cubic contours and feather highlights.
-// - Grounded feet with compensated compression.
-// - Stronger, coordinated lateral weight transfer.
-// - Anticipation before the main flipper gestures.
-// - Delayed distal deformation and damped recovery.
-// - Independent eye gaze and eyebrow reactions.
-// - Unified blink geometry and opacity timing.
-// - More expressive, subtly articulated beak.
-// - Periodic body motion with matching loop endpoints.
-// - Correct vertex targets: <shapeId>#p0_<pointIndex>.
+// Round 4:
+// - Mathematically rounded cubic head contour.
+// - Shared geometry between head fill and crown outline.
+// - Smaller, inset golden auricular markings.
+// - Deeper shoulder attachment.
+// - Maximum local shoulder opening: 24 degrees.
+// - Maximum bilateral opening difference: 7 degrees.
+// - More visible breathing and reciprocal squash/stretch.
+// - Delayed shoulder, head and distal flipper motion.
+// - Grounded feet with compensated vertical compression.
+// - Unified blink timing for geometry and opacity.
+// - Existing facial features and species-specific palette retained.
+// - Correct detached cubic vertex animation targets.
 //
-// The palette remains character-specific.
-// Geometry and motion have been reviewed from source.
-// Actual Rive rendering and repository compilation of r3
-// remain unverified.
+// Contract:
+// - One self-contained TypeScript file.
+// - Type-only import from ../rivWriter.js.
+// - Nominal 256 x 256 coordinate space.
+// - 240–300 frames at 60 fps.
+// - No external dependencies.
+//
+// Verification:
+// - Based on the GitHub source and reported r3 render observations.
+// - Compilation and actual Rive rendering of r4 remain unverified.
 
-import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
+import type {
+  SceneSpec,
+  ShapeSpec,
+  TrackSpec,
+} from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
 type Fill = NonNullable<ShapeSpec["fill"]>;
@@ -53,10 +63,27 @@ type WingLayer = {
   points: Point[];
 };
 
+type Blink = {
+  start: number;
+  close: number;
+  hold: number;
+  open: number;
+  depth: number;
+};
+
 const END = 288;
 const FPS = 60;
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
+
+const SIDES = [
+  ["L", -1],
+  ["R", 1],
+] as const;
+
+// ------------------------------------------------------------
+// 01. Mathematical helpers
+// ------------------------------------------------------------
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -102,7 +129,9 @@ function pulse(
   if (f <= start || f >= end) return 0;
 
   if (f < riseEnd) {
-    return smoother((f - start) / (riseEnd - start));
+    return smoother(
+      (f - start) / (riseEnd - start),
+    );
   }
 
   if (f <= fallStart) return 1;
@@ -129,11 +158,15 @@ function mix(a: string, b: string, t: number): string {
   ).join("");
 }
 
+// ------------------------------------------------------------
+// 02. Cubic geometry
+// ------------------------------------------------------------
+
 /**
  * Smooth cubic vertex.
  *
- * The outgoing tangent is expressed in degrees.
- * Incoming and outgoing handles share one tangent axis.
+ * rotation is the outgoing tangent in degrees.
+ * The incoming tangent is opposite to the outgoing tangent.
  */
 function c(
   x: number,
@@ -154,7 +187,10 @@ function c(
 }
 
 /**
- * Detached cubic handles for intentional anatomical folds.
+ * Explicit detached cubic handles.
+ *
+ * Animated flipper vertices use this representation to ensure
+ * the writer emits CubicDetachedVertex consistently.
  */
 function d(
   x: number,
@@ -198,6 +234,100 @@ function mirror(points: Point[], side: number): Point[] {
   }));
 }
 
+/**
+ * Construct a smooth ellipse from cubic Bezier segments.
+ *
+ * Unlike hand-placed long crown handles, the tangent directions
+ * and lengths are derived from the ellipse itself.
+ *
+ * The first point is the topmost point.
+ * Subsequent points proceed clockwise.
+ */
+function cubicEllipse(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  segments = 16,
+): Point[] {
+  const result: Point[] = [];
+
+  const step = TAU / segments;
+
+  const k = (4 / 3) * Math.tan(step / 4);
+
+  for (let i = 0; i < segments; i++) {
+    const angle = i * step;
+
+    const x = cx + rx * Math.sin(angle);
+    const y = cy - ry * Math.cos(angle);
+
+    const dx = rx * Math.cos(angle);
+    const dy = ry * Math.sin(angle);
+
+    const rotation = Math.atan2(dy, dx) / DEG;
+    const distance = k * Math.hypot(dx, dy);
+
+    result.push(
+      c(
+        round(x),
+        round(y),
+        round(rotation),
+        round(distance),
+        round(distance),
+      ),
+    );
+  }
+
+  return result;
+}
+
+/**
+ * Extract an open arc from a closed cubic contour.
+ *
+ * The geometry is copied, not reconstructed, so the outline
+ * follows exactly the same curve as its filled silhouette.
+ */
+function contourArc(
+  points: Point[],
+  first: number,
+  last: number,
+): Point[] {
+  const result: Point[] = [];
+
+  const count = points.length;
+
+  let i = first;
+
+  for (let n = 0; n <= count; n++) {
+    const source = points[i];
+
+    result.push({
+      ...source,
+      ...(source.cubic ? {
+        cubic: { ...source.cubic },
+      } : {}),
+    });
+
+    if (i === last) break;
+
+    i = (i + 1) % count;
+  }
+
+  const start = result[0];
+  const end = result[result.length - 1];
+
+  if (start?.cubic) {
+    start.cubic.inDistance = 0;
+  }
+
+  if (end?.cubic) {
+    end.cubic.outDistance = 0;
+  }
+
+  return result;
+}
+
 function linearGradient(
   stops: Array<[string, number]>,
   x0: number,
@@ -234,7 +364,7 @@ function radialGradient(
 }
 
 // ------------------------------------------------------------
-// Flipper deformation
+// 03. Flipper deformation
 // ------------------------------------------------------------
 
 function deformWingPoint(
@@ -242,36 +372,37 @@ function deformWingPoint(
   pose: WingPose,
   side: number,
 ): Vec {
-  // The proximal 10 units remain undeformed.
-  // This prevents the shoulder seam from moving independently.
-  const u = clamp((point.y - 10) / 57, 0, 1);
+  // The first 14 units remain fixed at the shoulder.
+  // Distal movement increases gradually toward the tip.
+  const u = clamp((point.y - 14) / 53, 0, 1);
 
   const bend =
     pose.bend *
     u * u *
-    (0.65 + 0.35 * u);
+    (0.70 + 0.30 * u);
 
   const spread =
     pose.spread *
-    Math.sin(u * Math.PI * 0.85);
+    u * u *
+    (3 - 2 * u);
 
   return {
     x: point.x + side * (bend + spread),
-    y: point.y -
-      Math.abs(pose.bend) * 0.085 * u * u,
+
+    y:
+      point.y -
+      Math.abs(pose.bend) * 0.070 * u * u,
   };
 }
 
 /**
- * Keep animated vertices explicitly detached.
+ * Deform the actual cubic anchors and control handles.
  *
- * rivWriter selects the concrete vertex type from the
- * initial cubic specification. Equal handle lengths would
- * otherwise produce CubicMirroredVertex, which cannot receive
- * independent inDistance/outDistance tracks.
+ * Explicit detached handles prevent vertex-type mismatches
+ * when independently animating incoming/outgoing distances.
  *
- * Explicit inRotation avoids that ambiguity without using
- * artificial epsilon differences between handle lengths.
+ * Incoming and outgoing directions remain collinear to
+ * preserve tangent continuity.
  */
 function deformWing(
   point: Point,
@@ -288,6 +419,7 @@ function deformWing(
   }
 
   const source = point.cubic;
+
   const theta = source.rotation * DEG;
 
   const incomingAngle =
@@ -301,15 +433,33 @@ function deformWing(
   const outLength =
     source.outDistance ?? source.distance ?? 0;
 
-  const incoming = deformWingPoint({
-    x: point.x + Math.cos(incomingAngle) * inLength,
-    y: point.y + Math.sin(incomingAngle) * inLength,
-  }, pose, side);
+  const incoming = deformWingPoint(
+    {
+      x:
+        point.x +
+        Math.cos(incomingAngle) * inLength,
 
-  const outgoing = deformWingPoint({
-    x: point.x + Math.cos(theta) * outLength,
-    y: point.y + Math.sin(theta) * outLength,
-  }, pose, side);
+      y:
+        point.y +
+        Math.sin(incomingAngle) * inLength,
+    },
+    pose,
+    side,
+  );
+
+  const outgoing = deformWingPoint(
+    {
+      x:
+        point.x +
+        Math.cos(theta) * outLength,
+
+      y:
+        point.y +
+        Math.sin(theta) * outLength,
+    },
+    pose,
+    side,
+  );
 
   const ix = incoming.x - anchor.x;
   const iy = incoming.y - anchor.y;
@@ -320,7 +470,6 @@ function deformWing(
   const inDistance = Math.hypot(ix, iy);
   const outDistance = Math.hypot(ox, oy);
 
-  // Recover a common smooth tangent from the deformed handles.
   let tx = Math.cos(theta);
   let ty = Math.sin(theta);
 
@@ -359,23 +508,31 @@ function deformWing(
   );
 }
 
+// ------------------------------------------------------------
+// 04. Character entry point
+// ------------------------------------------------------------
+
 export function buildChar(
   scene: SceneSpec,
   pal: Record<string, string>,
   speed: number,
   theme: "light" | "dark",
 ): void {
+  // Preserve recognizable penguin coloration.
   void pal;
 
   const shapes = scene.shapes ?? (scene.shapes = []);
   const groups = scene.groups ?? (scene.groups = []);
-  const animations = scene.animations ?? (scene.animations = []);
+
+  const animations =
+    scene.animations ?? (scene.animations = []);
 
   const tracks: TrackSpec[] = [];
+
   const isDark = theme === "dark";
 
   // ----------------------------------------------------------
-  // 01. Palette
+  // 05. Palette
   // ----------------------------------------------------------
 
   const C = {
@@ -469,7 +626,7 @@ export function buildChar(
     parent === "root" ? "root" : id(parent);
 
   // ----------------------------------------------------------
-  // 02. Scene helpers
+  // 06. Scene construction helpers
   // ----------------------------------------------------------
 
   function group(
@@ -503,9 +660,12 @@ export function buildChar(
       y: 0,
       points,
       closed: true,
-      fill: typeof fill === "string"
-        ? { color: fill }
-        : { gradient: fill },
+
+      fill:
+        typeof fill === "string"
+          ? { color: fill }
+          : { gradient: fill },
+
       ...extra,
     });
   }
@@ -528,9 +688,12 @@ export function buildChar(
       y,
       width,
       height,
-      fill: typeof fill === "string"
-        ? { color: fill }
-        : { gradient: fill },
+
+      fill:
+        typeof fill === "string"
+          ? { color: fill }
+          : { gradient: fill },
+
       ...extra,
     });
   }
@@ -557,7 +720,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 03. Animation helpers
+  // 07. Animation infrastructure
   // ----------------------------------------------------------
 
   const safeSpeed =
@@ -587,8 +750,10 @@ export function buildChar(
     const byFrame = new Map<number, Keyframe>();
 
     for (const [f, value, easing] of keys) {
-      byFrame.set(frame(f), {
-        frame: frame(f),
+      const actualFrame = frame(f);
+
+      byFrame.set(actualFrame, {
+        frame: actualFrame,
         value: round(value),
         ...(easing !== undefined ? { easing } : {}),
       });
@@ -624,6 +789,7 @@ export function buildChar(
       ]);
     }
 
+    // Match the initial value exactly.
     keys.push([END, initial]);
 
     trackTarget(
@@ -634,10 +800,14 @@ export function buildChar(
   }
 
   /**
-   * Sample detached cubic vertices.
+   * All animated flipper paths have one subpath.
    *
-   * Supported properties are matched to the concrete
-   * CubicDetachedVertex type emitted by rivWriter.
+   * rivWriter target syntax:
+   * <shapeId>#p<subpathIndex>_<pointIndex>
+   *
+   * Explicit detached cubic vertex properties:
+   * x, y, inRotation, outRotation,
+   * inDistance, outDistance.
    */
   function morphWing(
     shape: string,
@@ -722,7 +892,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 04. Performance curves
+  // 08. Performance curves
   // ----------------------------------------------------------
 
   function greeting(f: number): number {
@@ -762,127 +932,260 @@ export function buildChar(
     );
   }
 
+  /**
+   * Two complete breathing cycles per idle loop.
+   *
+   * f=0: compressed.
+   * f=72: extended.
+   * f=144: compressed.
+   * f=216: extended.
+   */
   function breath(f: number): number {
     return wave(f, 2, -Math.PI / 2);
   }
 
   function bodyX(f: number): number {
     return (
-      6.4 * sway(f) +
-      1.35 * greeting(f) -
-      1.35 * secondaryGreeting(f)
+      4.8 * sway(f) +
+      0.90 * greeting(f) -
+      0.90 * secondaryGreeting(f)
     );
   }
 
+  /**
+   * Downward compression and upward extension.
+   *
+   * Breathing amplitude is intentionally visible at
+   * thumbnail resolution without becoming a jump.
+   */
   function bodyY(f: number): number {
     return (
-      0.90 * breath(f) +
-      2.65 * anticipation(f) -
-      2.15 * effort(f)
+      -2.2 * breath(f) +
+      1.45 * anticipation(f) -
+      0.95 * effort(f)
     );
   }
 
   function bodyRotation(f: number): number {
-    // With a low pivot, positive rotation moves the upper
-    // silhouette right. Keep that direction coordinated
-    // with the pelvis translation.
     return (
-      2.8 * sway(f) +
-      0.65 * greeting(f) -
-      0.65 * secondaryGreeting(f)
+      1.95 * sway(f) +
+      0.45 * greeting(f) -
+      0.45 * secondaryGreeting(f)
     );
   }
 
+  /**
+   * r3 breathing amplitude: 0.012.
+   * r4 breathing amplitude: 0.045.
+   *
+   * Combined motion is bounded to keep anatomy stable.
+   */
   function bodyScaleY(f: number): number {
-    return (
+    return clamp(
       1 +
-      0.012 * breath(f) -
-      0.027 * anticipation(f) +
-      0.028 * effort(f)
+      0.045 * breath(f) -
+      0.014 * anticipation(f) +
+      0.015 * effort(f),
+
+      0.944,
+      1.058,
     );
   }
 
   function bodyScaleX(f: number): number {
-    return 1 / Math.pow(bodyScaleY(f), 0.80);
+    // Reciprocal deformation preserves apparent volume.
+    return 1 / Math.pow(bodyScaleY(f), 0.78);
   }
+
+  // ----------------------------------------------------------
+  // 09. Delayed head motion
+  // ----------------------------------------------------------
+
+  const HEAD_DELAY = 9;
 
   function headX(f: number): number {
     return (
-      -1.2 * sway(wrap(f - 9)) +
-      0.50 * wave(f, 2, -0.70)
+      -0.95 * sway(wrap(f - HEAD_DELAY)) +
+      0.35 * wave(f, 2, -0.70)
     );
   }
 
   function headY(f: number): number {
+    const delayed = wrap(f - HEAD_DELAY);
+
+    // The body already carries the head through its parent
+    // transform. This local compensation introduces inertia
+    // without separating the head from the torso.
+    const lag =
+      1.75 * (breath(f) - breath(delayed));
+
     return (
       -32 +
-      0.85 * breath(wrap(f - 7)) -
-      1.35 * effort(wrap(f - 8)) +
-      0.60 * anticipation(wrap(f - 5))
+      lag -
+      0.85 * effort(delayed) +
+      0.40 * anticipation(delayed)
     );
   }
 
   function headRotation(f: number): number {
+    const delayed = wrap(f - 12);
+
     return (
-      -1.35 * sway(wrap(f - 12)) -
-      2.15 * greeting(wrap(f - 8)) +
-      2.15 * secondaryGreeting(wrap(f - 8)) +
-      0.35 * wave(f, 2, -0.4)
+      -1.15 * sway(delayed) -
+      1.40 * greeting(delayed) +
+      1.40 * secondaryGreeting(delayed) +
+      0.24 * wave(f, 2, -0.4)
     );
+  }
+
+  function headScaleY(f: number): number {
+    const delayed = wrap(f - HEAD_DELAY);
+
+    // Partially counter inherited body squash, so the skull
+    // stays relatively solid while the torso breathes.
+    const inheritedCompensation =
+      Math.pow(
+        bodyScaleY(delayed),
+        -0.48,
+      );
+
+    return (
+      inheritedCompensation *
+      (1 + 0.005 * breath(delayed))
+    );
+  }
+
+  function headScaleX(f: number): number {
+    const delayed = wrap(f - HEAD_DELAY);
+
+    return (
+      Math.pow(
+        bodyScaleX(delayed),
+        -0.48,
+      ) *
+      (1 - 0.004 * breath(delayed))
+    );
+  }
+
+  // ----------------------------------------------------------
+  // 10. Balanced shoulder movement
+  //
+  // The main movement is shared between both wings.
+  // Small differential movement retains asymmetry.
+  //
+  // Both wings use the same opening-pair calculation.
+  // This prevents large independent angular excursions.
+  // ----------------------------------------------------------
+
+  const MAX_OPEN = 24;
+  const MIN_OPEN = 2;
+  const MAX_OPEN_DIFFERENCE = 7;
+
+  function openingPair(f: number): {
+    left: number;
+    right: number;
+  } {
+    const t = wrap(f - 5);
+
+    const rightGesture = greeting(t);
+    const leftGesture = secondaryGreeting(t);
+
+    const commonGesture =
+      Math.max(rightGesture, leftGesture);
+
+    const leftDelayed =
+      secondaryGreeting(wrap(t - 2));
+
+    const rightDelayed =
+      greeting(wrap(t - 2));
+
+    const shared =
+      5.0 +
+      15.2 * commonGesture +
+      1.40 * breath(t) -
+      1.25 * anticipation(t);
+
+    const differential = clamp(
+      3.1 * (rightDelayed - leftDelayed) +
+      0.40 * sway(t),
+
+      -MAX_OPEN_DIFFERENCE / 2,
+      MAX_OPEN_DIFFERENCE / 2,
+    );
+
+    const center = clamp(
+      shared,
+
+      MIN_OPEN + Math.abs(differential),
+      MAX_OPEN - Math.abs(differential),
+    );
+
+    return {
+      left: center - differential,
+      right: center + differential,
+    };
   }
 
   function wingPose(
     f: number,
     side: number,
   ): WingPose {
-    const delay = side === 1 ? 0 : 5;
+    const opening = openingPair(f);
 
-    const t = wrap(f - delay);
+    const angle =
+      side === 1
+        ? opening.right
+        : opening.left;
+
+    const shoulderDelay =
+      side === 1 ? 5 : 7;
+
+    const t = wrap(f - shoulderDelay);
+
     const tipT = wrap(t - 8);
 
     const main = side === 1
-      ? greeting(t)
-      : secondaryGreeting(t);
-
-    const other = side === 1
-      ? secondaryGreeting(t)
-      : greeting(t);
-
-    const tipMain = side === 1
       ? greeting(tipT)
       : secondaryGreeting(tipT);
 
-    const tipOther = side === 1
+    const other = side === 1
       ? secondaryGreeting(tipT)
       : greeting(tipT);
 
-    const phase = side === 1 ? 0.45 : -0.85;
+    const sharedTip =
+      Math.max(main, other);
 
-    const settle = side === 1
-      ? pulse(t, 83, 89, 91, 102)
-      : pulse(t, 215, 221, 223, 234);
+    const phase = side === 1
+      ? 0.35
+      : -0.35;
+
+    const distalMotion =
+      wave(tipT, 2, phase);
+
+    const bend = clamp(
+      0.85 * distalMotion +
+      3.80 * sharedTip +
+      0.80 * main -
+      0.45 * anticipation(tipT),
+
+      -1.5,
+      5.5,
+    );
+
+    const spread =
+      0.30 * distalMotion +
+      0.65 * sharedTip;
 
     return {
-      sweep: side * (
-        -4.0
-        - 2.0 * wave(t, 2, phase)
-        + 5.0 * anticipation(t)
-        - 40.0 * main
-        - 12.0 * other
-        + 4.2 * settle
-      ),
-
-      bend:
-        1.6 * wave(tipT, 2, phase) +
-        8.8 * tipMain +
-        3.0 * tipOther -
-        1.6 * anticipation(tipT),
-
-      spread:
-        0.60 * wave(tipT, 2, phase) +
-        1.55 * tipMain,
+      sweep: -side * angle,
+      bend,
+      spread,
     };
   }
+
+  // ----------------------------------------------------------
+  // 11. Eye gaze and facial performance
+  // ----------------------------------------------------------
 
   function gazeX(f: number): number {
     return (
@@ -900,14 +1203,26 @@ export function buildChar(
     );
   }
 
+  function chirp(f: number): number {
+    return (
+      pulse(f, 43, 49, 52, 61) +
+      0.65 * pulse(f, 101, 107, 110, 120) +
+      0.78 * pulse(f, 174, 180, 184, 195) +
+      0.45 * pulse(f, 234, 239, 242, 250)
+    );
+  }
+
   // ----------------------------------------------------------
-  // 05. Group hierarchy
+  // 12. Group hierarchy
   // ----------------------------------------------------------
 
   const PIVOT_Y = 72;
   const FOOT_Y = 77;
+  const SHOULDER_X = 37;
+  const SHOULDER_Y = 3;
 
   group("shadow", "root", 0, 94);
+
   group("feet", "root");
 
   group("foot-L", "feet", -29, FOOT_Y);
@@ -923,30 +1238,38 @@ export function buildChar(
     },
   );
 
-  group("body", "balance", 0, 0, {
-    scaleX: bodyScaleX(0),
-    scaleY: bodyScaleY(0),
-  });
+  group(
+    "body",
+    "balance",
+    0,
+    0,
+    {
+      scaleX: bodyScaleX(0),
+      scaleY: bodyScaleY(0),
+    },
+  );
 
-  group("plumage", "body", 0, -PIVOT_Y);
+  group(
+    "plumage",
+    "body",
+    0,
+    -PIVOT_Y,
+  );
 
   group("tail", "plumage", 2, 51);
   group("torso", "plumage", 0, 12);
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
-    // Root moved inward and down relative to r2.
+  for (const [suffix, side] of SIDES) {
     group(
       `shoulder-${suffix}`,
       "plumage",
-      side * 43,
-      2,
-      { rotation: wingPose(0, side).sweep },
+      side * SHOULDER_X,
+      SHOULDER_Y,
+      {
+        rotation: wingPose(0, side).sweep,
+      },
     );
 
-    // Covered by the torso and foot silhouettes.
     group(
       `ankle-${suffix}`,
       "plumage",
@@ -955,17 +1278,22 @@ export function buildChar(
     );
   }
 
-  group("head", "plumage", headX(0), headY(0), {
-    rotation: headRotation(0),
-  });
+  group(
+    "head",
+    "plumage",
+    headX(0),
+    headY(0),
+    {
+      rotation: headRotation(0),
+      scaleX: headScaleX(0),
+      scaleY: headScaleY(0),
+    },
+  );
 
   group("face", "head");
   group("expression", "face");
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     group(
       `brow-${suffix}`,
       "expression",
@@ -992,16 +1320,19 @@ export function buildChar(
       "expression",
       side * 22,
       3.2,
-      { opacity: 0 },
+      {
+        opacity: 0,
+      },
     );
   }
 
   group("beak", "expression", 0, 19);
+
   group("beak-lower", "beak", 0, 0);
   group("beak-upper", "beak", 0, 0);
 
   // ----------------------------------------------------------
-  // 06. Ground shadow
+  // 13. Ground shadow
   // ----------------------------------------------------------
 
   oval(
@@ -1010,7 +1341,9 @@ export function buildChar(
     0, 0,
     165, 24,
     C.shadow,
-    { opacity: 0.060 },
+    {
+      opacity: 0.060,
+    },
   );
 
   oval(
@@ -1019,7 +1352,9 @@ export function buildChar(
     0, -1,
     142, 18,
     C.shadow,
-    { opacity: 0.090 },
+    {
+      opacity: 0.090,
+    },
   );
 
   oval(
@@ -1028,13 +1363,12 @@ export function buildChar(
     0, -2,
     112, 12,
     C.shadow,
-    { opacity: 0.13 },
+    {
+      opacity: 0.13,
+    },
   );
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     oval(
       `shadow-contact-${suffix}`,
       "shadow",
@@ -1042,12 +1376,16 @@ export function buildChar(
       -3,
       45, 9,
       C.shadow,
-      { opacity: 0.19 },
+      {
+        opacity: 0.19,
+      },
     );
   }
 
   // ----------------------------------------------------------
-  // 07. Webbed feet
+  // 14. Webbed feet
+  //
+  // Retain the successful r3 foot silhouettes.
   // ----------------------------------------------------------
 
   const footContour: Point[] = [
@@ -1068,23 +1406,24 @@ export function buildChar(
     c(-22, -4, -48, 6, 6),
   ];
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     const parent = `foot-${suffix}`;
 
     path(
       `foot-main-${suffix}`,
       parent,
       mirror(footContour, side),
+
       linearGradient([
         [C.footLight, 0],
         [C.footMid, 0.38],
         [C.footBase, 0.76],
         [C.footDark, 1],
       ], -12, -16, 14, 17),
-      { stroke: outline() },
+
+      {
+        stroke: outline(),
+      },
     );
 
     path(
@@ -1101,8 +1440,11 @@ export function buildChar(
         c(-11, 12, 187, 6),
         c(-22, 9, -132, 3),
       ], side),
+
       C.footDark,
-      { opacity: 0.34 },
+      {
+        opacity: 0.34,
+      },
     );
 
     path(
@@ -1116,8 +1458,11 @@ export function buildChar(
         c(1, -1, 175, 5),
         c(-11, 0, 182, 5),
       ], side),
+
       C.goldLight,
-      { opacity: 0.43 },
+      {
+        opacity: 0.43,
+      },
     );
 
     line(
@@ -1127,6 +1472,7 @@ export function buildChar(
         c(12, 3, 57, 0, 3),
         c(16, 9, 65, 3, 0),
       ], side),
+
       C.footCrease,
       W.detail,
       0.8,
@@ -1139,6 +1485,7 @@ export function buildChar(
         c(-1, 4, 83, 0, 2),
         c(0, 11, 90, 3, 0),
       ], side),
+
       C.footCrease,
       W.detail,
       0.7,
@@ -1159,39 +1506,36 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 08. Anatomical foot connectors
+  // 15. Foot connectors
   //
-  // Both ankles overlap the torso and the upper rear part
-  // of each foot. They absorb small relative displacement
-  // between the rocking torso and planted feet.
+  // Slightly deeper overlap accommodates the stronger breathing.
   // ----------------------------------------------------------
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     path(
       `ankle-main-${suffix}`,
       `ankle-${suffix}`,
+
       mirror([
-        c(-16, -15, -30, 7),
-        c(7, -18, 10, 7),
+        c(-16, -17, -30, 7),
+        c(7, -20, 10, 7),
         c(18, -5, 84, 7),
-        c(15, 8, 137, 6),
-        c(0, 12, 180, 7),
-        c(-14, 7, -130, 5),
+        c(15, 10, 137, 6),
+        c(0, 15, 180, 7),
+        c(-14, 9, -130, 5),
         c(-18, -4, -92, 6),
       ], side),
+
       linearGradient([
         [C.backBase, 0],
         [C.backDark, 0.65],
         [C.crownDeep, 1],
-      ], -9, -18, 12, 13),
+      ], -9, -20, 12, 16),
     );
   }
 
   // ----------------------------------------------------------
-  // 09. Short tail
+  // 16. Tail
   // ----------------------------------------------------------
 
   path(
@@ -1206,12 +1550,16 @@ export function buildChar(
       c(-9, 20, -153, 11),
       c(-30, 8, -95, 7),
     ],
+
     linearGradient([
       [C.backMid, 0],
       [C.backDark, 0.55],
       [C.crownDeep, 1],
     ], -15, -14, 25, 22),
-    { stroke: outline() },
+
+    {
+      stroke: outline(),
+    },
   );
 
   line(
@@ -1221,57 +1569,63 @@ export function buildChar(
       c(20, 1, 52, 0, 4),
       c(27, 10, 77, 4, 0),
     ],
+
     C.featherLight,
     W.detail,
     0.23,
   );
 
   // ----------------------------------------------------------
-  // 10. Flippers
+  // 17. Flipper geometry
   //
-  // Long proximal overlap with the torso.
-  // Distal taper retains a recognizable penguin silhouette.
+  // Broader concealed root and slightly fuller distal edge.
+  // This compensates for the more internal shoulder position
+  // while keeping the relaxed flippers visible.
   // ----------------------------------------------------------
 
   const wingOuter: Point[] = [
-    c(-17, -10, -35, 9, 10),
-    c(8, -8, 35, 10, 12),
-    c(28, 12, 58, 12, 15),
-    c(39, 36, 79, 13, 13),
-    c(37, 55, 108, 8, 7),
-    c(26, 66, 175, 7, 8),
+    c(-21, -11, -32, 9, 11),
+    c(9, -9, 31, 11, 13),
+
+    c(31, 12, 58, 13, 15),
+    c(43, 36, 80, 13, 13),
+
+    c(40, 55, 112, 8, 8),
+    c(27, 66, 172, 7, 8),
+
     c(12, 54, -124, 10, 12),
-    c(0, 30, -112, 12, 10),
-    c(-13, 9, -112, 9, 8),
+    c(-2, 30, -114, 12, 11),
+
+    c(-16, 9, -110, 10, 9),
   ];
 
   const wingShade: Point[] = [
-    c(5, 10, 38, 6),
-    c(24, 29, 62, 10),
-    c(33, 51, 96, 9),
-    c(26, 60, 170, 5),
+    c(6, 10, 38, 6),
+    c(26, 29, 62, 10),
+    c(36, 51, 96, 9),
+    c(27, 60, 170, 5),
     c(14, 49, -122, 9),
     c(3, 28, -114, 10),
-    c(-4, 12, -75, 4),
+    c(-5, 12, -75, 4),
   ];
 
   const wingHighlight: Point[] = [
-    c(6, -1, 18, 4),
-    c(20, 12, 47, 7),
-    c(30, 30, 66, 8),
-    c(31, 39, 137, 4),
-    c(25, 30, -116, 5),
-    c(15, 15, -134, 6),
-    c(5, 4, -100, 3),
+    c(7, -1, 18, 4),
+    c(22, 12, 47, 7),
+    c(33, 30, 66, 8),
+    c(34, 39, 137, 4),
+    c(28, 30, -116, 5),
+    c(17, 15, -134, 6),
+    c(6, 4, -100, 3),
   ];
 
   const wingTipPatch: Point[] = [
-    c(24, 43, 42, 4),
-    c(34, 51, 83, 5),
-    c(29, 60, 150, 3),
-    c(23, 58, -148, 4),
-    c(18, 50, -112, 4),
-    c(19, 44, -13, 3),
+    c(26, 43, 42, 4),
+    c(37, 51, 83, 5),
+    c(30, 60, 150, 3),
+    c(24, 58, -148, 4),
+    c(19, 50, -112, 4),
+    c(20, 44, -13, 3),
   ];
 
   const deformableWings: Array<{
@@ -1296,6 +1650,7 @@ export function buildChar(
       extra: Partial<ShapeSpec> = {},
     ): void {
       const shape = `flipper-${suffix}-${name}`;
+
       const reflected = mirror(points, side);
 
       path(
@@ -1317,58 +1672,75 @@ export function buildChar(
     layer(
       "main",
       wingOuter,
+
       linearGradient([
         [C.wingLight, 0],
         [C.wingMid, 0.29],
         [C.wingBase, 0.63],
         [C.wingDark, 1],
-      ], -side * 16, -10, side * 36, 66),
-      { stroke: outline() },
+      ], -side * 19, -11, side * 40, 66),
+
+      {
+        stroke: outline(),
+      },
     );
 
     layer(
       "trailing-shade",
       wingShade,
+
       linearGradient([
         [C.wingBase, 0],
         [C.wingDark, 0.55],
         [C.wingTip, 1],
-      ], 0, 6, side * 32, 64),
-      { opacity: 0.70 },
+      ], 0, 6, side * 36, 64),
+
+      {
+        opacity: 0.70,
+      },
     );
 
     layer(
       "leading-light",
       wingHighlight,
+
       linearGradient([
         [C.featherLight, 0],
         [C.wingLight, 0.66],
         [C.wingMid, 1],
-      ], side * 5, 0, side * 31, 40),
-      { opacity: 0.48 },
+      ], side * 6, 0, side * 34, 40),
+
+      {
+        opacity: 0.48,
+      },
     );
 
     layer(
       "tip-volume",
       wingTipPatch,
       mix(C.wingDark, C.wingTip, 0.5),
-      { opacity: 0.31 },
+      {
+        opacity: 0.31,
+      },
     );
 
     const featherLines: Point[][] = [
       [
-        c(15, 30, 63, 0, 5),
-        c(23, 44, 72, 5, 0),
+        c(17, 30, 63, 0, 5),
+        c(25, 44, 72, 5, 0),
       ],
       [
-        c(11, 37, 66, 0, 4),
-        c(18, 49, 68, 4, 0),
+        c(13, 37, 66, 0, 4),
+        c(20, 49, 68, 4, 0),
       ],
     ];
 
     for (let i = 0; i < featherLines.length; i++) {
-      const name = `flipper-${suffix}-feather-${i}`;
-      const reflected = mirror(featherLines[i], side);
+      const name =
+        `flipper-${suffix}-feather-${i}`;
+
+      const reflected =
+        mirror(featherLines[i], side);
 
       line(
         name,
@@ -1376,6 +1748,7 @@ export function buildChar(
         reflected.map(p =>
           deformWing(p, initial, side),
         ),
+
         C.featherShadow,
         W.fine,
         0.32,
@@ -1398,11 +1771,12 @@ export function buildChar(
   buildWing("R", 1);
 
   // ----------------------------------------------------------
-  // 11. Pear-shaped torso
+  // 18. Pear-shaped torso
   // ----------------------------------------------------------
 
   const torsoContour: Point[] = [
     c(0, -65, 0, 25, 25),
+
     c(38, -52, 38, 17, 18),
     c(55, -19, 75, 17, 19),
 
@@ -1411,12 +1785,13 @@ export function buildChar(
 
     c(30, 61, 163, 14, 14),
     c(0, 66, 180, 14, 14),
+
     c(-30, 61, -163, 14, 14),
-
     c(-56, 45, -139, 16, 13),
-    c(-65, 18, -90, 15, 17),
 
+    c(-65, 18, -90, 15, 17),
     c(-55, -19, -75, 19, 17),
+
     c(-38, -52, -38, 18, 17),
   ];
 
@@ -1424,6 +1799,7 @@ export function buildChar(
     "torso-main",
     "torso",
     torsoContour,
+
     linearGradient([
       [C.backLight, 0],
       [C.backMid, 0.25],
@@ -1431,7 +1807,10 @@ export function buildChar(
       [C.backDark, 0.85],
       [C.crownDeep, 1],
     ], -48, -65, 50, 67),
-    { stroke: outline() },
+
+    {
+      stroke: outline(),
+    },
   );
 
   path(
@@ -1447,12 +1826,16 @@ export function buildChar(
       c(30, 26, -84, 14),
       c(31, -8, -101, 13),
     ],
+
     linearGradient([
       [C.backBase, 0],
       [C.backDark, 0.60],
       [C.crownDeep, 1],
     ], 16, -38, 58, 50),
-    { opacity: 0.63 },
+
+    {
+      opacity: 0.63,
+    },
   );
 
   path(
@@ -1468,25 +1851,28 @@ export function buildChar(
       c(-54, 18, -95, 8),
       c(-52, -6, -72, 10),
     ],
+
     linearGradient([
       [C.featherLight, 0],
       [C.backLight, 0.52],
       [C.backMid, 1],
     ], -35, -42, -50, 33),
-    { opacity: 0.42 },
+
+    {
+      opacity: 0.42,
+    },
   );
 
   // ----------------------------------------------------------
-  // 12. Ivory belly bib
-  //
-  // Raised upper edge overlaps the head mask.
-  // Wider lower contour emphasizes the chick anatomy.
+  // 19. Ivory belly
   // ----------------------------------------------------------
 
   const bibContour: Point[] = [
     c(0, -43, 0, 17, 17),
+
     c(31, -30, 45, 14, 14),
     c(44, 1, 79, 14, 15),
+
     c(47, 28, 105, 12, 12),
     c(30, 50, 157, 13, 13),
 
@@ -1494,6 +1880,7 @@ export function buildChar(
 
     c(-30, 50, -157, 13, 13),
     c(-47, 28, -105, 12, 12),
+
     c(-44, 1, -79, 15, 14),
     c(-31, -30, -45, 14, 14),
   ];
@@ -1505,14 +1892,18 @@ export function buildChar(
       ...p,
       y: p.y + 1.4,
     })),
+
     mix(C.backDark, C.ivoryShadow, 0.28),
-    { opacity: 0.72 },
+    {
+      opacity: 0.72,
+    },
   );
 
   path(
     "belly-main",
     "torso",
     bibContour,
+
     linearGradient([
       [C.ivory, 0],
       [C.ivoryWarm, 0.32],
@@ -1535,11 +1926,15 @@ export function buildChar(
       c(0, 53, 180, 13),
       c(-26, 46, -150, 11),
     ],
+
     linearGradient([
       [C.ivoryCool, 0],
       [C.ivoryShadow, 1],
     ], 0, 25, 5, 55),
-    { opacity: 0.40 },
+
+    {
+      opacity: 0.40,
+    },
   );
 
   path(
@@ -1554,8 +1949,11 @@ export function buildChar(
       c(-25, 17, -114, 7),
       c(-31, 0, -81, 8),
     ],
+
     C.specular,
-    { opacity: 0.22 },
+    {
+      opacity: 0.22,
+    },
   );
 
   oval(
@@ -1589,45 +1987,53 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 13. Integrated neck shading
+  // 20. Neck integration
   // ----------------------------------------------------------
 
   path(
     "neck-contact",
     "plumage",
     [
-      c(-46, -19, -10, 13),
+      c(-43, -19, -10, 12),
       c(0, -25, 0, 17),
-      c(46, -19, 21, 13),
-      c(42, -4, 145, 9),
+      c(43, -19, 21, 12),
+      c(40, -4, 145, 9),
       c(0, 12, 180, 19),
-      c(-42, -4, -145, 9),
+      c(-40, -4, -145, 9),
     ],
+
     C.crownDeep,
-    { opacity: 0.23 },
+    {
+      opacity: 0.19,
+    },
   );
 
   // ----------------------------------------------------------
-  // 14. Head
+  // 21. Rounded head silhouette
   //
-  // Head lowered three units, with increased lower overlap.
-  // Keep the lower face round rather than creating a neck gap.
+  // r3 manually placed long crown handles:
+  //   top point (0, -62), handle length 23.
+  //
+  // r4 uses sixteen cubic segments of an ellipse:
+  //   center (0, -9)
+  //   horizontal radius 57
+  //   vertical radius 53
+  //
+  // Bounding box:
+  //   x = [-57, 57]
+  //   y = [-62, 44]
+  //
+  // Top handle length is approximately 7.49 rather than 23.
+  // Intermediate crown points preserve continuous curvature.
   // ----------------------------------------------------------
 
-  const headContour: Point[] = [
-    c(0, -62, 0, 23, 23),
-    c(39, -49, 39, 18, 17),
-    c(56, -22, 76, 14, 15),
-    c(57, 9, 108, 13, 12),
-
-    c(39, 34, 150, 13, 15),
-    c(0, 44, 180, 19, 19),
-    c(-39, 34, -150, 15, 13),
-
-    c(-57, 9, -108, 12, 13),
-    c(-56, -22, -76, 15, 14),
-    c(-39, -49, -39, 17, 18),
-  ];
+  const headContour = cubicEllipse(
+    0,
+    -9,
+    57,
+    53,
+    16,
+  );
 
   const headFill = linearGradient([
     [C.crownLight, 0],
@@ -1644,162 +2050,204 @@ export function buildChar(
     headFill,
   );
 
-  // Open crown outline.
-  //
-  // Omitting the lower internal outline prevents the head
-  // from appearing to be a separate ball placed on the body.
+  // Copy the same cubic segments for the visible crown outline.
+  // The lower internal neck boundary remains unoutlined.
+  const crownOutline = contourArc(
+    headContour,
+    10,
+    6,
+  );
+
   line(
     "head-crown-outline",
     "head",
-    [
-      c(-39, 34, -151, 0, 13),
-      c(-57, 9, -108, 12, 13),
-      c(-56, -22, -76, 15, 14),
-      c(-39, -49, -39, 17, 18),
-      c(0, -62, 0, 23, 23),
-      c(39, -49, 39, 18, 17),
-      c(56, -22, 76, 14, 15),
-      c(57, 9, 108, 13, 12),
-      c(39, 34, 150, 13, 0),
-    ],
+    crownOutline,
     C.ink,
     W.outline,
   );
+
+  // ----------------------------------------------------------
+  // 22. Curved crown lighting
+  //
+  // Keep all lighting patches inside the new elliptical head.
+  // Avoid a wide straight highlight that visually flattens
+  // the upper crown.
+  // ----------------------------------------------------------
 
   path(
     "crown-light-band",
     "head",
     [
-      c(-46, -29, -76, 7),
-      c(-30, -48, -31, 10),
-      c(-4, -54, 0, 12),
-      c(13, -48, 49, 6),
-      c(9, -42, 167, 5),
-      c(-14, -39, 162, 9),
-      c(-32, -25, 137, 8),
-      c(-44, -24, -118, 4),
+      c(-43, -31, -65, 7),
+      c(-29, -47, -35, 8),
+      c(-9, -55, -8, 8),
+      c(8, -53, 22, 6),
+      c(13, -48, 90, 3),
+      c(5, -44, 168, 5),
+      c(-15, -43, 158, 8),
+      c(-31, -33, 132, 7),
+      c(-41, -27, -155, 3),
     ],
+
     linearGradient([
       [C.featherLight, 0],
       [C.crownLight, 0.55],
       [C.crownMid, 1],
-    ], -30, -53, 13, -23),
-    { opacity: 0.40 },
+    ], -29, -55, 12, -28),
+
+    {
+      opacity: 0.38,
+    },
   );
 
   path(
     "crown-small-glint",
     "head",
     [
-      c(-31, -40, -34, 5),
-      c(-12, -46, -4, 7),
-      c(-6, -43, 96, 2),
-      c(-20, -39, 160, 6),
-      c(-30, -35, 176, 3),
+      c(-29, -42, -40, 4),
+      c(-17, -49, -18, 5),
+      c(-8, -50, 10, 4),
+      c(-7, -46, 135, 3),
+      c(-20, -43, 160, 5),
+      c(-28, -38, 177, 3),
     ],
+
     C.reflectedLight,
-    { opacity: 0.30 },
+    {
+      opacity: 0.27,
+    },
   );
 
   path(
     "head-right-ambient",
     "head",
     [
-      c(39, -42, 52, 8),
-      c(52, -17, 82, 11),
-      c(53, 11, 112, 12),
-      c(39, 29, 146, 10),
-      c(28, 31, -92, 4),
-      c(43, 4, -96, 11),
-      c(42, -22, -112, 10),
+      c(35, -42, 49, 7),
+      c(49, -19, 80, 10),
+      c(51, 8, 111, 11),
+      c(37, 28, 146, 9),
+      c(26, 31, -92, 4),
+      c(40, 4, -96, 10),
+      c(39, -22, -112, 9),
     ],
+
     C.crownDeep,
-    { opacity: 0.38 },
+    {
+      opacity: 0.38,
+    },
   );
 
-  // Subtle lower cheek feather overlap.
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  // Lower feather volumes remain subdued and inset.
+  for (const [suffix, side] of SIDES) {
     path(
       `head-lower-feathers-${suffix}`,
       "head",
+
       mirror([
-        c(40, 20, 75, 4),
-        c(43, 29, 105, 5),
-        c(34, 38, 155, 6),
-        c(21, 41, 180, 5),
-        c(28, 32, -42, 6),
-        c(36, 24, -45, 4),
+        c(35, 20, 75, 4),
+        c(37, 27, 105, 4),
+        c(30, 34, 155, 5),
+        c(20, 37, 180, 4),
+        c(25, 30, -42, 5),
+        c(31, 23, -45, 4),
       ], side),
+
       mix(C.crownBase, C.backBase, 0.50),
-      { opacity: 0.65 },
+
+      {
+        opacity: 0.48,
+      },
     );
   }
 
   // ----------------------------------------------------------
-  // 15. Golden auricular markings
+  // 23. Inset golden auricular markings
+  //
+  // r3:
+  //   maximum anchor x = 51
+  //   lower edge y = 24
+  //
+  // r4:
+  //   maximum anchor x = 40
+  //   lower edge y = -7
+  //
+  // The patches now occupy the upper side of the head.
+  // They cannot form a gold strip along the lower neck seam.
+  //
+  // The facial mask partially covers their medial edges.
   // ----------------------------------------------------------
 
   const auricular: Point[] = [
-    c(38, 0, -82, 5),
-    c(46, -8, -2, 5),
-    c(51, 3, 82, 5),
-    c(45, 19, 127, 7),
-    c(34, 24, 179, 5),
-    c(34, 12, -88, 6),
+    c(28, -24, -65, 3.5, 4),
+    c(34, -34, -8, 3.8, 3.8),
+    c(39, -29, 60, 3.5, 4),
+    c(40, -20, 100, 4, 4),
+    c(36, -11, 138, 3.5, 4),
+    c(29, -7, 178, 3.5, 3.5),
+    c(27, -16, -82, 4, 4),
   ];
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     path(
       `ear-patch-${suffix}`,
       "head",
       mirror(auricular, side),
+
       linearGradient([
         [C.goldLight, 0],
         [C.gold, 0.36],
         [C.goldMid, 0.76],
         [C.goldDark, 1],
-      ], side * 42, -8, side * 38, 24),
+      ], side * 33, -34, side * 31, -7),
+
+      {
+        opacity: 0.88,
+      },
     );
 
     path(
       `ear-patch-light-${suffix}`,
       "head",
+
       mirror([
-        c(44, -3, -12, 2),
-        c(47, 3, 88, 4),
-        c(43, 12, 130, 4),
-        c(40, 10, -98, 3),
+        c(33, -31, -15, 2),
+        c(37, -27, 75, 2.4),
+        c(37, -21, 100, 2.4),
+        c(34, -17, 145, 2),
+        c(32, -23, -90, 2.4),
       ], side),
+
       C.goldLight,
-      { opacity: 0.38 },
+      {
+        opacity: 0.35,
+      },
     );
   }
 
   // ----------------------------------------------------------
-  // 16. Heart-shaped facial mask
+  // 24. Heart-shaped facial mask
+  //
+  // Preserve the successful r3 facial proportions.
   // ----------------------------------------------------------
 
   const faceMask: Point[] = [
-    // Smooth horizontal tangent at the central valley.
     c(0, -16, 0, 5, 5),
 
     c(16, -30, -12, 9, 10),
     c(36, -24, 40, 10, 9),
+
     c(46, -6, 80, 9, 10),
     c(44, 15, 116, 10, 10),
+
     c(29, 32, 153, 12, 12),
 
     c(0, 39, 180, 15, 15),
 
     c(-29, 32, -153, 12, 12),
+
     c(-44, 15, -116, 10, 10),
     c(-46, -6, -80, 10, 9),
+
     c(-36, -24, -40, 9, 10),
     c(-16, -30, 12, 10, 9),
   ];
@@ -1807,19 +2255,25 @@ export function buildChar(
   path(
     "face-mask-rim",
     "face",
+
     faceMask.map(p => ({
       ...p,
       x: p.x * 1.025,
       y: p.y * 1.025 + 0.65,
     })),
+
     mix(C.crownDeep, C.ivoryShadow, 0.23),
-    { opacity: 0.49 },
+
+    {
+      opacity: 0.49,
+    },
   );
 
   path(
     "face-mask-main",
     "face",
     faceMask,
+
     linearGradient([
       [C.faceWhite, 0],
       [C.faceWhite, 0.34],
@@ -1842,17 +2296,18 @@ export function buildChar(
       c(0, 37, 180, 8),
       c(-24, 32, -156, 11),
     ],
+
     C.ivoryShadow,
-    { opacity: 0.20 },
+    {
+      opacity: 0.20,
+    },
   );
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     path(
       `face-lobe-light-${suffix}`,
       "face",
+
       mirror([
         c(8, -17, -43, 4),
         c(20, -25, -5, 7),
@@ -1860,19 +2315,19 @@ export function buildChar(
         c(27, -14, 145, 5),
         c(15, -11, 161, 6),
       ], side),
+
       C.specular,
-      { opacity: 0.64 },
+      {
+        opacity: 0.64,
+      },
     );
   }
 
   // ----------------------------------------------------------
-  // 17. Cheeks and eyebrows
+  // 25. Cheeks and eyebrows
   // ----------------------------------------------------------
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     oval(
       `cheek-soft-${suffix}`,
       "expression",
@@ -1880,6 +2335,7 @@ export function buildChar(
       18,
       21, 12,
       C.cheekLight,
+
       {
         opacity: 0.67,
         rotation: side * -10,
@@ -1892,11 +2348,13 @@ export function buildChar(
       side * 32,
       18,
       15.5, 7.7,
+
       radialGradient([
         [C.cheekDeep, 0],
         [C.cheek, 0.55],
         [C.cheekLight, 1],
       ], 0, 0, 8),
+
       {
         opacity: 0.70,
         rotation: side * -10,
@@ -1907,10 +2365,14 @@ export function buildChar(
       oval(
         `cheek-freckle-${suffix}-${i}`,
         "expression",
+
         side * 32 + (i - 1) * 3.6,
         17.2 + (i === 1 ? -0.65 : 0.2),
+
         1.45, 2.2,
+
         mix(C.cheekDeep, C.beakSeam, 0.12),
+
         {
           opacity: 0.38,
           rotation: -19,
@@ -1924,35 +2386,35 @@ export function buildChar(
       side * 32 - 2,
       15.8,
       5.2, 1.7,
+
       C.specular,
-      { opacity: 0.24 },
+      {
+        opacity: 0.24,
+      },
     );
 
     line(
       `brow-line-${suffix}`,
       `brow-${suffix}`,
+
       mirror([
         c(-6, 0.8, -30, 0, 3),
         c(0, -1.2, 0, 3.3),
         c(6, 0.6, 28, 3, 0),
       ], side),
+
       mix(C.crownBase, C.ivoryShadow, 0.25),
+
       2.0,
       0.88,
     );
   }
 
   // ----------------------------------------------------------
-  // 18. Eyes
-  //
-  // A stationary eye shell contains a separate gaze group.
-  // Pupil movement is intentionally small to stay inside it.
+  // 26. Eyes
   // ----------------------------------------------------------
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     const parent = `eye-${suffix}`;
     const pupil = `pupil-${suffix}`;
 
@@ -1962,8 +2424,11 @@ export function buildChar(
       side * 22,
       2.8,
       20.0, 26.8,
+
       C.eyeRim,
-      { opacity: 0.22 },
+      {
+        opacity: 0.22,
+      },
     );
 
     oval(
@@ -1979,6 +2444,7 @@ export function buildChar(
       parent,
       0, 0.3,
       15.2, 21.0,
+
       linearGradient([
         [C.eyeDark, 0],
         [C.eyeMid, 0.46],
@@ -1999,7 +2465,9 @@ export function buildChar(
       parent,
       1.2, 7.4,
       8.6, 3.5,
+
       C.reflectedLight,
+
       {
         opacity: 0.25,
         rotation: -12,
@@ -2011,7 +2479,9 @@ export function buildChar(
       pupil,
       -2.8, -4.7,
       5.6, 6.6,
+
       C.specular,
+
       {
         rotation: -24,
       },
@@ -2022,8 +2492,12 @@ export function buildChar(
       pupil,
       3.0, 3.1,
       2.35, 2.8,
+
       C.specular,
-      { opacity: 0.88 },
+
+      {
+        opacity: 0.88,
+      },
     );
 
     oval(
@@ -2031,8 +2505,11 @@ export function buildChar(
       pupil,
       -0.3, -7.2,
       1.45, 1.55,
+
       C.specular,
-      { opacity: 0.72 },
+      {
+        opacity: 0.72,
+      },
     );
 
     line(
@@ -2043,6 +2520,7 @@ export function buildChar(
         c(0, 1.5, 0, 3.8),
         c(8.0, -0.8, -24, 3.2, 0),
       ],
+
       C.eyeDark,
       2.8,
     );
@@ -2055,6 +2533,7 @@ export function buildChar(
         c(0, -2.1, 0, 2.5),
         c(5.5, -2.8, -16, 2, 0),
       ],
+
       C.ivoryShadow,
       W.fine,
       0.65,
@@ -2062,7 +2541,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 19. Beak contact and mouth
+  // 27. Beak contact and smile
   // ----------------------------------------------------------
 
   oval(
@@ -2070,22 +2549,24 @@ export function buildChar(
     "expression",
     0, 23,
     28, 15,
+
     C.beakSeam,
-    { opacity: 0.12 },
+    {
+      opacity: 0.12,
+    },
   );
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     line(
       `smile-corner-${suffix}`,
       "expression",
+
       mirror([
         c(10, 24, 19, 0, 2.6),
         c(15.5, 24.2, -23, 2.5),
         c(18.2, 21.5, -48, 1.5, 0),
       ], side),
+
       C.beakSeam,
       1.55,
       0.70,
@@ -2097,8 +2578,11 @@ export function buildChar(
     "beak",
     0, 3.4,
     23, 9.4,
+
     C.beakSeam,
-    { opacity: 0.9 },
+    {
+      opacity: 0.90,
+    },
   );
 
   path(
@@ -2112,12 +2596,16 @@ export function buildChar(
       c(0, 10.4, 180, 5),
       c(-9.5, 6, -140, 4),
     ],
+
     linearGradient([
       [C.gold, 0],
       [C.beakBase, 0.55],
       [C.beakDark, 1],
     ], -5, -5, 5, 12),
-    { stroke: outline(W.secondary) },
+
+    {
+      stroke: outline(W.secondary),
+    },
   );
 
   path(
@@ -2125,21 +2613,28 @@ export function buildChar(
     "beak-upper",
     [
       c(0, -9.0, 0, 6, 6),
+
       c(10.7, -5.1, 40, 5),
       c(15.0, 0.3, 104, 3),
       c(8.0, 4.8, 162, 4),
+
       c(0, 6.3, 180, 4.2),
+
       c(-8.0, 4.8, -162, 4),
       c(-15.0, 0.3, -104, 3),
       c(-10.7, -5.1, -40, 5),
     ],
+
     linearGradient([
       [C.beakLight, 0],
       [C.beakMid, 0.42],
       [C.beakBase, 0.80],
       [C.goldDark, 1],
     ], -9, -9, 11, 7),
-    { stroke: outline(W.secondary) },
+
+    {
+      stroke: outline(W.secondary),
+    },
   );
 
   path(
@@ -2153,8 +2648,11 @@ export function buildChar(
       c(0.5, -2.5, 180, 3.5),
       c(-7.5, 0.0, 163, 3),
     ],
+
     C.goldLight,
-    { opacity: 0.76 },
+    {
+      opacity: 0.76,
+    },
   );
 
   line(
@@ -2165,6 +2663,7 @@ export function buildChar(
       c(0, 4.5, 0, 5),
       c(12.0, 0.2, -22, 4.0, 0),
     ],
+
     C.beakSeam,
     1.5,
     0.80,
@@ -2175,7 +2674,9 @@ export function buildChar(
     "beak-upper",
     -4.5, -4.4,
     5.8, 2.0,
+
     C.specular,
+
     {
       opacity: 0.64,
       rotation: -13,
@@ -2183,10 +2684,14 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 20. Body weight transfer
+  // 28. Body breathing and weight transfer
   // ----------------------------------------------------------
 
-  sample("balance", "x", bodyX);
+  sample(
+    "balance",
+    "x",
+    bodyX,
+  );
 
   sample(
     "balance",
@@ -2200,20 +2705,33 @@ export function buildChar(
     bodyRotation,
   );
 
-  sample("body", "scaleY", bodyScaleY);
-  sample("body", "scaleX", bodyScaleX);
+  sample(
+    "body",
+    "scaleY",
+    bodyScaleY,
+    2,
+  );
+
+  sample(
+    "body",
+    "scaleX",
+    bodyScaleX,
+    2,
+  );
 
   // ----------------------------------------------------------
-  // 21. Planted foot deformation
+  // 29. Grounded feet and ankle compensation
   //
-  // Compensation around the bottom of the foot maintains
-  // a stable contact plane during compression.
+  // Feet retain their original horizontal coordinates.
+  //
+  // The local y=16 sole reference is compensated during
+  // compression, maintaining a constant contact height:
+  //
+  // FOOT_Y + 16 * (1 - scaleY) + 16 * scaleY
+  // = FOOT_Y + 16.
   // ----------------------------------------------------------
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
+  for (const [suffix, side] of SIDES) {
     const parent = `foot-${suffix}`;
 
     function load(f: number): number {
@@ -2224,13 +2742,20 @@ export function buildChar(
     }
 
     function footScaleY(f: number): number {
-      return 1 - 0.050 * load(f);
+      return (
+        1 -
+        0.038 * load(f) -
+        0.009 * (1 - breath(f)) / 2
+      );
     }
 
     sample(
       parent,
       "scaleX",
-      f => 1 + 0.040 * load(f),
+      f => (
+        1 +
+        0.032 * load(f)
+      ),
     );
 
     sample(
@@ -2242,60 +2767,95 @@ export function buildChar(
     sample(
       parent,
       "y",
-      f => FOOT_Y + 16 * (1 - footScaleY(f)),
+      f => (
+        FOOT_Y +
+        16 * (1 - footScaleY(f))
+      ),
     );
 
-    // Remove unnecessary planted-foot rotation.
-    // The visible weight transfer is compression, not skating.
     sample(
       `ankle-${suffix}`,
       "scaleY",
-      f => 1 + 0.025 * (1 - load(f)),
+      f => (
+        1 +
+        0.045 * (1 - load(f)) +
+        0.030 * breath(f)
+      ),
+    );
+
+    // Oppose a portion of the pelvis translation to maintain
+    // overlap between each ankle and its stationary foot.
+    sample(
+      `ankle-${suffix}`,
+      "x",
+      f => (
+        side * 27 -
+        0.45 * bodyX(f)
+      ),
+    );
+
+    sample(
+      `ankle-${suffix}`,
+      "y",
+      f => (
+        63 -
+        0.60 * bodyY(f)
+      ),
     );
 
     sample(
       `shadow-contact-${suffix}`,
       "opacity",
-      f => 0.14 + 0.10 * load(f),
+      f => (
+        0.14 +
+        0.10 * load(f)
+      ),
     );
   }
 
   // ----------------------------------------------------------
-  // 22. Head follow-through
+  // 30. Head and tail follow-through
   // ----------------------------------------------------------
 
-  sample("head", "rotation", headRotation);
-  sample("head", "x", headX);
-  sample("head", "y", headY);
+  sample(
+    "head",
+    "rotation",
+    headRotation,
+  );
+
+  sample(
+    "head",
+    "x",
+    headX,
+  );
+
+  sample(
+    "head",
+    "y",
+    headY,
+    2,
+  );
 
   sample(
     "head",
     "scaleY",
-    f => (
-      1 +
-      0.008 * breath(wrap(f - 7)) +
-      0.010 * effort(wrap(f - 6)) -
-      0.006 * anticipation(wrap(f - 5))
-    ),
+    headScaleY,
+    2,
   );
 
   sample(
     "head",
     "scaleX",
-    f => (
-      1 -
-      0.006 * breath(wrap(f - 7)) -
-      0.008 * effort(wrap(f - 6)) +
-      0.004 * anticipation(wrap(f - 5))
-    ),
+    headScaleX,
+    2,
   );
 
   sample(
     "tail",
     "rotation",
     f => (
-      -4.4 * sway(wrap(f - 17)) +
-      1.4 * wave(f, 2, -0.8)
+      -3.4 * sway(wrap(f - 17)) +
+      1.10 * wave(f, 2, -0.8)
     ),
   );
 
@@ -2309,14 +2869,24 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 23. Flipper motion
+  // 31. Shoulder and flipper follow-through
+  //
+  // All flipper components share the same deformation field.
+  // Root rotation is bounded independently of tip bending.
   // ----------------------------------------------------------
 
   for (const wing of deformableWings) {
-    const { suffix, side, layers } = wing;
+    const {
+      suffix,
+      side,
+      layers,
+    } = wing;
 
     const poseAt = (f: number): WingPose =>
       wingPose(f, side);
+
+    const delay =
+      side === 1 ? 5 : 7;
 
     sample(
       `shoulder-${suffix}`,
@@ -2327,11 +2897,26 @@ export function buildChar(
 
     sample(
       `shoulder-${suffix}`,
+      "y",
+      f => {
+        const delayed = wrap(f - delay);
+
+        return (
+          SHOULDER_Y +
+          0.95 *
+          (breath(f) - breath(delayed))
+        );
+      },
+      2,
+    );
+
+    sample(
+      `shoulder-${suffix}`,
       "scaleX",
       f => (
         1 -
-        0.022 * Math.abs(poseAt(f).bend) / 11 +
-        0.012 * wave(f, 2, side * 0.4)
+        0.015 *
+        Math.abs(poseAt(f).bend) / 5.5
       ),
     );
 
@@ -2340,7 +2925,8 @@ export function buildChar(
       "scaleY",
       f => (
         1 +
-        0.030 * Math.abs(poseAt(f).bend) / 11
+        0.018 *
+        Math.abs(poseAt(f).bend) / 5.5
       ),
     );
 
@@ -2355,23 +2941,21 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 24. Blinks
+  // 32. Unified blink performance
   //
-  // One continuous blink amount drives all affected layers.
-  // No mismatch between independently eased scale and opacity.
+  // All visual channels are derived from one closure value.
   //
-  // Full blink:
-  // close 5 frames, hold 2 frames, open 9 frames.
-  // The secondary blink is shallower and faster.
+  // Closing:
+  //   5 frames / 83 ms at nominal speed.
+  //
+  // Contact:
+  //   2 frames / 33 ms.
+  //
+  // Opening:
+  //   9–10 frames / 150–167 ms.
+  //
+  // The closed-lid crossfade begins only near contact.
   // ----------------------------------------------------------
-
-  type Blink = {
-    start: number;
-    close: number;
-    hold: number;
-    open: number;
-    depth: number;
-  };
 
   const blinks: Blink[] = [
     {
@@ -2411,16 +2995,27 @@ export function buildChar(
     let amount = 0;
 
     for (const blink of blinks) {
-      const local = f - blink.start - delay;
+      const local =
+        f - blink.start - delay;
 
       const closeEnd = blink.close;
-      const holdEnd = closeEnd + blink.hold;
-      const openEnd = holdEnd + blink.open;
+
+      const holdEnd =
+        closeEnd + blink.hold;
+
+      const openEnd =
+        holdEnd + blink.open;
 
       let a = 0;
 
-      if (local >= 0 && local < closeEnd) {
-        a = Math.pow(local / closeEnd, 1.60);
+      if (
+        local >= 0 &&
+        local < closeEnd
+      ) {
+        const t = local / closeEnd;
+
+        // Accelerating closure with a smooth final contact.
+        a = smooth(Math.pow(t, 1.25));
       } else if (
         local >= closeEnd &&
         local <= holdEnd
@@ -2430,9 +3025,13 @@ export function buildChar(
         local > holdEnd &&
         local < openEnd
       ) {
-        const u = (local - holdEnd) / blink.open;
+        const t =
+          (local - holdEnd) / blink.open;
 
-        a = Math.pow(1 - u, 2.15);
+        // Fast initial release, slower final settling.
+        a = 1 - smooth(
+          1 - Math.pow(1 - t, 1.70),
+        );
       }
 
       amount = Math.max(
@@ -2444,85 +3043,134 @@ export function buildChar(
     return clamp(amount, 0, 1);
   }
 
-  for (const [suffix, side] of [
-    ["L", -1],
-    ["R", 1],
-  ] as const) {
-    const delay = side === 1 ? 1 : 0;
+  type BlinkPose = {
+    amount: number;
+    scaleX: number;
+    scaleY: number;
+    centerY: number;
+    eyeOpacity: number;
+    lidOpacity: number;
+    socketOpacity: number;
+  };
 
-    const blink = (f: number): number =>
+  function blinkPose(
+    f: number,
+    delay: number,
+  ): BlinkPose {
+    const amount =
       blinkAmount(f, delay);
+
+    const aperture =
+      1 - amount;
+
+    const lidBlend = smooth(
+      (amount - 0.82) / 0.18,
+    );
+
+    return {
+      amount,
+
+      scaleX:
+        1 + 0.035 * amount,
+
+      scaleY:
+        0.045 + 0.955 * aperture,
+
+      centerY:
+        2.5 + 0.70 * amount,
+
+      eyeOpacity:
+        1 - lidBlend,
+
+      lidOpacity:
+        lidBlend,
+
+      socketOpacity:
+        0.22 *
+        aperture *
+        (1 - lidBlend),
+    };
+  }
+
+  for (const [suffix, side] of SIDES) {
+    const delay =
+      side === 1 ? 1 : 0;
+
+    const poseAt = (f: number): BlinkPose =>
+      blinkPose(f, delay);
 
     sample(
       `eye-${suffix}`,
       "scaleY",
-      f => 1 - 0.955 * blink(f),
+      f => poseAt(f).scaleY,
       1,
     );
 
     sample(
       `eye-${suffix}`,
       "scaleX",
-      f => 1 + 0.045 * blink(f),
+      f => poseAt(f).scaleX,
       1,
     );
 
     sample(
       `eye-${suffix}`,
       "y",
-      f => 2.5 + 0.70 * blink(f),
+      f => poseAt(f).centerY,
       1,
     );
 
     sample(
       `eye-${suffix}`,
       "opacity",
-      f => 1 - smooth(
-        (blink(f) - 0.80) / 0.20,
-      ),
+      f => poseAt(f).eyeOpacity,
       1,
     );
 
     sample(
       `closed-eye-${suffix}`,
       "opacity",
-      f => smooth(
-        (blink(f) - 0.80) / 0.20,
-      ),
+      f => poseAt(f).lidOpacity,
+      1,
+    );
+
+    sample(
+      `closed-eye-${suffix}`,
+      "y",
+      f => poseAt(f).centerY,
       1,
     );
 
     sample(
       `eye-socket-${suffix}`,
       "opacity",
-      f => 0.22 * (1 - blink(f)),
+      f => poseAt(f).socketOpacity,
       1,
     );
 
-    // Gaze gently leads the greeting gesture.
+    // Gaze is driven independently of eyelid closure.
     sample(
       `pupil-${suffix}`,
       "x",
-      f => gazeX(f),
+      gazeX,
       2,
     );
 
     sample(
       `pupil-${suffix}`,
       "y",
-      f => gazeY(f),
+      gazeY,
       2,
     );
 
-    // Eyebrow changes precede head motion.
     sample(
       `brow-${suffix}`,
       "y",
       f => (
-        -14
-        - 1.65 * effort(wrap(f + 4))
-        + 0.80 * anticipation(f)
-        + 0.55 * blink(f)
+        -14 -
+        1.40 * effort(wrap(f + 4)) +
+        0.70 * anticipation(f) +
+        0.45 * poseAt(f).amount
       ),
       2,
     );
@@ -2532,8 +3180,8 @@ export function buildChar(
       "rotation",
       f => (
         side * (
-          -3.0 * effort(wrap(f + 4)) +
-          2.2 * anticipation(f)
+          -2.6 * effort(wrap(f + 4)) +
+          1.9 * anticipation(f)
         )
       ),
       2,
@@ -2541,24 +3189,15 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 25. Expression response
+  // 33. Beak and cheek expression
   // ----------------------------------------------------------
-
-  function chirp(f: number): number {
-    return (
-      pulse(f, 43, 49, 52, 61) +
-      0.65 * pulse(f, 101, 107, 110, 120) +
-      0.78 * pulse(f, 174, 180, 184, 195) +
-      0.45 * pulse(f, 234, 239, 242, 250)
-    );
-  }
 
   sample(
     "expression",
     "y",
     f => (
       -0.50 * effort(f) +
-      0.20 * breath(f)
+      0.20 * breath(wrap(f - HEAD_DELAY))
     ),
   );
 
@@ -2587,32 +3226,42 @@ export function buildChar(
   sample(
     "beak-upper",
     "y",
-    f => -0.48 * chirp(f),
+    f => (
+      -0.48 * chirp(f)
+    ),
     2,
   );
 
   sample(
     "beak-lower",
     "y",
-    f => 1.95 * chirp(f),
+    f => (
+      1.95 * chirp(f)
+    ),
     2,
   );
 
   sample(
     "beak-lower",
     "scaleY",
-    f => 1 + 0.035 * chirp(f),
+    f => (
+      1 +
+      0.035 * chirp(f)
+    ),
     2,
   );
 
   sample(
     "mouth-interior",
     "scaleY",
-    f => 1 + 0.30 * chirp(f),
+    f => (
+      1 +
+      0.30 * chirp(f)
+    ),
     2,
   );
 
-  for (const suffix of ["L", "R"] as const) {
+  for (const [suffix] of SIDES) {
     sample(
       `cheek-core-${suffix}`,
       "opacity",
@@ -2633,13 +3282,16 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 26. Ground shadow response
+  // 34. Ground shadow response
+  //
+  // Breathing changes the body volume, not ground altitude.
+  // Keep contact shadows stable under both feet.
   // ----------------------------------------------------------
 
   sample(
     "shadow",
     "x",
-    f => bodyX(f) * 0.22,
+    f => bodyX(f) * 0.14,
   );
 
   sample(
@@ -2647,8 +3299,8 @@ export function buildChar(
     "scaleX",
     f => (
       1 +
-      0.025 * Math.abs(sway(f)) +
-      0.025 * anticipation(f)
+      0.020 * Math.abs(sway(f)) -
+      0.018 * breath(f)
     ),
   );
 
@@ -2657,8 +3309,8 @@ export function buildChar(
     "scaleX",
     f => (
       1 +
-      0.020 * Math.abs(sway(f)) +
-      0.020 * anticipation(f)
+      0.016 * Math.abs(sway(f)) -
+      0.012 * breath(f)
     ),
   );
 
@@ -2667,16 +3319,24 @@ export function buildChar(
     "opacity",
     f => (
       0.13 -
-      0.018 * effort(f) +
-      0.015 * anticipation(f)
+      0.012 * breath(f) +
+      0.008 * anticipation(f)
     ),
   );
 
   // ----------------------------------------------------------
-  // 27. Synchronize setup pose with frame zero
+  // 35. Synchronize setup pose with frame zero
+  //
+  // All vertex positions and handles are initialized with
+  // the same frame-zero deformation used by morphWing.
+  //
+  // Group and drawable transforms are synchronized here.
   // ----------------------------------------------------------
 
-  const nodes = new Map<string, Group | ShapeSpec>();
+  const nodes = new Map<
+    string,
+    Group | ShapeSpec
+  >();
 
   for (const g of groups) {
     if (g.id.startsWith(prefix)) {
@@ -2691,14 +3351,16 @@ export function buildChar(
   }
 
   for (const track of tracks) {
-    // Vertex geometry was initialized with wingPose(0).
+    // Path vertex geometry is already initialized.
     if (track.target.includes("#p")) continue;
 
-    const node = nodes.get(track.target);
+    const node =
+      nodes.get(track.target);
 
     if (!node) continue;
 
-    const initial = track.keyframes[0];
+    const initial =
+      track.keyframes[0];
 
     if (
       !initial ||
@@ -2736,7 +3398,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 28. Register idle loop
+  // 36. Register seamless idle animation
   // ----------------------------------------------------------
 
   animations.push({
