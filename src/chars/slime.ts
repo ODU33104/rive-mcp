@@ -1,107 +1,160 @@
 // rive-mcp by ODU33104. Original vector slime.
 // See LICENSE and AGENTS.md.
 //
-// Slime r2 — Soft Mint Jelly
+// Slime r3 — Elastic Mint Jelly
 //
 // 改修元:
 //   ODU33104/rive-mcp
 //   chars-wip/src/chars/slime.ts
-//   第1周: 60d7e7a（依頼時指定）
+//   第2周コミット: e9c879a（依頼時指定）
 //   GitHub 接続で取得した blob:
-//   6d34c717bbab7f764cd84d74badb79c12e326907
+//   7a49a22a4d1fa66caed704fc547b3d7af1069eb9
 //
 // ============================================================
-// 第1周の自己採点
+// 第2周の自己採点・第1周からの差分
 // ============================================================
 //
-// (1) シルエット・キャラクター性: 2/5
-//     頂部が狭く、下に向かって直線的に広がっている。
-//     スライムというより、おにぎりや雫に近い。
-//     丸い肩と横方向の膨らみが不足している。
+// (1) シルエット・キャラクター性: 3/5 (+1)
+//     第1周: 2/5
+//     三角形に近い外形から、幅のある丸い胴体に改善。
+//     スライムとしての認識性は上がった。
+//     ただし頂部の平坦な区間と肩の曲率変化が目立つ。
+//     丸いというより、角を丸めた多角形に見える。
+//     第3周では外形の生成方式そのものを変更する。
 //
-// (2) 造形・配色・質感: 4/5
-//     ミントから深い青緑へのグラデーション、
-//     反射光、内部気泡、目の光沢は成立している。
-//     一方、左上の反射光が輪郭からはみ出しており、
-//     内部の光学レイヤーにも硬い境界が残っている。
+// (2) 造形・配色・質感: 4/5 (±0)
+//     第1周: 4/5
+//     ミント色の透明感と光沢は維持されている。
+//     左上の反射光のはみ出しも改善した。
+//     ただし内部の明暗境界には人工的な硬さが残る。
+//     今回は配色を維持し、輪郭との整合性を優先する。
 //
-// (3) 画面占有率: 5/5
-//     画像は384×384px。
-//     影を除いた本体のバウンディングボックスの高さは、
-//     添付画像の目視による概算で以下の通り。
-//       t0.3: 約258px / 384px = 約67.2%
-//       t1.2: 約258px / 384px = 約67.2%
-//       t2.4: 約258px / 384px = 約67.2%
-//       t3.6: 約260px / 384px = 約67.7%
-//     面積比ではなく高さの比率で評価。
-//     55%以上という基準は満たしている。
+// (3) 画面占有率: 4/5 (-1)
+//     第1周: 5/5
+//     384×384pxの添付画像から、影を除外した
+//     本体のバウンディングボックス高さを目視概算。
 //
-// (4) 表情・ディテール: 4/5
-//     目、口、頬の配置と配色は良好。
-//     小さい表示サイズでも表情を認識できる。
-//     まばたきの完成度は今回の静止画だけでは
-//     確認できないため、満点にはしない。
+//       t0.3: 約241px / 384px = 62.8%
+//       t1.2: 約272px / 384px = 70.8%
+//       t2.4: 約184px / 384px = 47.9%
+//       t3.6: 約250px / 384px = 65.1%
 //
-// (5) アニメーション・生命感: 2/5
-//     t0.3 → t1.2 では本体が約58px上昇している。
-//     しかし、本体の高さと幅はほぼ同じであり、
-//     変形よりも平行移動の印象が強い。
-//     t0.3 と t2.4 の差もほとんどない。
-//     跳ねる動きは確認できるが、弾力が伝わらない。
-//     イージングや連続した揺れは静止画のみでは
-//     完全には評価できない。
+//     4姿勢の平均高さ比: 約61.7%。
+//     面積比ではない。
+//     通常姿勢は55%以上を満たすが、
+//     強い圧縮姿勢では55%を下回る。
+//     圧縮という演出上の理由はあるものの減点する。
 //
-// (6) 接地感・仕上げ: 2/5
-//     t1.2 では本体底部と影の間に約45〜50pxの
-//     空白があり、浮遊しているように見える。
-//     影の位置よりも、跳躍高度そのものが問題。
-//     地面との関係を保ちながら変形を強調すべき。
+// (4) 表情・ディテール: 4/5 (±0)
+//     第1周: 4/5
+//     目、口、頬、気泡の視認性は維持されている。
+//     圧縮時にも表情が大きく崩れていない。
+//     まばたきの時間的品質は静止画では判定不能。
+//     今回も顔の造形・配色・瞬き設定は維持する。
 //
-// 合計: 19/30
+// (5) アニメーション・生命感: 3/5 (+1)
+//     第1周: 2/5
+//
+//     t0.3 → t1.2 の画像差:
+//       本体上端: 約81px → 約27px
+//       本体下端: 約322px → 約299px
+//       本体高さ: 約241px → 約272px
+//       本体幅:   約290px → 約264px
+//
+//     高さは約13%増加し、幅は約9%減少。
+//     第1周のほぼ平行移動だった跳躍から改善。
+//     縦に伸びながら跳ねることは読み取れる。
+//
+//     一方、t0.3 はまだ通常姿勢で、
+//     跳躍前の沈み込みが比較画像に現れていない。
+//     ソースには予備動作があるが、その開始時刻が遅い。
+//
+//     また t2.4 は強い圧縮を示しているが、
+//     それが着地に由来する減衰振動なのか、
+//     独立した潰れなのかは画像だけでは判別できない。
+//
+//     第3周では予備動作を早め、着地後の反動を
+//     一連の減衰運動として設計し直す。
+//
+// (6) 接地感・仕上げ: 4/5 (+2)
+//     第1周: 2/5
+//     t1.2 の本体と影の間隔が大幅に縮小した。
+//     浮遊ではなく短い跳躍として読み取れる。
+//     圧縮時の接地面も安定している。
+//     第2周の影の造形・色・高度応答を維持する。
+//
+// 合計: 22/30
+// 第1周: 19/30
+// 差分: +3点
 //
 // ============================================================
-// 第2周の修正方針
+// 第3周の修正方針
 // ============================================================
 //
-// A. シルエット
-//    ・尖った頂部を廃止。
-//    ・広い円弧の頭頂と丸く膨らんだ肩。
-//    ・最大幅を下端付近から胴体中央付近に移動。
-//    ・底面だけを柔らかく平坦化。
-//    ・通常時の本体を約190×155pxに設計。
-//    ・外形の変更に合わせて内部反射も再設計。
+// A. 輪郭の丸み
 //
-// B. 潰れと伸び
-//    ・t0.3 / frame18: 通常の丸い形。
-//    ・t1.2 / frame72: 縦方向に明確に伸びる。
-//    ・t2.4 / frame144: 深い二次圧縮。
-//    ・t3.6 / frame216: 小さな跳躍の着地直前。
-//    ・主着地の圧縮から反動、二次圧縮までを連続化。
-//    ・体積を近似的に維持しながら横方向へ広がる。
-//    ・輪郭の非線形変形と遅延運動は維持。
+//    第2周の問題は、単純な頂点数不足ではない。
+//    接線が連続していても、頂点間の曲率が急変すると
+//    平坦な頂部や角張った肩が見える。
 //
-// C. 接地感
-//    ・主跳躍高度: 39 → 16。
-//    ・副跳躍高度: 22 → 9。
-//    ・影は地面に固定し、浮かせない。
-//    ・空中で影を極端に縮小・消失させない。
-//    ・接地時は底面を地面に固定して潰す。
+//    手動の多点アンカーによる外形を廃止し、
+//    周期的な解析曲線を基礎にしたベジェ輪郭へ変更。
 //
-// 維持項目:
-//    ・第1周のパレット。
-//    ・目、口、舌、頬の造形と色。
-//    ・まばたきのキーフレーム、緩急、左右差。
+//    ・自然な円弧状の頭頂。
+//    ・丸い肩から側面まで連続する曲率。
+//    ・底面だけを滑らかに平坦化。
+//    ・左右にごく小さな非対称性。
+//    ・解析曲線の微分を利用したベジェハンドル。
+//    ・外周と塗りは完全に同じ形状とアニメーション。
+//
+// B. 予備動作
+//
+//    frame 6 から予備動作を開始。
+//    frame 18 (t0.3) では明確な沈み込み。
+//    frame 43〜50 では最も深い圧縮。
+//    frame 53 から跳躍。
+//    frame 72 (t1.2) では縦に伸びた空中姿勢。
+//
+//    第2周より長い予備動作によって、
+//    溜め → 解放という力の流れを明確にする。
+//
+// C. 着地後の余韻
+//
+//    第2周の独立した二次圧縮を廃止。
+//    主着地から連続する減衰反動へ変更する。
+//
+//    frame 94:  強い着地圧縮
+//    frame 105: 第1反動
+//    frame 117: 第2圧縮
+//    frame 132: 第2反動
+//    frame 144: 第3圧縮
+//    frame 156: 第3反動
+//    frame 172: 収束
+//
+//    各極値の振幅を減少させる。
+//    顔・反射・内部気泡の遅延応答を残す。
+//
+//    t2.4だけで余韻を証明することはできない。
+//    連続描画または追加の中間フレームが必要。
+//
+// 維持:
+//    ・第2周の全配色。
+//    ・顔の造形、目、口、頬、舌。
+//    ・瞬きのキーフレームと緩急。
 //    ・口の表情アニメーション。
-//    ・60fps、基準288フレームのループ。
-//    ・正しい頂点ターゲット形式 #p0_<pointIndex>。
-//    ・CubicAsymmetricVertex の互換性対策。
+//    ・影の形状、色、位置、高度応答の計算式。
+//    ・主跳躍高度16、副跳躍高度9。
+//    ・60fps、240〜300フレームのループ。
+//    ・頂点ターゲット #p0_<pointIndex>。
+//    ・CubicAsymmetricVertex 互換性対策。
 //
 // 検証状況:
-//    GitHub の chars-wip/src/chars/slime.ts は取得済み。
-//    第2周コードの TypeScript ビルド、.riv生成、
-//    Riveランタイムによる再描画は未実施。
-//    第2周の改善値は設計目標であり実測値ではない。
-//    採点項目名は今回の依頼に合わせて定義した。
+//    GitHub 接続で第2周のソースを取得済み。
+//    採点の画像寸法は目視概算であり、ピクセル抽出値ではない。
+//    第3周のTypeScriptビルド、.riv生成、実描画は未実施。
+//    下記の回帰検証は設計値を検証するものであり、
+//    Riveランタイムの描画品質を保証するものではない。
+//    指定時刻と基準フレームの対応はspeed=1を前提とする。
 
 import type {
   SceneSpec,
@@ -172,11 +225,14 @@ type ElasticPath = {
 
 const FPS = 60;
 const BASE = 288;
+
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
 const FLOOR = 85;
-const BODY_HEIGHT = 155;
+
+const BODY_HEIGHT = 162;
+const BODY_HALF_WIDTH = 94;
 
 const MAIN_HOP = 16;
 const SMALL_HOP = 9;
@@ -332,17 +388,21 @@ function copyPoints(points: Point[]): Point[] {
 
 function pointPose(point: Point): VertexPose {
   if (!point.cubic) {
-    throw new Error("Slime: cubic vertex required");
+    throw new Error(
+      "Slime: cubic vertex required"
+    );
   }
 
   return {
     x: point.x,
     y: point.y,
     rotation: point.cubic.rotation,
+
     inDistance:
       point.cubic.inDistance ??
       point.cubic.distance ??
       0,
+
     outDistance:
       point.cubic.outDistance ??
       point.cubic.distance ??
@@ -350,10 +410,11 @@ function pointPose(point: Point): VertexPose {
   };
 }
 
-// Preserve the writer compatibility fix from r1.
+// Preserve the writer compatibility fix.
 //
 // rivWriter selects CubicMirroredVertex if the initial
 // incoming and outgoing handle lengths are identical.
+// Animated paths must remain CubicAsymmetricVertex.
 
 function asymmetricHandles(
   pose: VertexPose
@@ -381,8 +442,201 @@ function asymmetricHandles(
   };
 }
 
-// Deform the anchor and its tangent using the same local
-// Jacobian, preserving continuous cubic curvature.
+// ============================================================
+// ANALYTIC JELLY CONTOUR
+// ============================================================
+//
+// The upper silhouette follows a continuously rounded
+// ellipse-derived curve instead of a polygonal dome.
+//
+// The lower hemisphere gradually flattens toward its
+// contact surface.
+//
+// No abrupt change of tangent is introduced at the
+// shoulder or at the transition into the flattened base.
+//
+// theta = 0       crown
+// theta = PI/2    right side
+// theta = PI      bottom center
+// theta = 3PI/2   left side
+//
+// The slight asymmetry is periodic and vanishes near
+// the contact surface.
+
+function bodyPosition(theta: number): Vec {
+  const s = Math.sin(theta);
+  const c = Math.cos(theta);
+
+  // t=0 at crown, t=1 at bottom.
+  const t = (1 - c) * 0.5;
+
+  // Preserve the round upper hemisphere.
+  // Add a smooth lateral bulge below the midpoint.
+  const fullness =
+    0.97 +
+    0.085 * Math.sin(Math.PI * t) +
+    0.025 * t;
+
+  const asymmetry =
+    1 +
+    0.012 *
+      Math.sin(theta + 0.5) *
+      Math.sin(Math.PI * t);
+
+  const crownOffset =
+    -2.8 * Math.pow(1 - t, 2);
+
+  const x =
+    BODY_HALF_WIDTH *
+      s *
+      fullness *
+      asymmetry +
+    crownOffset;
+
+  // Start with an ellipse, then softly flatten
+  // the lower portion without a hard clamp.
+  //
+  // This polynomial remapping has matching first
+  // and second derivatives at the midpoint.
+
+  let vertical = t;
+
+  if (t > 0.5) {
+    const u = (t - 0.5) * 2;
+
+    const correction =
+      0.5 *
+      u * u * u *
+      (1 - u);
+
+    vertical = t + correction;
+  }
+
+  const y =
+    -BODY_HEIGHT * (1 - vertical);
+
+  return { x, y };
+}
+
+// Periodic cubic Hermite approximation.
+//
+// The tangent of every anchor is obtained from
+// the derivative of the same continuous curve.
+//
+// With sufficiently short angular intervals,
+// the approximation avoids visibly flat segments.
+
+function periodicCurve(
+  fn: (theta: number) => Vec,
+  segments: number,
+  startAngle = 0
+): Point[] {
+  const points: Point[] = [];
+
+  const step = TAU / segments;
+  const epsilon = 0.0001;
+
+  let previousRotation = 0;
+
+  for (let i = 0; i < segments; i++) {
+    const theta =
+      startAngle + i * step;
+
+    const p = fn(theta);
+
+    const before = fn(
+      theta - epsilon
+    );
+
+    const after = fn(
+      theta + epsilon
+    );
+
+    const dx =
+      (after.x - before.x) /
+      (2 * epsilon);
+
+    const dy =
+      (after.y - before.y) /
+      (2 * epsilon);
+
+    const magnitude =
+      Math.hypot(dx, dy);
+
+    if (magnitude < 0.000001) {
+      throw new Error(
+        "Slime: degenerate contour tangent"
+      );
+    }
+
+    let rotation =
+      Math.atan2(dy, dx) / DEG;
+
+    if (i > 0) {
+      rotation = unwrapAngle(
+        rotation,
+        previousRotation
+      );
+    }
+
+    previousRotation = rotation;
+
+    const distance =
+      magnitude * step / 3;
+
+    points.push(
+      tangent(
+        p.x,
+        p.y,
+        rotation,
+        distance,
+        distance
+      )
+    );
+  }
+
+  return points;
+}
+
+function bodyContour(): Point[] {
+  // Twenty segments provide fine curvature sampling
+  // while keeping the number of animated vertices
+  // within a practical range.
+
+  return periodicCurve(
+    bodyPosition,
+    20
+  );
+}
+
+// An ellipse-derived internal volume with smooth
+// curvature and a compatible clockwise winding.
+
+function roundedVolume(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  segments = 12
+): Point[] {
+  return periodicCurve(
+    (theta) => ({
+      x: cx + Math.sin(theta) * rx,
+      y: cy - Math.cos(theta) * ry
+    }),
+    segments
+  );
+}
+
+// ============================================================
+// ELASTIC VERTEX DEFORMATION
+// ============================================================
+//
+// Apply the deformation field to the anchor and its
+// tangent using the same local Jacobian.
+//
+// Incoming and outgoing handles stay collinear.
+// The curve therefore retains tangent continuity.
 
 function deformVertex(
   point: Point,
@@ -390,6 +644,7 @@ function deformVertex(
   field: Field
 ): VertexPose {
   const p = pointPose(point);
+
   const epsilon = 0.05;
 
   const left = field(
@@ -417,24 +672,34 @@ function deformVertex(
   );
 
   const jxx =
-    1 + (right.x - left.x) / (2 * epsilon);
+    1 +
+    (right.x - left.x) /
+    (2 * epsilon);
 
   const jyx =
-    (right.y - left.y) / (2 * epsilon);
+    (right.y - left.y) /
+    (2 * epsilon);
 
   const jxy =
-    (bottom.x - top.x) / (2 * epsilon);
+    (bottom.x - top.x) /
+    (2 * epsilon);
 
   const jyy =
-    1 + (bottom.y - top.y) / (2 * epsilon);
+    1 +
+    (bottom.y - top.y) /
+    (2 * epsilon);
 
-  const radians = p.rotation * DEG;
+  const radians =
+    p.rotation * DEG;
 
   const tx = Math.cos(radians);
   const ty = Math.sin(radians);
 
-  const dx = jxx * tx + jxy * ty;
-  const dy = jyx * tx + jyy * ty;
+  const dx =
+    jxx * tx + jxy * ty;
+
+  const dy =
+    jyx * tx + jyy * ty;
 
   const length = Math.max(
     0.001,
@@ -446,18 +711,19 @@ function deformVertex(
     p.rotation
   );
 
-  const displacement = field(
-    p.x,
-    p.y,
-    frame
-  );
+  const displacement =
+    field(p.x, p.y, frame);
 
   return {
     x: p.x + displacement.x,
     y: p.y + displacement.y,
     rotation,
-    inDistance: p.inDistance * length,
-    outDistance: p.outDistance * length
+
+    inDistance:
+      p.inDistance * length,
+
+    outDistance:
+      p.outDistance * length
   };
 }
 
@@ -499,18 +765,23 @@ function gradient(
   return {
     gradient: {
       type,
+
       start: {
         x: x1,
         y: y1
       },
+
       end: {
         x: x2,
         y: y2
       },
-      stops: stops.map(([position, color]) => ({
-        position,
-        color
-      }))
+
+      stops: stops.map(
+        ([position, color]) => ({
+          position,
+          color
+        })
+      )
     }
   };
 }
@@ -534,91 +805,113 @@ function alpha(
 // MOTION MODEL
 // ============================================================
 //
-// Main revision:
+// The main jump timing and height are retained.
 //
-// Instead of spending the entire airborne interval close
-// to unit scale, preserve a clear stretch through the apex.
+// Anticipation starts earlier than r2 so that frame18
+// already contains a readable grounded compression.
 //
-// A secondary grounded compression near frame144 makes
-// the jelly's weight visible even in sparse screenshots.
+// Landing is followed by one continuous sequence
+// of decreasing elastic extrema.
 //
-// The reduced hop height keeps the main airborne pose
-// close to the shadow.
-//
-// The body is animated around its bottom contact pivot.
+// There is no unrelated deep squash at frame144.
 
 const HEIGHT_KEYS: ScalarPose[] = [
   [0, 0],
-  [35, 0],
+  [18, 0],
+  [43, 0],
   [53, 0],
+
   [62, 12],
   [72, MAIN_HOP],
   [82, 11],
   [90, 0],
+
+  [144, 0],
   [177, 0],
+
   [190, 0],
   [198, 7],
   [204, SMALL_HOP],
   [212, 6],
   [218, 0],
+
   [BASE, 0]
 ];
 
 const STRETCH_KEYS: ScalarPose[] = [
-  // Quiet idle.
+  // Initial round pose.
   [0, 1],
-  [17, 1.012],
-  [35, 1],
+  [5, 1.012],
 
-  // Anticipation.
-  [43, 0.96],
-  [49, 0.87],
-  [53, 0.78],
+  // Early anticipation.
+  // t0.3 must already read as a loaded spring.
+  [10, 0.96],
+  [18, 0.88],
+  [28, 0.85],
+  [36, 0.82],
+  [43, 0.79],
 
-  // Takeoff and sustained airborne elongation.
-  [58, 1.19],
-  [64, 1.18],
+  // Hold the stored compression briefly.
+  [48, 0.77],
+  [50, 0.77],
+  [53, 0.80],
+
+  // Rapid release into a short jump.
+  [57, 1.105],
+  [61, 1.18],
+  [66, 1.17],
   [72, 1.145],
   [79, 1.115],
   [85, 1.13],
   [90, 1.075],
 
-  // Main landing: immediate heavy compression.
-  [94, 0.72],
+  // Contact and first compression.
+  [94, 0.76],
 
-  // Elastic rebound with progressively slower motion.
-  [101, 1.085],
-  [110, 0.89],
-  [119, 1.045],
-  [128, 1.00],
+  // First rebound.
+  [99, 0.91],
+  [105, 1.135],
 
-  // A deliberate secondary weight shift.
-  // A slower grounded squeeze contrasts with the
-  // quick impact deformation.
-  [135, 0.96],
-  [141, 0.82],
-  [144, 0.78],
-  [148, 0.80],
-  [155, 0.91],
-  [162, 1.045],
-  [170, 0.986],
-  [177, 1],
+  // Second compression.
+  [111, 1.00],
+  [117, 0.895],
 
-  // Small second hop.
-  [185, 0.91],
+  // Second rebound.
+  [124, 1.00],
+  [132, 1.075],
+
+  // Third compression, visibly weaker.
+  [138, 1.00],
+  [144, 0.94],
+
+  // Final small rebound.
+  [150, 0.995],
+  [156, 1.038],
+
+  // Decay into the relaxed pose.
+  [163, 0.985],
+  [170, 1.008],
+  [177, 1.00],
+
+  // Secondary anticipation.
+  [182, 0.94],
+  [187, 0.86],
   [190, 0.81],
+
+  // Secondary short hop.
   [195, 1.145],
   [204, 1.105],
   [214, 1.07],
   [218, 1.035],
 
-  // Second landing.
-  [222, 0.77],
-  [229, 1.095],
-  [236, 0.92],
-  [243, 1.035],
-  [252, 1],
-  [270, 1.012],
+  // Secondary damped landing.
+  [222, 0.79],
+  [229, 1.105],
+  [236, 0.925],
+  [244, 1.04],
+  [252, 0.985],
+  [260, 1.012],
+  [270, 0.997],
   [BASE, 1]
 ];
 
@@ -636,7 +929,9 @@ function sample(
       continue;
     }
 
-    const t = (f - a[0]) / (b[0] - a[0]);
+    const t =
+      (f - a[0]) /
+      (b[0] - a[0]);
 
     return lerp(
       a[1],
@@ -660,9 +955,13 @@ function altitude(frame: number): number {
       return 0;
     }
 
-    const t = (f - start) / (end - start);
+    const t =
+      (f - start) /
+      (end - start);
 
-    return 4 * height * t * (1 - t);
+    return (
+      4 * height * t * (1 - t)
+    );
   };
 
   return (
@@ -672,19 +971,23 @@ function altitude(frame: number): number {
 }
 
 function stretch(frame: number): number {
-  return sample(STRETCH_KEYS, frame);
+  return sample(
+    STRETCH_KEYS,
+    frame
+  );
 }
 
-// Partial area conservation.
+// Approximate area conservation.
 //
-// Maximum width is bounded so that the compressed
-// character remains inside the 256px artboard.
+// The character widens as it compresses but is
+// bounded to preserve a margin inside the canvas.
 
 function widthScale(frame: number): number {
-  const sy = stretch(frame);
-
   return clamp(
-    Math.pow(sy, -0.72),
+    Math.pow(
+      stretch(frame),
+      -0.72
+    ),
     0.86,
     1.20
   );
@@ -694,46 +997,78 @@ function compression(frame: number): number {
   return 1 - stretch(frame);
 }
 
+// A damped oscillation with a smooth attack
+// and smooth finite-duration release.
+
 function oscillation(
   frame: number,
   start: number,
   duration: number,
   amplitude: number,
   period: number,
-  phase = 0
+  phase = 0,
+  decay = 14
 ): number {
-  const t = wrap(frame) - start;
+  const t =
+    wrap(frame) - start;
 
   if (t <= 0 || t >= duration) {
     return 0;
   }
 
-  const attack = smootherstep(t / 3);
+  const attack =
+    smootherstep(t / 3);
 
-  const release = smootherstep(
-    (duration - t) / 9
-  );
+  const release =
+    smootherstep(
+      (duration - t) / 9
+    );
 
-  const damping = Math.exp(-t / 14);
+  const damping =
+    Math.exp(-t / decay);
 
   return (
     amplitude *
     attack *
     release *
     damping *
-    Math.sin(TAU * t / period + phase)
+    Math.sin(
+      TAU * t / period + phase
+    )
   );
 }
+
+// ============================================================
+// MATERIAL RESPONSE
+// ============================================================
+//
+// Group scale supplies the major squash and stretch.
+//
+// The local deformation field supplies independent
+// secondary movement, especially in the upper body.
+//
+// The longer main impact response is continuous
+// through frame144 instead of starting a new event.
 
 function jellyWave(frame: number): number {
   const f = wrap(frame);
 
   return (
-    oscillation(f, 53, 30, 5.2, 18) +
-    oscillation(f, 90, 42, 9.8, 16) +
-    oscillation(f, 144, 29, 5.5, 19) +
-    oscillation(f, 190, 25, 3.9, 16) +
-    oscillation(f, 218, 36, 7.6, 15)
+    oscillation(
+      f, 53, 32, 5.2, 18
+    ) +
+
+    oscillation(
+      f, 90, 86, 10.5, 24, 0.15, 29
+    ) +
+
+    oscillation(
+      f, 190, 25, 3.9, 16
+    ) +
+
+    oscillation(
+      f, 218, 48, 7.6, 17, 0, 19
+    )
   );
 }
 
@@ -741,29 +1076,41 @@ function sidewaysWave(frame: number): number {
   const f = wrap(frame);
 
   return (
-    1.25 * Math.sin(TAU * f / BASE) +
-    0.65 * Math.sin(2 * TAU * f / BASE) +
-    oscillation(f, 53, 34, 4.2, 26, 0.4) +
-    oscillation(f, 90, 42, 7.4, 20, 0.7) +
-    oscillation(f, 137, 36, -3.8, 24, 0.3) +
-    oscillation(f, 218, 36, -6.0, 18, 0.5)
+    1.25 *
+      Math.sin(TAU * f / BASE) +
+
+    0.65 *
+      Math.sin(2 * TAU * f / BASE) +
+
+    // Slight lean while storing compression.
+    -1.8 *
+      Math.sin(
+        Math.PI *
+        clamp((f - 6) / 47, 0, 1)
+      ) +
+
+    oscillation(
+      f, 53, 34, 4.2, 26, 0.4
+    ) +
+
+    // One long damped response after landing.
+    oscillation(
+      f, 90, 86, 7.4, 27, 0.7, 28
+    ) +
+
+    oscillation(
+      f, 218, 46, -6.0, 19, 0.5, 19
+    )
   );
 }
-
-// Local elastic deformation.
-//
-// Changes are strongest near the crown and shoulders.
-// The bottom edge remains pinned to y=0.
-//
-// The sideways bulge is reduced compared with group
-// scaling so the silhouette does not exceed the canvas.
 
 function jellyField(
   response: number,
   delay: number
 ): Field {
   return (x, y, frame) => {
-    const f = wrap(frame - delay);
+    const f =
+      wrap(frame - delay);
 
     const h = clamp(
       -y / BODY_HEIGHT,
@@ -771,29 +1118,53 @@ function jellyField(
       1.15
     );
 
-    const crown = Math.pow(h, 1.6);
+    // The lower body stays pinned to the floor.
+    const crown =
+      Math.pow(h, 1.6);
 
-    const middle = Math.sin(
-      Math.PI * clamp(h, 0, 1)
-    );
+    const middle =
+      Math.sin(
+        Math.PI *
+        clamp(h, 0, 1)
+      );
 
-    const sway = sidewaysWave(f);
-    const wave = jellyWave(f);
+    const sway =
+      sidewaysWave(f);
 
-    const squeeze = compression(f);
+    const wave =
+      jellyWave(f);
+
+    const squeeze =
+      compression(f);
 
     const lag =
-      stretch(f - 4) - stretch(f);
+      stretch(f - 4) -
+      stretch(f);
+
+    // Smooth lateral expansion through the
+    // shoulder and middle of the gel.
 
     const lateral =
       sway * crown +
-      x * squeeze * 0.075 * middle +
-      x * wave * 0.0015 * middle;
+
+      x * squeeze *
+        0.075 * middle +
+
+      x * wave *
+        0.0015 * middle;
+
+    // The crown reacts later than the contact
+    // surface and continues to wobble after impact.
 
     const vertical =
       wave * crown +
-      lag * 22 * crown +
-      (x / 95) * sway * 0.22 * middle;
+
+      lag * 19 * crown +
+
+      (x / 95) *
+        sway *
+        0.22 *
+        middle;
 
     return {
       x: response * lateral,
@@ -814,16 +1185,22 @@ export function buildChar(
 ): void {
   void pal;
 
-  const groups = scene.groups ??= [];
-  const shapes = scene.shapes ??= [];
-  const animations = scene.animations ??= [];
+  const groups =
+    scene.groups ??= [];
+
+  const shapes =
+    scene.shapes ??= [];
+
+  const animations =
+    scene.animations ??= [];
 
   const tracks: TrackSpec[] = [];
   const elasticPaths: ElasticPath[] = [];
 
-  const dark = theme === "dark";
+  const dark =
+    theme === "dark";
 
-  // Preserve the complete r1 palette.
+  // Complete r2 palette preserved.
 
   const C = {
     ink: dark ? "#173E49" : "#204853",
@@ -851,7 +1228,8 @@ export function buildChar(
     mouth: "#294D53",
     tongue: "#E78F9E",
 
-    shadow: dark ? "#030C16" : "#285D65"
+    shadow:
+      dark ? "#030C16" : "#285D65"
   };
 
   const W = {
@@ -956,12 +1334,14 @@ export function buildChar(
       y: 0,
       points: copyPoints(points),
       closed: false,
+
       stroke: {
         color,
         thickness,
         cap: "round",
         join: "round"
       },
+
       ...extra
     });
   };
@@ -974,14 +1354,18 @@ export function buildChar(
     delay = 0,
     extra: Partial<ShapeSpec> = {}
   ): void => {
-    const original = copyPoints(points);
-    const field = jellyField(response, delay);
+    const original =
+      copyPoints(points);
 
-    const initial = original.map((p) =>
-      poseToPoint(
-        deformVertex(p, 0, field)
-      )
-    );
+    const field =
+      jellyField(response, delay);
+
+    const initial =
+      original.map((p) =>
+        poseToPoint(
+          deformVertex(p, 0, field)
+        )
+      );
 
     path(
       id,
@@ -1064,8 +1448,9 @@ export function buildChar(
     10
   );
 
-  // Reposition highlights inside the broader rounded crown.
-  // Their paint and local geometry remain unchanged.
+  // The highlight positions are adjusted to the
+  // continuous round contour. Their local shapes
+  // and paint remain those of r2.
 
   const glossX = -36;
   const glossY = -118;
@@ -1093,14 +1478,8 @@ export function buildChar(
   );
 
   // ==========================================================
-  // GROUND SHADOW
+  // GROUND SHADOW — PRESERVED FROM R2
   // ==========================================================
-  //
-  // The shadow is fixed to the actual floor.
-  // Altitude changes only its width, depth and intensity.
-  //
-  // Its upper edge overlaps the contact plane slightly,
-  // allowing the small hop to retain visual grounding.
 
   oval(
     "slime-shadow-soft",
@@ -1109,6 +1488,7 @@ export function buildChar(
     0,
     198,
     25,
+
     gradient(
       0, 0,
       99, 0,
@@ -1119,8 +1499,10 @@ export function buildChar(
       ],
       "radial"
     ),
+
     {
-      opacity: dark ? 0.86 : 0.72
+      opacity:
+        dark ? 0.86 : 0.72
     }
   );
 
@@ -1132,8 +1514,10 @@ export function buildChar(
     158,
     15,
     solid(C.shadow),
+
     {
-      opacity: dark ? 0.17 : 0.11
+      opacity:
+        dark ? 0.17 : 0.11
     }
   );
 
@@ -1145,8 +1529,10 @@ export function buildChar(
     129,
     8,
     solid(C.shadow),
+
     {
-      opacity: dark ? 0.43 : 0.26
+      opacity:
+        dark ? 0.43 : 0.26
     }
   );
 
@@ -1154,40 +1540,22 @@ export function buildChar(
   // PRIMARY SILHOUETTE
   // ==========================================================
   //
-  // r2:
-  //   Rounded oblate dome, not a rounded triangle.
+  // Native height: 162.
   //
-  //   Broad crown with substantial upper-left and
-  //   upper-right shoulder volume.
-  //
-  //   Maximum width near the middle/lower-middle body.
-  //   Smooth inward turn toward the flattened contact edge.
-  //
-  //   Native dimensions approximately 190×155.
-  //
-  //   Clockwise tangent directions.
+  // The crown has no plateau.
+  // The shoulders have no manually inserted corners.
+  // The base is flattened by continuous remapping
+  // of the lower hemisphere.
 
-  const body = anchors([
-    [ -5, -155,   0, 30, 31],
-    [ 49, -143,  31, 24, 25],
-    [ 83, -111,  60, 22, 23],
-    [ 95,  -68,  90, 22, 21],
-    [ 88,  -29, 117, 18, 17],
-    [ 62,   -7, 159, 17, 19],
-    [ 24,    0, 180, 19, 18],
-    [-24,    0, 180, 18, 19],
-    [-65,   -7, 201, 19, 17],
-    [-90,  -31, 244, 17, 18],
-    [-96,  -73, 270, 21, 22],
-    [-81, -114, 305, 23, 23],
-    [-48, -144, 331, 24, 25]
-  ]);
+  const body =
+    bodyContour();
 
   elastic(
     "slime-shell",
     body,
+
     gradient(
-      -54, -155,
+      -54, -162,
        53,    5,
       [
         [0.00, C.crown],
@@ -1203,25 +1571,22 @@ export function buildChar(
   // INTERNAL OPTICAL VOLUME
   // ==========================================================
   //
-  // Redesign the internal light paths to fit the rounded
-  // body, while retaining r1's optical palette.
+  // Smooth analytic contours also replace the more
+  // polygon-like internal volume boundaries.
   //
-  // Keep all optical anchors well inside the shell.
-  // The entire outer contour and internal rim use
-  // compatible deformation fields.
+  // Paint colors and gradient stops are preserved.
 
   elastic(
     "slime-upper-volume",
-    anchors([
-      [-18, -145,   0, 25, 26],
-      [ 26, -137,  22, 22, 22],
-      [ 55, -113,  61, 18, 20],
-      [ 56,  -80, 114, 17, 20],
-      [ 17,  -62, 177, 24, 24],
-      [-32,  -68, 199, 23, 20],
-      [-67,  -91, 260, 19, 19],
-      [-59, -124, 315, 19, 22]
-    ]),
+
+    roundedVolume(
+      -13,
+      -106,
+      65,
+      44,
+      14
+    ),
+
     gradient(
       -32, -140,
        34,  -64,
@@ -1232,22 +1597,22 @@ export function buildChar(
       ],
       "radial"
     ),
+
     0.98,
     1
   );
 
   elastic(
     "slime-inner-core",
-    anchors([
-      [ -5, -113,   0, 29, 29],
-      [ 45, -101,  40, 22, 21],
-      [ 67,  -66,  90, 20, 20],
-      [ 48,  -29, 145, 21, 22],
-      [  1,  -17, 180, 27, 27],
-      [-46,  -30, 218, 22, 21],
-      [-68,  -65, 270, 20, 20],
-      [-47, -101, 320, 21, 22]
-    ]),
+
+    roundedVolume(
+      -1,
+      -65,
+      68,
+      49,
+      14
+    ),
+
     gradient(
       -14, -76,
        64, -23,
@@ -1258,29 +1623,39 @@ export function buildChar(
       ],
       "radial"
     ),
+
     0.95,
     2
   );
 
-  // A softly curved lower layer, replacing the more
-  // angular lower wedge from r1.
+  // ==========================================================
+  // LOWER OPTICAL DENSITY
+  // ==========================================================
+  //
+  // Inset the lower optical layer so it follows
+  // the rounded lower body without protruding.
 
   elastic(
     "slime-lower-density",
-    anchors([
-      [-78, -42,  42,  5, 12],
-      [-48, -23,  17, 15, 18],
-      [ -2, -18,   0, 22, 22],
-      [ 45, -24, -17, 18, 16],
-      [ 77, -43, -48, 12,  4],
 
-      [ 80, -29, 110,  5,  8],
-      [ 58, -12, 159, 13, 17],
-      [ 23,  -6, 180, 18, 18],
-      [-23,  -6, 180, 18, 18],
-      [-59, -12, 203, 17, 13],
-      [-80, -29, 250,  8,  5]
+    anchors([
+      [-77, -47,  45,  5, 12],
+      [-51, -27,  22, 14, 18],
+      [-24, -19,   9, 14, 14],
+      [  2, -17,   0, 14, 14],
+      [ 29, -20, -11, 14, 14],
+      [ 54, -29, -26, 14, 13],
+      [ 76, -48, -54, 12,  4],
+
+      [ 76, -31, 116,  6,  8],
+      [ 52, -13, 155, 14, 16],
+      [ 23,  -6, 174, 15, 16],
+      [ -3,  -5, 180, 15, 15],
+      [-29,  -7, 188, 15, 15],
+      [-55, -15, 207, 15, 13],
+      [-77, -33, 250,  8,  5]
     ]),
+
     gradient(
       0, -45,
       0,  -3,
@@ -1290,22 +1665,26 @@ export function buildChar(
         [1, alpha(C.base, 0.58)]
       ]
     ),
+
     1,
     0
   );
 
   elastic(
     "slime-base-reflection",
-    anchors([
-      [-60, -15,  11,  3, 14],
-      [-25, -11,   1, 18, 19],
-      [ 24, -11,  -2, 19, 18],
-      [ 59, -16, -27, 13,  3],
 
-      [ 45,  -9, 163,  6, 12],
-      [  3,  -7, 180, 21, 21],
-      [-40,  -9, 191, 18, 12]
+    anchors([
+      [-54, -17,  16,  3, 13],
+      [-26, -11,   6, 16, 17],
+      [  0, -10,   0, 15, 15],
+      [ 26, -12,  -7, 16, 16],
+      [ 54, -18, -30, 12,  3],
+
+      [ 39, -10, 165,  7, 11],
+      [  0,  -6, 180, 20, 20],
+      [-37, -10, 194, 18, 11]
     ]),
+
     gradient(
       -40, -15,
        48,  -6,
@@ -1315,6 +1694,7 @@ export function buildChar(
         [1, alpha(C.rim, 0.04)]
       ]
     ),
+
     1,
     0
   );
@@ -1323,24 +1703,27 @@ export function buildChar(
   // SIDE REFRACTION
   // ==========================================================
   //
-  // The previous left rim could protrude outside the
-  // silhouette. These narrower curves have a larger
-  // inward margin and share the shell's deformation.
+  // Side highlights follow the continuously rounded
+  // shoulders rather than tracing long straight sides.
 
   elastic(
     "slime-left-rim",
-    anchors([
-      [-52, -127, 145,  3, 10],
-      [-72, -106, 120, 11, 13],
-      [-84,  -78,  98, 15, 14],
-      [-82,  -48,  76, 13, 10],
-      [-73,  -30,  45,  6,  3],
 
-      [-86,  -45, 253,  8, 11],
-      [-90,  -77, 275, 15, 15],
-      [-78, -110, 304, 15, 13],
-      [-61, -126, 327,  8,  3]
+    anchors([
+      [-46, -137, 145,  3,  9],
+      [-67, -119, 130, 11, 12],
+      [-81,  -93, 110, 13, 14],
+      [-86,  -66,  90, 14, 13],
+      [-80,  -42,  65, 12,  9],
+      [-67,  -26,  39,  6,  3],
+
+      [-80,  -36, 240,  7,  9],
+      [-91,  -65, 265, 14, 14],
+      [-87,  -95, 288, 14, 14],
+      [-72, -122, 315, 14, 12],
+      [-53, -137, 340,  8,  3]
     ]),
+
     gradient(
       -56, -128,
       -79,  -29,
@@ -1350,24 +1733,29 @@ export function buildChar(
         [1, alpha("#B7FFDB", 0.04)]
       ]
     ),
+
     1,
     0
   );
 
   elastic(
     "slime-right-refraction",
-    anchors([
-      [56, -127,  37,  3, 10],
-      [77, -103,  66, 14, 15],
-      [84,  -72,  89, 16, 14],
-      [76,  -43, 120, 13, 10],
-      [65,  -28, 146,  6,  3],
 
-      [80,  -35, 305,  7, 10],
-      [89,  -64, 270, 14, 16],
-      [82,  -99, 246, 15, 15],
-      [65, -121, 222, 12,  4]
+    anchors([
+      [48, -137,  34,  3,  9],
+      [69, -117,  50, 11, 12],
+      [82,  -91,  72, 13, 14],
+      [86,  -64,  93, 14, 13],
+      [77,  -39, 120, 12,  9],
+      [63,  -25, 145,  6,  3],
+
+      [79,  -34, 305,  7,  9],
+      [92,  -63, 275, 14, 14],
+      [87,  -94, 251, 14, 14],
+      [73, -120, 232, 14, 12],
+      [55, -136, 211,  8,  3]
     ]),
+
     gradient(
       56, -128,
       79,  -22,
@@ -1377,12 +1765,13 @@ export function buildChar(
         [1, alpha(C.deep, 0.13)]
       ]
     ),
+
     1,
     0
   );
 
   // ==========================================================
-  // SUBSURFACE BUBBLES
+  // SUBSURFACE BUBBLES — PRESERVED
   // ==========================================================
 
   const bubbles = [
@@ -1427,6 +1816,7 @@ export function buildChar(
       0,
       b.r * 2,
       b.r * 2,
+
       gradient(
         -b.r * 0.5,
         -b.r * 0.7,
@@ -1437,8 +1827,10 @@ export function buildChar(
           [1, alpha(C.deep, 0.34)]
         ]
       ),
+
       {
         opacity: b.opacity,
+
         stroke: {
           color: C.innerLight,
           thickness: 0.85,
@@ -1456,6 +1848,7 @@ export function buildChar(
       b.r * 0.72,
       b.r * 0.42,
       solid(C.reflection),
+
       {
         opacity: b.opacity * 0.85,
         rotation: -32
@@ -1464,12 +1857,13 @@ export function buildChar(
   }
 
   // ==========================================================
-  // SPECULAR HIGHLIGHTS
+  // SPECULAR HIGHLIGHTS — PRESERVED
   // ==========================================================
 
   path(
     "slime-main-gloss",
     "slime-gloss",
+
     anchors([
       [-27,   7, -65,  3, 10],
       [-12, -11, -29, 11, 11],
@@ -1480,6 +1874,7 @@ export function buildChar(
       [-18,  10, 132,  7,  4],
       [-26,  13, 230,  4,  4]
     ]),
+
     gradient(
       -15, -12,
        14,  12,
@@ -1494,13 +1889,16 @@ export function buildChar(
   line(
     "slime-gloss-hotspot",
     "slime-gloss",
+
     [
       tangent(-19, 1, -49, 0, 6),
       smooth(-9, -7, -23, 5.5),
       tangent(4, -9, 4, 5, 0)
     ],
+
     C.reflection,
     W.glint,
+
     {
       opacity: 0.88
     }
@@ -1513,6 +1911,7 @@ export function buildChar(
     0,
     13,
     6.8,
+
     gradient(
       -5, -3,
        5,  3,
@@ -1521,6 +1920,7 @@ export function buildChar(
         [1, C.reflectionSoft]
       ]
     ),
+
     {
       rotation: 36,
       opacity: 0.87
@@ -1535,6 +1935,7 @@ export function buildChar(
     4.5,
     3.8,
     solid(C.reflection),
+
     {
       opacity: 0.52,
       rotation: 35
@@ -1545,18 +1946,19 @@ export function buildChar(
   // CLEAN OUTER CONTOUR
   // ==========================================================
   //
-  // Use exactly the same anchors and motion field as
-  // slime-shell. The outline and fill cannot separate.
+  // Identical source geometry and deformation field
+  // for shell and outline.
 
-  const outlineInitial = body.map((p) =>
-    poseToPoint(
-      deformVertex(
-        p,
-        0,
-        jellyField(1, 0)
+  const outlineInitial =
+    body.map((p) =>
+      poseToPoint(
+        deformVertex(
+          p,
+          0,
+          jellyField(1, 0)
+        )
       )
-    )
-  );
+    );
 
   shapes.push({
     id: "slime-outline",
@@ -1577,11 +1979,12 @@ export function buildChar(
   });
 
   // ==========================================================
-  // FACIAL FEATURES — PRESERVED FROM R1
+  // FACIAL FEATURES — PRESERVED FROM R2
   // ==========================================================
 
   for (const side of ["L", "R"] as const) {
-    const parent = "slime-eye-" + side;
+    const parent =
+      "slime-eye-" + side;
 
     oval(
       "slime-eye-dark-" + side,
@@ -1600,6 +2003,7 @@ export function buildChar(
       0.5,
       13.7,
       20.2,
+
       gradient(
         0, -11,
         0,  11,
@@ -1619,6 +2023,7 @@ export function buildChar(
       7.4,
       3.6,
       solid("#72CBBF"),
+
       {
         opacity: 0.50,
         rotation: -12
@@ -1633,6 +2038,7 @@ export function buildChar(
       5.8,
       7.3,
       solid("#FFFFFF"),
+
       {
         rotation: -19
       }
@@ -1646,6 +2052,7 @@ export function buildChar(
       2.8,
       2.8,
       solid("#EEFFF5"),
+
       {
         opacity: 0.90
       }
@@ -1653,9 +2060,11 @@ export function buildChar(
   }
 
   for (const side of ["L", "R"] as const) {
-    const parent = "slime-cheek-" + side;
+    const parent =
+      "slime-cheek-" + side;
 
-    const sign = side === "L" ? -1 : 1;
+    const sign =
+      side === "L" ? -1 : 1;
 
     oval(
       "slime-cheek-halo-" + side,
@@ -1664,6 +2073,7 @@ export function buildChar(
       0,
       23,
       13,
+
       gradient(
         0, 0,
         11.5, 0,
@@ -1674,6 +2084,7 @@ export function buildChar(
         ],
         "radial"
       ),
+
       {
         rotation: sign * 7
       }
@@ -1686,6 +2097,7 @@ export function buildChar(
       0,
       15,
       7.2,
+
       gradient(
         -5, -4,
          5,  4,
@@ -1694,6 +2106,7 @@ export function buildChar(
           [1, C.cheek]
         ]
       ),
+
       {
         opacity: 0.59,
         rotation: sign * 7
@@ -1701,17 +2114,43 @@ export function buildChar(
     );
 
     for (let i = 0; i < 2; i++) {
-      const x = -3 + i * 6;
+      const x =
+        -3 + i * 6;
 
       line(
-        "slime-cheek-mark-" + side + "-" + i,
+        "slime-cheek-mark-" +
+          side +
+          "-" +
+          i,
+
         parent,
+
         [
-          tangent(x - 1, 1.1, -60, 0, 1),
-          tangent(x + 1, -1.6, -60, 1, 0)
+          tangent(
+            x - 1,
+            1.1,
+            -60,
+            0,
+            1
+          ),
+
+          tangent(
+            x + 1,
+            -1.6,
+            -60,
+            1,
+            0
+          )
         ],
-        mix(C.cheek, C.mouth, 0.18),
+
+        mix(
+          C.cheek,
+          C.mouth,
+          0.18
+        ),
+
         0.95,
+
         {
           opacity: 0.44
         }
@@ -1722,6 +2161,7 @@ export function buildChar(
   path(
     "slime-smile",
     "slime-mouth",
+
     anchors([
       [-12, -3,  33,  2, 4.8],
       [  0,  1,   0,  5, 5],
@@ -1730,7 +2170,9 @@ export function buildChar(
       [  0, 10, 180,  6, 6],
       [-10,  4, 239,  4, 3]
     ]),
+
     solid(C.mouth),
+
     {
       stroke: {
         color: C.mouth,
@@ -1744,12 +2186,14 @@ export function buildChar(
   path(
     "slime-tongue",
     "slime-mouth",
+
     anchors([
       [-6, 5.2, -26, 1.8, 2.5],
       [ 0, 4.4,   0, 2.8, 2.8],
       [ 6, 5.2,  35, 2.5, 1.8],
       [ 0, 8.3, 180, 3.0, 3.0]
     ]),
+
     solid(C.tongue)
   );
 
@@ -1761,6 +2205,7 @@ export function buildChar(
     4.0,
     1.4,
     solid("#FFC1C1"),
+
     {
       opacity: 0.55
     }
@@ -1770,7 +2215,9 @@ export function buildChar(
   // ANIMATION HELPERS
   // ==========================================================
 
-  function toFrame(baseFrame: number): number {
+  function toFrame(
+    baseFrame: number
+  ): number {
     return clamp(
       Math.round(
         baseFrame * duration / BASE
@@ -1785,22 +2232,28 @@ export function buildChar(
     property: Property,
     keys: MotionKey[]
   ): void {
-    const frames = new Map<number, Keyframe>();
+    const frames =
+      new Map<number, Keyframe>();
 
     for (const [f, value, easing] of keys) {
-      const frame = toFrame(f);
+      const frame =
+        toFrame(f);
 
       frames.set(frame, {
         frame,
         value: round(value),
+
         ...(easing !== undefined
           ? { easing }
           : {})
       });
     }
 
-    const keyframes = [...frames.values()]
-      .sort((a, b) => a.frame - b.frame);
+    const keyframes =
+      [...frames.values()]
+        .sort(
+          (a, b) => a.frame - b.frame
+        );
 
     tracks.push({
       target,
@@ -1809,38 +2262,96 @@ export function buildChar(
     });
   }
 
-  // Include the requested review poses explicitly.
-  // Sample densely near impact and the secondary squeeze.
+  // Include all critical poses.
+  //
+  // Dense sampling through anticipation, takeoff,
+  // contact and recovery prevents the secondary
+  // motion from turning into a series of rigid poses.
 
-  const sampleFrameSet = new Set<number>([
-    0,
-    18,
-    72,
-    144,
-    216,
-    BASE,
-    ...HEIGHT_KEYS.map((k) => k[0]),
-    ...STRETCH_KEYS.map((k) => k[0])
-  ]);
+  const sampleFrameSet =
+    new Set<number>([
+      0,
 
-  for (let f = 0; f <= BASE; f += 6) {
+      10,
+      18,
+      28,
+      36,
+      43,
+      48,
+      50,
+      53,
+
+      57,
+      61,
+      66,
+      72,
+      79,
+      85,
+
+      90,
+      94,
+      99,
+      105,
+      111,
+      117,
+      124,
+      132,
+      138,
+      144,
+      150,
+      156,
+      163,
+      170,
+      177,
+
+      190,
+      204,
+      216,
+      218,
+      222,
+      229,
+      236,
+      244,
+      252,
+
+      BASE,
+
+      ...HEIGHT_KEYS.map(
+        (k) => k[0]
+      ),
+
+      ...STRETCH_KEYS.map(
+        (k) => k[0]
+      )
+    ]);
+
+  for (
+    let f = 0;
+    f <= BASE;
+    f += 6
+  ) {
     sampleFrameSet.add(f);
   }
 
   for (const [start, end] of [
-    [43, 86],
-    [88, 128],
-    [132, 170],
+    [6, 50],
+    [50, 90],
+    [90, 174],
     [181, 207],
-    [212, 246]
+    [212, 252]
   ] as const) {
-    for (let f = start; f <= end; f += 2) {
+    for (
+      let f = start;
+      f <= end;
+      f += 2
+    ) {
       sampleFrameSet.add(f);
     }
   }
 
-  const sampleFrames = [...sampleFrameSet]
-    .sort((a, b) => a - b);
+  const sampleFrames =
+    [...sampleFrameSet]
+      .sort((a, b) => a - b);
 
   function sampledTrack(
     target: string,
@@ -1848,34 +2359,40 @@ export function buildChar(
     fn: (frame: number) => number,
     frames = sampleFrames
   ): void {
-    const first = fn(0);
+    const first =
+      fn(0);
 
     track(
       target,
       property,
-      frames.map((f): MotionKey => [
-        f,
-        f === BASE ? first : fn(f),
-        EASE.linear
-      ])
+
+      frames.map(
+        (f): MotionKey => [
+          f,
+          f === BASE
+            ? first
+            : fn(f),
+          EASE.linear
+        ]
+      )
     );
   }
 
   // ==========================================================
   // PRIMARY JUMP
   // ==========================================================
-  //
-  // The body travels a shorter distance than r1.
-  // Silhouette deformation supplies most of the energy.
 
   sampledTrack(
     "slime-jump",
     "y",
-    (f) => FLOOR - altitude(f)
+
+    (f) =>
+      FLOOR - altitude(f)
   );
 
   const driftKeys: ScalarPose[] = [
     [0, 0],
+    [18, 0],
     [35, 0],
     [53, -1.5],
     [68, 2.5],
@@ -1896,8 +2413,13 @@ export function buildChar(
   sampledTrack(
     "slime-jump",
     "x",
-    (f) => sample(driftKeys, f)
+
+    (f) =>
+      sample(driftKeys, f)
   );
+
+  // All major compression takes place around
+  // the ground-contact pivot.
 
   sampledTrack(
     "slime-body",
@@ -1916,42 +2438,59 @@ export function buildChar(
   // ==========================================================
 
   for (const shape of elasticPaths) {
-    const field = jellyField(
-      shape.response,
-      shape.delay
-    );
+    const field =
+      jellyField(
+        shape.response,
+        shape.delay
+      );
 
     for (
       let i = 0;
       i < shape.points.length;
       i++
     ) {
-      const point = shape.points[i];
+      const point =
+        shape.points[i];
 
-      const poses = sampleFrames.map((f) => {
-        const pose = deformVertex(
-          point,
-          f === BASE ? 0 : f,
-          field
+      const poses =
+        sampleFrames.map((f) => {
+          const pose =
+            deformVertex(
+              point,
+              f === BASE ? 0 : f,
+              field
+            );
+
+          if (f === 0 || f === BASE) {
+            return asymmetricHandles(
+              pose
+            );
+          }
+
+          return pose;
+        });
+
+      const target =
+        vertexTarget(
+          shape.id,
+          i
         );
 
-        if (f === 0 || f === BASE) {
-          return asymmetricHandles(pose);
-        }
+      for (
+        const property
+        of VERTEX_PROPERTIES
+      ) {
+        const first =
+          poses[0][property];
 
-        return pose;
-      });
-
-      const target = vertexTarget(shape.id, i);
-
-      for (const property of VERTEX_PROPERTIES) {
-        const first = poses[0][property];
-
-        const variation = Math.max(
-          ...poses.map((p) =>
-            Math.abs(p[property] - first)
-          )
-        );
+        const variation =
+          Math.max(
+            ...poses.map((p) =>
+              Math.abs(
+                p[property] - first
+              )
+            )
+          );
 
         if (variation < 0.0001) {
           continue;
@@ -1960,37 +2499,38 @@ export function buildChar(
         track(
           target,
           property,
-          sampleFrames.map((f, j): MotionKey => [
-            f,
-            poses[j][property],
-            EASE.linear
-          ])
+
+          sampleFrames.map(
+            (f, j): MotionKey => [
+              f,
+              poses[j][property],
+              EASE.linear
+            ]
+          )
         );
       }
     }
   }
 
   // ==========================================================
-  // ALTITUDE-DEPENDENT SHADOW
+  // ALTITUDE-DEPENDENT SHADOW — PRESERVED FROM R2
   // ==========================================================
   //
-  // Keep the shadow in direct horizontal alignment with
-  // the character.
-  //
-  // Do not animate shadow.y.
-  //
-  // A broad, nearly constant shadow is more appropriate
-  // for this small hop than a rapidly disappearing spot.
+  // The response equations are unchanged.
+  // Their inputs reflect the revised body compression.
 
   sampledTrack(
     "slime-shadow",
     "x",
-    (f) => sample(driftKeys, f)
+
+    (f) =>
+      sample(driftKeys, f)
   );
 
   sampledTrack(
     "slime-shadow",
     "scaleX",
+
     (f) => {
       const height = clamp(
         altitude(f) / MAIN_HOP,
@@ -2011,6 +2551,7 @@ export function buildChar(
   sampledTrack(
     "slime-shadow",
     "scaleY",
+
     (f) => {
       const height = clamp(
         altitude(f) / MAIN_HOP,
@@ -2031,6 +2572,7 @@ export function buildChar(
   sampledTrack(
     "slime-shadow",
     "opacity",
+
     (f) => (
       1 -
       clamp(
@@ -2044,14 +2586,19 @@ export function buildChar(
   sampledTrack(
     "slime-shadow-contact",
     "opacity",
+
     (f) => {
       const groundedOpacity =
         dark ? 0.43 : 0.26;
 
       const contact =
-        Math.exp(-altitude(f) / 5.5);
+        Math.exp(
+          -altitude(f) / 5.5
+        );
 
-      return groundedOpacity * contact;
+      return (
+        groundedOpacity * contact
+      );
     }
   );
 
@@ -2059,26 +2606,37 @@ export function buildChar(
   // FACIAL FOLLOW-THROUGH
   // ==========================================================
   //
-  // Preserve the eye/mouth/cheek geometry.
+  // Keep the same facial expression and compensate
+  // for the changing body proportions.
   //
-  // Slightly increase resistance to body scale so that
-  // the larger squash does not destroy the expression.
+  // Only the material-response timing is extended
+  // so the face follows the landing's decaying motion.
 
-  const facialField = jellyField(
-    0.82,
-    4
-  );
+  const facialField =
+    jellyField(0.82, 4);
 
   sampledTrack(
     "slime-face",
     "x",
+
     (f) => {
-      const p = facialField(0, -74, f);
+      const p =
+        facialField(
+          0,
+          -74,
+          f
+        );
 
       return (
         p.x +
-        oscillation(f, 90, 33, 2.3, 18) +
-        oscillation(f, 218, 28, -1.8, 17)
+
+        oscillation(
+          f, 90, 76, 2.3, 24, 0, 25
+        ) +
+
+        oscillation(
+          f, 218, 28, -1.8, 17
+        )
       );
     }
   );
@@ -2086,58 +2644,84 @@ export function buildChar(
   sampledTrack(
     "slime-face",
     "y",
+
     (f) => {
-      const p = facialField(0, -74, f);
+      const p =
+        facialField(
+          0,
+          -74,
+          f
+        );
 
       const inertia =
-        (stretch(f - 5) - stretch(f)) * 19;
+        (
+          stretch(f - 5) -
+          stretch(f)
+        ) * 19;
 
       const impact =
-        oscillation(f, 90, 35, 3.7, 16) +
-        oscillation(f, 218, 28, 2.5, 15);
+        oscillation(
+          f, 90, 76, 3.7, 24, 0, 25
+        ) +
 
-      return -74 + p.y + inertia + impact;
+        oscillation(
+          f, 218, 28, 2.5, 15
+        );
+
+      return (
+        -74 +
+        p.y +
+        inertia +
+        impact
+      );
     }
   );
 
   sampledTrack(
     "slime-face",
     "rotation",
-    (f) => (
+
+    (f) =>
       sidewaysWave(f - 4) * 0.34
-    )
   );
 
   sampledTrack(
     "slime-face",
     "scaleX",
-    (f) => Math.pow(
-      widthScale(f),
-      -0.55
-    )
+
+    (f) =>
+      Math.pow(
+        widthScale(f),
+        -0.55
+      )
   );
 
   sampledTrack(
     "slime-face",
     "scaleY",
-    (f) => Math.pow(
-      stretch(f),
-      -0.55
-    )
+
+    (f) =>
+      Math.pow(
+        stretch(f),
+        -0.55
+      )
   );
 
   // ==========================================================
-  // EYE BLINKS — PRESERVED FROM R1
+  // EYE BLINKS — PRESERVED FROM R2
   // ==========================================================
 
   for (const side of ["L", "R"] as const) {
-    const offset = side === "R" ? 1 : 0;
+    const offset =
+      side === "R" ? 1 : 0;
 
-    const parent = "slime-eye-" + side;
+    const parent =
+      "slime-eye-" + side;
 
     track(
       parent,
       "scaleY",
+
       [
         [0, 1, EASE.smooth],
 
@@ -2178,6 +2762,7 @@ export function buildChar(
     track(
       parent,
       "scaleX",
+
       [
         [0, 1, EASE.smooth],
 
@@ -2215,6 +2800,7 @@ export function buildChar(
       track(
         prefix + side,
         "opacity",
+
         [
           [0, opacity, EASE.smooth],
 
@@ -2240,12 +2826,13 @@ export function buildChar(
   }
 
   // ==========================================================
-  // MOUTH EXPRESSION — PRESERVED FROM R1
+  // MOUTH EXPRESSION — PRESERVED FROM R2
   // ==========================================================
 
   track(
     "slime-mouth",
     "scaleX",
+
     [
       [0, 1, EASE.smooth],
       [35, 1, EASE.anticipation],
@@ -2256,12 +2843,14 @@ export function buildChar(
       [94, 1.18, EASE.settle],
       [102, 0.93, EASE.settle],
       [113, 1, EASE.smooth],
+
       [177, 1, EASE.anticipation],
       [190, 0.87, EASE.launch],
       [198, 0.92, EASE.rise],
       [209, 1, EASE.smooth],
       [222, 1.11, EASE.settle],
       [235, 1, EASE.smooth],
+
       [BASE, 1]
     ]
   );
@@ -2269,6 +2858,7 @@ export function buildChar(
   track(
     "slime-mouth",
     "scaleY",
+
     [
       [0, 1, EASE.smooth],
       [35, 1, EASE.anticipation],
@@ -2279,12 +2869,14 @@ export function buildChar(
       [94, 0.53, EASE.settle],
       [102, 1.17, EASE.settle],
       [115, 1, EASE.smooth],
+
       [177, 1, EASE.anticipation],
       [190, 0.76, EASE.launch],
       [198, 1.20, EASE.rise],
       [209, 1, EASE.smooth],
       [222, 0.68, EASE.settle],
       [235, 1, EASE.smooth],
+
       [BASE, 1]
     ]
   );
@@ -2292,9 +2884,11 @@ export function buildChar(
   sampledTrack(
     "slime-mouth",
     "y",
+
     (f) => {
       const lag =
-        stretch(f - 3) - stretch(f);
+        stretch(f - 3) -
+        stretch(f);
 
       return 14 + lag * 6;
     }
@@ -2308,31 +2902,37 @@ export function buildChar(
     ["L", -1],
     ["R", 1]
   ] as const) {
-    const parent = "slime-cheek-" + side;
+    const parent =
+      "slime-cheek-" + side;
 
     sampledTrack(
       parent,
       "x",
-      (f) => (
+
+      (f) =>
         sign * (
           43 +
           compression(f - 3) * 7
         )
-      )
     );
 
     sampledTrack(
       parent,
       "y",
+
       (f) => (
         10 +
+
         oscillation(
           f,
           92,
-          28,
+          72,
           2.1,
-          15
+          24,
+          0,
+          24
         ) +
+
         oscillation(
           f,
           220,
@@ -2346,35 +2946,31 @@ export function buildChar(
     sampledTrack(
       parent,
       "scaleY",
-      (f) => (
-        1 - compression(f - 3) * 0.45
-      )
+
+      (f) =>
+        1 -
+        compression(f - 3) * 0.45
     );
   }
 
   // ==========================================================
   // MOVING SPECULAR REFLECTIONS
   // ==========================================================
-  //
-  // Use the new inset positions.
-  // Reduce the independent displacement of reflections
-  // so that the stronger body deformation does not
-  // push them beyond the outer contour.
 
-  const glossField = jellyField(
-    0.94,
-    2
-  );
+  const glossField =
+    jellyField(0.94, 2);
 
   sampledTrack(
     "slime-gloss",
     "x",
+
     (f) => {
-      const p = glossField(
-        glossX,
-        glossY,
-        f
-      );
+      const p =
+        glossField(
+          glossX,
+          glossY,
+          f
+        );
 
       return (
         glossX +
@@ -2387,12 +2983,14 @@ export function buildChar(
   sampledTrack(
     "slime-gloss",
     "y",
+
     (f) => {
-      const p = glossField(
-        glossX,
-        glossY,
-        f
-      );
+      const p =
+        glossField(
+          glossX,
+          glossY,
+          f
+        );
 
       return (
         glossY +
@@ -2405,32 +3003,36 @@ export function buildChar(
   sampledTrack(
     "slime-gloss",
     "rotation",
-    (f) => (
+
+    (f) =>
       sidewaysWave(f - 2) * 0.48
-    )
   );
 
   sampledTrack(
     "slime-gloss",
     "scaleX",
-    (f) => (
-      1 + compression(f - 2) * 0.31
-    )
+
+    (f) =>
+      1 +
+      compression(f - 2) * 0.31
   );
 
   sampledTrack(
     "slime-gloss",
     "scaleY",
-    (f) => (
-      1 - compression(f - 2) * 0.28
-    )
+
+    (f) =>
+      1 -
+      compression(f - 2) * 0.28
   );
 
   sampledTrack(
     "slime-gloss",
     "opacity",
+
     (f) => (
       0.93 +
+
       clamp(
         altitude(f) / MAIN_HOP,
         0,
@@ -2442,26 +3044,32 @@ export function buildChar(
   sampledTrack(
     "slime-small-gloss",
     "x",
-    (f) => {
-      const p = glossField(
-        smallGlossX,
-        smallGlossY,
-        f
-      );
 
-      return smallGlossX + p.x;
+    (f) => {
+      const p =
+        glossField(
+          smallGlossX,
+          smallGlossY,
+          f
+        );
+
+      return (
+        smallGlossX + p.x
+      );
     }
   );
 
   sampledTrack(
     "slime-small-gloss",
     "y",
+
     (f) => {
-      const p = glossField(
-        smallGlossX,
-        smallGlossY,
-        f
-      );
+      const p =
+        glossField(
+          smallGlossX,
+          smallGlossY,
+          f
+        );
 
       return (
         smallGlossY +
@@ -2474,17 +3082,20 @@ export function buildChar(
   sampledTrack(
     "slime-small-gloss",
     "rotation",
-    (f) => (
+
+    (f) =>
       sidewaysWave(f - 3) * 0.58
-    )
   );
 
   sampledTrack(
     "slime-small-gloss",
     "opacity",
+
     (f) => (
       0.91 +
-      0.09 * Math.sin(
+
+      0.09 *
+      Math.sin(
         TAU * wrap(f) / BASE
       )
     )
@@ -2495,26 +3106,28 @@ export function buildChar(
   // ==========================================================
 
   for (const b of bubbles) {
-    const field = jellyField(
-      0.70,
-      7
-    );
+    const field =
+      jellyField(0.70, 7);
 
     sampledTrack(
       b.id,
       "x",
-      (f) => {
-        const t = TAU * wrap(f) / BASE;
 
-        const p = field(
-          b.x,
-          b.y,
-          f
-        );
+      (f) => {
+        const t =
+          TAU * wrap(f) / BASE;
+
+        const p =
+          field(
+            b.x,
+            b.y,
+            f
+          );
 
         return (
           b.x +
           p.x +
+
           1.2 * (
             Math.sin(t + b.phase) -
             Math.sin(b.phase)
@@ -2526,14 +3139,17 @@ export function buildChar(
     sampledTrack(
       b.id,
       "y",
-      (f) => {
-        const t = TAU * wrap(f) / BASE;
 
-        const p = field(
-          b.x,
-          b.y,
-          f
-        );
+      (f) => {
+        const t =
+          TAU * wrap(f) / BASE;
+
+        const p =
+          field(
+            b.x,
+            b.y,
+            f
+          );
 
         const lag =
           (
@@ -2545,6 +3161,7 @@ export function buildChar(
           b.y +
           p.y +
           lag +
+
           1.8 * (
             Math.sin(t + b.phase) -
             Math.sin(b.phase)
@@ -2556,17 +3173,19 @@ export function buildChar(
     sampledTrack(
       b.id,
       "scaleX",
-      (f) => (
-        1 + compression(f - 5) * 0.28
-      )
+
+      (f) =>
+        1 +
+        compression(f - 5) * 0.28
     );
 
     sampledTrack(
       b.id,
       "scaleY",
-      (f) => (
-        1 - compression(f - 5) * 0.28
-      )
+
+      (f) =>
+        1 -
+        compression(f - 5) * 0.28
     );
   }
 
@@ -2574,25 +3193,36 @@ export function buildChar(
   // INITIAL POSE SYNCHRONIZATION
   // ==========================================================
 
-  const groupMap = new Map(
-    groups.map((g) => [g.id, g] as const)
-  );
+  const groupMap =
+    new Map(
+      groups.map(
+        (g) => [g.id, g] as const
+      )
+    );
 
-  const shapeMap = new Map(
-    shapes.map((s) => [s.id, s] as const)
-  );
+  const shapeMap =
+    new Map(
+      shapes.map(
+        (s) => [s.id, s] as const
+      )
+    );
 
-  const transformProperties = new Set<Property>([
-    "x",
-    "y",
-    "rotation",
-    "scaleX",
-    "scaleY",
-    "opacity"
-  ]);
+  const transformProperties =
+    new Set<Property>([
+      "x",
+      "y",
+      "rotation",
+      "scaleX",
+      "scaleY",
+      "opacity"
+    ]);
 
   for (const tr of tracks) {
-    if (!transformProperties.has(tr.property)) {
+    if (
+      !transformProperties.has(
+        tr.property
+      )
+    ) {
       continue;
     }
 
@@ -2604,9 +3234,13 @@ export function buildChar(
       groupMap.get(tr.target) ??
       shapeMap.get(tr.target);
 
-    const value = tr.keyframes[0]?.value;
+    const value =
+      tr.keyframes[0]?.value;
 
-    if (!node || value === undefined) {
+    if (
+      !node ||
+      value === undefined
+    ) {
       continue;
     }
 
@@ -2638,14 +3272,16 @@ export function buildChar(
   }
 
   // ==========================================================
-  // VALIDATION
+  // TRACK VALIDATION
   // ==========================================================
 
-  const seenTracks = new Set<string>();
+  const seenTracks =
+    new Set<string>();
 
-  const vertexProperties = new Set<Property>(
-    VERTEX_PROPERTIES
-  );
+  const vertexProperties =
+    new Set<Property>(
+      VERTEX_PROPERTIES
+    );
 
   for (const tr of tracks) {
     const label =
@@ -2660,7 +3296,8 @@ export function buildChar(
     seenTracks.add(label);
 
     const vertexMatch =
-      /^(.*)#p(\d+)_(\d+)$/.exec(tr.target);
+      /^(.*)#p(\d+)_(\d+)$/
+        .exec(tr.target);
 
     if (tr.target.includes("#p")) {
       if (!vertexMatch) {
@@ -2670,19 +3307,22 @@ export function buildChar(
         );
       }
 
-      const shapeId = vertexMatch[1];
+      const shapeId =
+        vertexMatch[1];
 
-      const subpathIndex = Number(
-        vertexMatch[2]
-      );
+      const subpathIndex =
+        Number(vertexMatch[2]);
 
-      const pointIndex = Number(
-        vertexMatch[3]
-      );
+      const pointIndex =
+        Number(vertexMatch[3]);
 
-      const shape = shapeMap.get(shapeId);
+      const shape =
+        shapeMap.get(shapeId);
 
-      if (!shape || shape.type !== "polygon") {
+      if (
+        !shape ||
+        shape.type !== "polygon"
+      ) {
         throw new Error(
           `Slime: missing polygon ${label}`
         );
@@ -2700,7 +3340,8 @@ export function buildChar(
         );
 
       const point =
-        subpaths[subpathIndex]?.points[pointIndex];
+        subpaths[subpathIndex]
+          ?.points[pointIndex];
 
       if (!point?.cubic) {
         throw new Error(
@@ -2708,13 +3349,18 @@ export function buildChar(
         );
       }
 
-      if (!vertexProperties.has(tr.property)) {
+      if (
+        !vertexProperties.has(
+          tr.property
+        )
+      ) {
         throw new Error(
           `Slime: unsupported vertex property ${label}`
         );
       }
 
-      const cubic = point.cubic;
+      const cubic =
+        point.cubic;
 
       const inDistance =
         cubic.inDistance ??
@@ -2759,7 +3405,8 @@ export function buildChar(
       );
     }
 
-    const keys = tr.keyframes;
+    const keys =
+      tr.keyframes;
 
     if (keys.length < 2) {
       throw new Error(
@@ -2767,8 +3414,11 @@ export function buildChar(
       );
     }
 
-    const first = keys[0];
-    const last = keys[keys.length - 1];
+    const first =
+      keys[0];
+
+    const last =
+      keys[keys.length - 1];
 
     if (
       first.frame !== 0 ||
@@ -2782,7 +3432,10 @@ export function buildChar(
     if (
       first.value === undefined ||
       last.value === undefined ||
-      Math.abs(first.value - last.value) > 0.0001
+
+      Math.abs(
+        first.value - last.value
+      ) > 0.0001
     ) {
       throw new Error(
         `Slime: mismatched loop endpoints ${label}`
@@ -2803,7 +3456,8 @@ export function buildChar(
         );
       }
 
-      previous = key.frame;
+      previous =
+        key.frame;
 
       if (
         key.value === undefined ||
@@ -2853,9 +3507,11 @@ export function buildChar(
       if (Array.isArray(key.easing)) {
         if (
           key.easing.length !== 4 ||
+
           !key.easing.every(
             (n) => Number.isFinite(n)
           ) ||
+
           key.easing[0] < 0 ||
           key.easing[0] > 1 ||
           key.easing[2] < 0 ||
@@ -2870,60 +3526,392 @@ export function buildChar(
   }
 
   // ==========================================================
-  // R2 MOTION REGRESSION CHECKS
+  // R3 CONTOUR REGRESSION CHECKS
   // ==========================================================
   //
-  // These checks validate the authored motion model,
-  // not the rendered pixels.
-  //
-  // At speed=1:
-  //   t0.3 -> frame18
-  //   t1.2 -> frame72
-  //   t2.4 -> frame144
-  //   t3.6 -> frame216
-  //
-  // Ensure the designated review poses actually have
-  // different body proportions.
+  // These checks operate on the authored geometry.
+  // They do not substitute for runtime rendering.
 
-  const idleStretch = stretch(18);
-  const airborneStretch = stretch(72);
-  const compressedStretch = stretch(144);
+  function cubicPosition(
+    a: Point,
+    b: Point,
+    t: number
+  ): Vec {
+    const ac = pointPose(a);
+    const bc = pointPose(b);
+
+    const ar =
+      ac.rotation * DEG;
+
+    const br =
+      bc.rotation * DEG;
+
+    const x1 =
+      a.x +
+      Math.cos(ar) * ac.outDistance;
+
+    const y1 =
+      a.y +
+      Math.sin(ar) * ac.outDistance;
+
+    const x2 =
+      b.x -
+      Math.cos(br) * bc.inDistance;
+
+    const y2 =
+      b.y -
+      Math.sin(br) * bc.inDistance;
+
+    const u =
+      1 - t;
+
+    return {
+      x:
+        u * u * u * a.x +
+        3 * u * u * t * x1 +
+        3 * u * t * t * x2 +
+        t * t * t * b.x,
+
+      y:
+        u * u * u * a.y +
+        3 * u * u * t * y1 +
+        3 * u * t * t * y2 +
+        t * t * t * b.y
+    };
+  }
+
+  function contourBounds(
+    points: Point[]
+  ): {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  } {
+    let minX = Infinity;
+    let maxX = -Infinity;
+
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (
+      let i = 0;
+      i < points.length;
+      i++
+    ) {
+      const a =
+        points[i];
+
+      const b =
+        points[
+          (i + 1) % points.length
+        ];
+
+      for (
+        let j = 0;
+        j <= 16;
+        j++
+      ) {
+        const p =
+          cubicPosition(
+            a,
+            b,
+            j / 16
+          );
+
+        minX =
+          Math.min(minX, p.x);
+
+        maxX =
+          Math.max(maxX, p.x);
+
+        minY =
+          Math.min(minY, p.y);
+
+        maxY =
+          Math.max(maxY, p.y);
+      }
+    }
+
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY
+    };
+  }
+
+  // Verify that the crown has no artificial plateau.
+
+  const crown =
+    bodyPosition(0);
+
+  const crownLeft =
+    bodyPosition(-Math.PI / 10);
+
+  const crownRight =
+    bodyPosition(Math.PI / 10);
+
+  if (
+    crownLeft.y <= crown.y + 2 ||
+    crownRight.y <= crown.y + 2
+  ) {
+    throw new Error(
+      "Slime: crown curvature too flat"
+    );
+  }
+
+  // Verify that the contact surface is centered
+  // around the floor pivot.
+
+  const baseBounds =
+    contourBounds(body);
+
+  if (
+    Math.abs(baseBounds.maxY) > 0.3
+  ) {
+    throw new Error(
+      "Slime: invalid floor pivot"
+    );
+  }
+
+  const nativeHeight =
+    baseBounds.maxY -
+    baseBounds.minY;
+
+  if (
+    nativeHeight <
+    256 * 0.55
+  ) {
+    throw new Error(
+      "Slime: native silhouette too small"
+    );
+  }
+
+  // ==========================================================
+  // R3 MOTION REGRESSION CHECKS
+  // ==========================================================
+
+  // Anticipation must be visible before the jump.
+
+  const anticipationStretch =
+    stretch(18);
+
+  const airborneStretch =
+    stretch(72);
+
+  const recoveryStretch =
+    stretch(144);
+
+  if (
+    anticipationStretch > 0.90
+  ) {
+    throw new Error(
+      "Slime: anticipation starts too late"
+    );
+  }
+
+  if (
+    altitude(18) !== 0 ||
+    altitude(48) !== 0
+  ) {
+    throw new Error(
+      "Slime: anticipation must remain grounded"
+    );
+  }
+
+  if (
+    stretch(48) >=
+    anticipationStretch
+  ) {
+    throw new Error(
+      "Slime: missing anticipation buildup"
+    );
+  }
 
   if (
     airborneStretch <
-    idleStretch * 1.10
+    anticipationStretch * 1.25
   ) {
     throw new Error(
-      "Slime: airborne stretch is too weak"
+      "Slime: insufficient contrast between anticipation and jump"
     );
   }
 
   if (
-    compressedStretch >
-    idleStretch * 0.82
+    altitude(72) <
+    MAIN_HOP * 0.95
   ) {
     throw new Error(
-      "Slime: grounded squash is too weak"
+      "Slime: invalid main jump apex"
+    );
+  }
+
+  // Landing must alternate between compression
+  // and rebound with progressively smaller amplitude.
+
+  const compressionExtrema = [
+    Math.abs(stretch(94) - 1),
+    Math.abs(stretch(117) - 1),
+    Math.abs(stretch(144) - 1)
+  ];
+
+  const reboundExtrema = [
+    Math.abs(stretch(105) - 1),
+    Math.abs(stretch(132) - 1),
+    Math.abs(stretch(156) - 1)
+  ];
+
+  for (
+    let i = 1;
+    i < compressionExtrema.length;
+    i++
+  ) {
+    if (
+      compressionExtrema[i] >=
+      compressionExtrema[i - 1]
+    ) {
+      throw new Error(
+        "Slime: compression response is not damped"
+      );
+    }
+  }
+
+  for (
+    let i = 1;
+    i < reboundExtrema.length;
+    i++
+  ) {
+    if (
+      reboundExtrema[i] >=
+      reboundExtrema[i - 1]
+    ) {
+      throw new Error(
+        "Slime: rebound response is not damped"
+      );
+    }
+  }
+
+  if (
+    stretch(94) >= 1 ||
+    stretch(105) <= 1 ||
+    stretch(117) >= 1 ||
+    stretch(132) <= 1 ||
+    stretch(144) >= 1 ||
+    stretch(156) <= 1
+  ) {
+    throw new Error(
+      "Slime: invalid alternating landing response"
     );
   }
 
   if (
-    widthScale(144) <
-    widthScale(18) * 1.14
+    Math.abs(
+      recoveryStretch -
+      anticipationStretch
+    ) < 0.05
   ) {
     throw new Error(
-      "Slime: insufficient lateral expansion"
+      "Slime: anticipation and late recovery too similar"
     );
   }
 
-  if (altitude(144) !== 0) {
+  if (
+    Math.abs(
+      stretch(177) - 1
+    ) > 0.01
+  ) {
     throw new Error(
-      "Slime: secondary squash must remain grounded"
+      "Slime: main landing does not settle"
     );
   }
 
-  for (let f = 0; f <= BASE; f++) {
-    if (altitude(f) > MAIN_HOP + 0.001) {
+  // Review the authored silhouette bounds at
+  // the four designated evaluation poses.
+  //
+  // These are geometry-space estimates, excluding
+  // the shadow and outline stroke expansion.
+
+  for (const f of [
+    18,
+    72,
+    144,
+    216
+  ]) {
+    const field =
+      jellyField(1, 0);
+
+    const posed =
+      body.map((p) =>
+        poseToPoint(
+          deformVertex(
+            p,
+            f,
+            field
+          )
+        )
+      );
+
+    const bounds =
+      contourBounds(posed);
+
+    const sx =
+      widthScale(f);
+
+    const sy =
+      stretch(f);
+
+    const height =
+      (
+        bounds.maxY -
+        bounds.minY
+      ) * sy;
+
+    const left =
+      bounds.minX * sx +
+      sample(driftKeys, f);
+
+    const right =
+      bounds.maxX * sx +
+      sample(driftKeys, f);
+
+    const top =
+      FLOOR -
+      altitude(f) +
+      bounds.minY * sy;
+
+    if (
+      height <
+      256 * 0.55
+    ) {
+      throw new Error(
+        `Slime: review pose too small at frame ${f}`
+      );
+    }
+
+    if (
+      left < -126 ||
+      right > 126 ||
+      top < -126
+    ) {
+      throw new Error(
+        `Slime: review pose exceeds canvas at frame ${f}`
+      );
+    }
+  }
+
+  // Check the complete motion for reasonable scale
+  // and the expected maximum jump height.
+
+  for (
+    let f = 0;
+    f <= BASE;
+    f++
+  ) {
+    if (
+      altitude(f) >
+      MAIN_HOP + 0.001
+    ) {
       throw new Error(
         "Slime: excessive jump height"
       );
@@ -2937,23 +3925,63 @@ export function buildChar(
         "Slime: body width scale outside bounds"
       );
     }
+
+    // The nominal contact point must stay pinned
+    // under the nonlinear deformation field.
+
+    const contact =
+      jellyField(1, 0)(
+        0,
+        0,
+        f
+      );
+
+    if (
+      Math.abs(contact.y) > 0.00001
+    ) {
+      throw new Error(
+        "Slime: contact surface drift"
+      );
+    }
   }
 
   // ==========================================================
   // FINAL ANIMATION
   // ==========================================================
   //
-  // Relaxed round jelly
-  // -> anticipation squash
-  // -> short, visibly elongated hop
-  // -> heavy landing
-  // -> damped rebound
-  // -> secondary grounded compression
-  // -> round recovery
-  // -> smaller hop
-  // -> soft landing and wobble
+  // Rounded relaxed jelly
+  // -> gradual early anticipation
+  // -> visibly compressed preparation
+  // -> brief stored-energy hold
+  // -> rapid release
+  // -> short elongated jump
+  // -> grounded impact
+  // -> first strong elastic rebound
+  // -> smaller compression and rebound
+  // -> final low-amplitude wobble
+  // -> stable round recovery
+  // -> secondary short hop
+  // -> soft damped landing
   // -> relaxed blink
-  // -> seamless return.
+  // -> seamless loop.
+  //
+  // Recommended additional visual review frames:
+  //
+  //   0.00s / frame 0:   relaxed round baseline
+  //   0.30s / frame18:   early anticipation
+  //   0.80s / frame48:   maximum stored compression
+  //   1.20s / frame72:   airborne stretch
+  //   1.57s / frame94:   landing compression
+  //   1.75s / frame105:  first rebound
+  //   1.95s / frame117:  second compression
+  //   2.20s / frame132:  second rebound
+  //   2.40s / frame144:  late damped compression
+  //   2.60s / frame156:  final small rebound
+  //   2.95s / frame177:  recovered round pose
+  //   3.60s / frame216:  secondary descent
+  //
+  // These additional frames distinguish a genuinely
+  // damped landing from an unrelated static squash.
 
   animations.push({
     name: "idle",
