@@ -1,19 +1,21 @@
 // rive-mcp by ODU33104. Original vector penguin.
 // See LICENSE and AGENTS.md.
 //
-// Penguin r7 — Little Emperor
-// Based on chars-wip, commit fe66548.
-// Source blob: fe4d1887ecc25ec13f94a2049801b61acf766836.
+// Penguin r8 — Little Emperor
+// Final design iteration.
+// Based on chars-wip, commit 9724ca2.
+// Source blob: 3314d1a4e77b629c693d04f085ce6e425ac87283.
 //
-// Round 7 improvements:
-// - Narrow the upper torso to conceal the neck attachment.
-// - Introduce a gradual cubic transition from neck to shoulder.
-// - Preserve the lower torso silhouette and pear-shaped anatomy.
-// - Constrain torso lighting and belly layers to the torso path.
-// - Preserve the complete foreground head outline.
-// - Preserve the inset facial mask and facial clipping system.
-// - Preserve the common silhouette stroke token.
-// - Preserve r6 animation parameters and sampling intervals.
+// Round 8:
+// - Replace broad flippers with tapered, rounded silhouettes.
+// - Lower the shoulder attachment beneath the head.
+// - Keep the proximal flipper embedded in the torso.
+// - Reduce maximum lateral flipper anchor from 43 to 32.
+// - Rebuild flipper shading and highlights for the new contour.
+// - Clip flipper interior details to their animated outer paths.
+// - Preserve the successful r7 neck and torso geometry.
+// - Preserve r7 facial construction, palette and stroke tokens.
+// - Preserve r7 animation functions and timing.
 //
 // Contract:
 // - One self-contained TypeScript file.
@@ -23,8 +25,9 @@
 // - No external dependencies.
 //
 // Verification:
-// - Based on GitHub source and supplied r6 runtime screenshots.
-// - r7 compilation and actual Rive rendering remain unverified.
+// - Based on GitHub source and supplied r7 runtime screenshots.
+// - r8 compilation and actual Rive runtime rendering
+//   remain unverified.
 
 import type {
   SceneSpec,
@@ -199,6 +202,7 @@ function d(
 function mirror(points: Point[], side: number): Point[] {
   return points.map(p => ({
     ...p,
+
     x: p.x * side,
 
     ...(p.cubic ? {
@@ -277,6 +281,7 @@ function cubicEllipse(
   segments = 16,
 ): Point[] {
   const result: Point[] = [];
+
   const step = TAU / segments;
   const k = (4 / 3) * Math.tan(step / 4);
 
@@ -315,8 +320,16 @@ function linearGradient(
 ): Gradient {
   return {
     type: "linear",
-    start: { x: x0, y: y0 },
-    end: { x: x1, y: y1 },
+
+    start: {
+      x: x0,
+      y: y0,
+    },
+
+    end: {
+      x: x1,
+      y: y1,
+    },
 
     stops: stops.map(([color, position]) => ({
       color,
@@ -333,8 +346,16 @@ function radialGradient(
 ): Gradient {
   return {
     type: "radial",
-    start: { x, y },
-    end: { x: x + radius, y },
+
+    start: {
+      x,
+      y,
+    },
+
+    end: {
+      x: x + radius,
+      y,
+    },
 
     stops: stops.map(([color, position]) => ({
       color,
@@ -344,7 +365,14 @@ function radialGradient(
 }
 
 // ------------------------------------------------------------
-// 03. Flipper deformation — unchanged from r6
+// 03. Flipper deformation
+//
+// Preserve the r7 deformation field and its time functions.
+// The new flipper contour has a concealed, stable root and
+// a shorter, tapered distal section.
+//
+// All shading layers use the same deformation field as
+// their corresponding outer silhouette.
 // ------------------------------------------------------------
 
 function deformWingPoint(
@@ -518,6 +546,8 @@ export function buildChar(
 
   // ----------------------------------------------------------
   // 05. Palette and common stroke tokens
+  //
+  // Preserve the complete r7 palette.
   // ----------------------------------------------------------
 
   const C = {
@@ -657,9 +687,12 @@ export function buildChar(
     shapes.push({
       id: id(name),
       parent: parentId(parent),
+
       type: "polygon",
+
       x: 0,
       y: 0,
+
       points,
       closed: true,
 
@@ -685,9 +718,12 @@ export function buildChar(
     shapes.push({
       id: id(name),
       parent: parentId(parent),
+
       type: "ellipse",
+
       x,
       y,
+
       width,
       height,
 
@@ -707,17 +743,25 @@ export function buildChar(
     color: string,
     thickness = W.detail,
     opacity = 1,
+    extra: Partial<ShapeSpec> = {},
   ): void {
     shapes.push({
       id: id(name),
       parent: parentId(parent),
+
       type: "polygon",
+
       x: 0,
       y: 0,
+
       points,
       closed: false,
+
       opacity,
+
       stroke: detailStroke(thickness, color),
+
+      ...extra,
     });
   }
 
@@ -729,19 +773,17 @@ export function buildChar(
     shapes.push({
       id: id(name),
       parent: parentId(parent),
+
       type: "polygon",
+
       x: 0,
       y: 0,
+
       points: clonePoints(points),
       closed: true,
     });
   }
 
-  /**
-   * Preserve the r6 foreground stroke ordering.
-   *
-   * Higher z values are foreground in rivWriter.
-   */
   function silhouetteContour(
     name: string,
     parent: string,
@@ -750,12 +792,17 @@ export function buildChar(
     shapes.push({
       id: id(name),
       parent: parentId(parent),
+
       type: "polygon",
+
       x: 0,
       y: 0,
+
       points: clonePoints(points),
       closed: true,
+
       opacity: 1,
+
       stroke: silhouetteStroke(),
 
       z: shapes.reduce(
@@ -767,7 +814,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 07. Animation infrastructure — unchanged from r6
+  // 07. Animation infrastructure — retained from r7
   // ----------------------------------------------------------
 
   const safeSpeed =
@@ -847,6 +894,12 @@ export function buildChar(
     );
   }
 
+  /**
+   * Preserve the correct single-subpath vertex reference.
+   *
+   * Explicit detached cubic handles are animated through:
+   * x, y, inRotation, outRotation, inDistance, outDistance.
+   */
   function morphWing(
     shape: string,
     points: Point[],
@@ -935,7 +988,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 08. Performance curves — unchanged from r6
+  // 08. Performance curves — unchanged from r7
   // ----------------------------------------------------------
 
   function greeting(f: number): number {
@@ -1020,7 +1073,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 09. Delayed head motion — unchanged from r6
+  // 09. Delayed head motion — unchanged from r7
   // ----------------------------------------------------------
 
   const HEAD_DELAY = 11;
@@ -1083,7 +1136,11 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 10. Balanced flipper motion — unchanged from r6
+  // 10. Balanced flipper motion — unchanged from r7
+  //
+  // Preserve the angular timing and bilateral symmetry.
+  // The visual correction is made in the attachment and
+  // contour geometry, not by weakening the animation.
   // ----------------------------------------------------------
 
   const MAX_OPEN = 18;
@@ -1193,7 +1250,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 11. Facial performance — unchanged from r6
+  // 11. Facial performance — unchanged from r7
   // ----------------------------------------------------------
 
   function gazeX(f: number): number {
@@ -1223,13 +1280,26 @@ export function buildChar(
 
   // ----------------------------------------------------------
   // 12. Group hierarchy
+  //
+  // r7 shoulder position:
+  //   x = +/-36, y = 3.
+  //
+  // r8 shoulder position:
+  //   x = +/-40, y = 14.
+  //
+  // The attachment is moved down to the torso's side.
+  // The upper flipper cap remains inside the torso,
+  // rather than originating visibly beneath the head.
+  //
+  // The outer visible flipper emerges farther down,
+  // allowing the r7 neck silhouette to remain intact.
   // ----------------------------------------------------------
 
   const PIVOT_Y = 72;
   const FOOT_Y = 77;
 
-  const SHOULDER_X = 36;
-  const SHOULDER_Y = 3;
+  const SHOULDER_X = 40;
+  const SHOULDER_Y = 14;
 
   const HEAD_CX = 0;
   const HEAD_CY = -9;
@@ -1243,10 +1313,6 @@ export function buildChar(
   const FACE_CLIP_ID =
     id("face-inset-clip");
 
-  // r7 torso-specific clipping geometry.
-  //
-  // It shares the torso's exact local transformation.
-  // It has no independent animation or visible paint.
   const TORSO_CLIP_ID =
     id("torso-interior-clip");
 
@@ -1294,6 +1360,7 @@ export function buildChar(
     group(
       `shoulder-${suffix}`,
       "plumage",
+
       side * SHOULDER_X,
       SHOULDER_Y,
 
@@ -1305,6 +1372,7 @@ export function buildChar(
     group(
       `ankle-${suffix}`,
       "plumage",
+
       side * 27,
       63,
     );
@@ -1375,7 +1443,7 @@ export function buildChar(
   group("beak-upper", "beak", 0, 0);
 
   // ----------------------------------------------------------
-  // 13. Ground shadow — unchanged from r6
+  // 13. Ground shadow — unchanged from r7
   // ----------------------------------------------------------
 
   oval(
@@ -1417,7 +1485,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 14. Webbed feet — unchanged from r6
+  // 14. Webbed feet — unchanged from r7
   // ----------------------------------------------------------
 
   const footContour: Point[] = [
@@ -1444,6 +1512,7 @@ export function buildChar(
     path(
       `foot-main-${suffix}`,
       parent,
+
       mirror(footContour, side),
 
       linearGradient([
@@ -1532,8 +1601,10 @@ export function buildChar(
     oval(
       `foot-glint-${suffix}`,
       parent,
+
       side * -7, -6,
       9, 2.8,
+
       C.ivory,
 
       {
@@ -1544,7 +1615,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 15. Foot connectors — unchanged from r6
+  // 15. Foot connectors — unchanged from r7
   // ----------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -1571,7 +1642,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 16. Tail — unchanged from r6
+  // 16. Tail — unchanged from r7
   // ----------------------------------------------------------
 
   path(
@@ -1614,52 +1685,130 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 17. Flipper geometry — unchanged from r6
+  // 17. Final tapered flipper geometry
+  //
+  // PRIMARY ROUND 8 CORRECTION
+  //
+  // r7 outer flipper:
+  // - Broad upper attachment with long handles.
+  // - Outer anchors (31,12), (43,36), (40,55).
+  // - Distal width remains large too far toward the tip.
+  //
+  // r8 outer flipper:
+  // - Narrow, rounded attachment centered inside the torso.
+  // - Short proximal handles.
+  // - Gradual curvature through the visible shoulder.
+  // - Maximum lateral anchor x = 32.
+  // - Progressive taper toward a rounded distal tip.
+  //
+  // The upper cap is placed below the head's nominal lower
+  // boundary and within the existing r7 torso contour.
+  //
+  // Wings remain behind the torso. The torso hides the
+  // proximal attachment, not the head.
+  //
+  // Outer silhouette:
+  //   x approximately [-12, 32] before deformation.
+  //   y approximately [0, 54] before deformation.
+  //
+  // Compared with the r7 geometry, the nominal anchor span
+  // is reduced from 64 to 44 units horizontally and from
+  // 77 to 54 units vertically.
+  //
+  // The lower shoulder position compensates for the shorter
+  // contour and keeps the flipper tips near the original
+  // relaxed vertical position.
   // ----------------------------------------------------------
 
   const wingOuter: Point[] = [
-    c(-21, -11, -32, 9, 11),
-    c(9, -9, 31, 11, 13),
+    // Rounded proximal cap, concealed within the torso.
+    c(-7, 0, 0, 3.6, 4.0),
 
-    c(31, 12, 58, 13, 15),
-    c(43, 36, 80, 13, 13),
+    // Narrow root, avoiding the former broad shoulder shelf.
+    c(5, 4, 35, 4.0, 4.8),
 
-    c(40, 55, 112, 8, 8),
-    c(27, 66, 172, 7, 8),
+    // Gradual emergence from the lateral torso.
+    c(16, 14, 52, 5.0, 6.0),
 
-    c(12, 54, -124, 10, 12),
-    c(-2, 30, -114, 12, 11),
+    // Rounded outer shoulder.
+    c(25, 26, 65, 6.0, 6.0),
 
-    c(-16, 9, -110, 10, 9),
+    // Maximum lateral extent.
+    c(32, 39, 90, 5.8, 5.0),
+
+    // Begin the distal taper.
+    c(29, 48, 125, 3.8, 4.0),
+
+    // Rounded tip, without a broad horizontal base.
+    c(21, 54, 178, 3.8, 3.6),
+
+    // Smooth return along the trailing edge.
+    c(13, 49, -132, 4.0, 5.5),
+    c(6, 37, -115, 5.5, 6.0),
+
+    // Inner edge follows the body.
+    c(-3, 23, -119, 6.0, 5.5),
+
+    // Concealed attachment.
+    c(-12, 11, -91, 5.0, 4.6),
   ];
 
+  /**
+   * Distal shade follows the tapered silhouette.
+   *
+   * The old wide, nearly rectangular interior patch
+   * has been replaced with a curved narrow feather volume.
+   */
   const wingShade: Point[] = [
-    c(6, 10, 38, 6),
-    c(26, 29, 62, 10),
-    c(36, 51, 96, 9),
-    c(27, 60, 170, 5),
-    c(14, 49, -122, 9),
-    c(3, 28, -114, 10),
-    c(-5, 12, -75, 4),
+    c(9, 15, 45, 3.0, 4.8),
+    c(19, 28, 61, 5.0, 5.5),
+    c(27, 40, 89, 4.5, 4.2),
+
+    c(23, 49, 145, 3.5, 3.4),
+    c(18, 50, 177, 2.4, 2.8),
+
+    c(11, 42, -124, 4.4, 5.0),
+    c(4, 28, -109, 5.0, 4.0),
+
+    c(4, 18, -47, 3.0, 3.0),
   ];
 
+  /**
+   * Narrow curved highlight.
+   *
+   * Begin below the proximal cap. A bright highlight at the
+   * root would emphasize the shoulder bulge again.
+   *
+   * The highlight follows the outer curvature and tapers
+   * before reaching the tip.
+   */
   const wingHighlight: Point[] = [
-    c(7, -1, 18, 4),
-    c(22, 12, 47, 7),
-    c(33, 30, 66, 8),
-    c(34, 39, 137, 4),
-    c(28, 30, -116, 5),
-    c(17, 15, -134, 6),
-    c(6, 4, -100, 3),
+    c(12, 12, 35, 2.2, 3.0),
+    c(20, 23, 60, 4.2, 4.8),
+
+    c(27, 36, 82, 4.5, 3.4),
+    c(26, 41, 145, 2.3, 2.5),
+
+    c(22, 34, -118, 3.4, 4.2),
+    c(17, 24, -122, 4.0, 3.8),
+
+    c(10, 16, -98, 2.7, 2.4),
   ];
 
+  /**
+   * Small rounded terminal shadow.
+   *
+   * No wide flat tip patch.
+   */
   const wingTipPatch: Point[] = [
-    c(26, 43, 42, 4),
-    c(37, 51, 83, 5),
-    c(30, 60, 150, 3),
-    c(24, 58, -148, 4),
-    c(19, 50, -112, 4),
-    c(20, 44, -13, 3),
+    c(18, 40, 4, 2.3, 2.8),
+    c(25, 43, 70, 2.8, 2.7),
+
+    c(23, 49, 148, 2.4, 2.6),
+    c(18, 51, 190, 2.3, 2.4),
+
+    c(13, 45, -103, 2.7, 2.6),
+    c(14, 41, -39, 2.0, 2.0),
   ];
 
   const deformableWings: Array<{
@@ -1677,6 +1826,18 @@ export function buildChar(
 
     const layers: WingLayer[] = [];
 
+    const mainName =
+      `flipper-${suffix}-main`;
+
+    /**
+     * Every interior layer is clipped to the same animated
+     * main flipper path.
+     *
+     * The clipping path and its contents share their
+     * shoulder transform and their vertex deformation.
+     */
+    const wingClipId = id(mainName);
+
     function layer(
       name: string,
       points: Point[],
@@ -1684,18 +1845,28 @@ export function buildChar(
       extra: Partial<ShapeSpec> = {},
     ): void {
       const shape = `flipper-${suffix}-${name}`;
-      const reflected = mirror(points, side);
+
+      const reflected =
+        mirror(points, side);
+
+      const initialPoints =
+        reflected.map(p =>
+          deformWing(p, initial, side),
+        );
 
       path(
         shape,
         parent,
-
-        reflected.map(p =>
-          deformWing(p, initial, side),
-        ),
-
+        initialPoints,
         fill,
-        extra,
+
+        {
+          ...(name !== "main"
+            ? { clipBy: wingClipId }
+            : {}),
+
+          ...extra,
+        },
       );
 
       layers.push({
@@ -1704,6 +1875,12 @@ export function buildChar(
       });
     }
 
+    // Filled primary flipper silhouette.
+    //
+    // Its stroke uses the shared character outline token.
+    //
+    // Interior details are drawn subsequently, followed
+    // by a stroke-only copy of the same animated contour.
     layer(
       "main",
       wingOuter,
@@ -1713,7 +1890,7 @@ export function buildChar(
         [C.wingMid, 0.29],
         [C.wingBase, 0.63],
         [C.wingDark, 1],
-      ], -side * 19, -11, side * 40, 66),
+      ], -side * 10, 0, side * 30, 54),
 
       {
         stroke: silhouetteStroke(),
@@ -1728,7 +1905,7 @@ export function buildChar(
         [C.wingBase, 0],
         [C.wingDark, 0.55],
         [C.wingTip, 1],
-      ], 0, 6, side * 36, 64),
+      ], side * 4, 14, side * 27, 51),
 
       {
         opacity: 0.70,
@@ -1743,7 +1920,7 @@ export function buildChar(
         [C.featherLight, 0],
         [C.wingLight, 0.66],
         [C.wingMid, 1],
-      ], side * 6, 0, side * 34, 40),
+      ], side * 10, 12, side * 27, 41),
 
       {
         opacity: 0.48,
@@ -1753,22 +1930,29 @@ export function buildChar(
     layer(
       "tip-volume",
       wingTipPatch,
-      mix(C.wingDark, C.wingTip, 0.5),
+
+      mix(
+        C.wingDark,
+        C.wingTip,
+        0.5,
+      ),
 
       {
         opacity: 0.31,
       },
     );
 
+    // Short, curved feather details.
+    // Retain the original low-contrast detail treatment.
     const featherLines: Point[][] = [
       [
-        c(17, 30, 63, 0, 5),
-        c(25, 44, 72, 5, 0),
+        c(13, 29, 57, 0, 3.5),
+        c(19, 39, 64, 3.5, 0),
       ],
 
       [
-        c(13, 37, 66, 0, 4),
-        c(20, 49, 68, 4, 0),
+        c(10, 35, 61, 0, 3.0),
+        c(15, 44, 64, 3.0, 0),
       ],
     ];
 
@@ -1794,6 +1978,10 @@ export function buildChar(
         C.featherShadow,
         W.fine,
         0.32,
+
+        {
+          clipBy: wingClipId,
+        },
       );
 
       layers.push({
@@ -1801,6 +1989,49 @@ export function buildChar(
         points: reflected,
       });
     }
+
+    /**
+     * Draw the exact same outer contour again as a
+     * stroke-only path above the flipper's interior paint.
+     *
+     * Do not assign an explicit high z value here.
+     * The torso must still be drawn above the concealed
+     * portion of the flipper.
+     *
+     * This duplicate contour is animated with the same
+     * detached cubic vertex tracks as the main silhouette.
+     */
+    const outlineName =
+      `flipper-${suffix}-outline`;
+
+    const reflectedOutline =
+      mirror(wingOuter, side);
+
+    shapes.push({
+      id: id(outlineName),
+      parent: parentId(parent),
+
+      type: "polygon",
+
+      x: 0,
+      y: 0,
+
+      points: reflectedOutline.map(p =>
+        deformWing(p, initial, side),
+      ),
+
+      closed: true,
+      opacity: 1,
+
+      stroke: silhouetteStroke(),
+    });
+
+    // The final contour redraws the same fully opaque stroke,
+    // rather than adding a wider or differently colored line.
+    layers.push({
+      name: outlineName,
+      points: reflectedOutline,
+    });
 
     deformableWings.push({
       suffix,
@@ -1813,37 +2044,12 @@ export function buildChar(
   buildWing("R", 1);
 
   // ----------------------------------------------------------
-  // 18. Pear-shaped torso
+  // 18. Pear-shaped torso — unchanged from r7
   //
-  // PRIMARY ROUND 7 CORRECTION
+  // Preserve the successful narrowed neck attachment.
   //
-  // r6 upper torso:
-  //   ( 0, -65)
-  //   (38, -52)
-  //   (55, -19)
-  //   (65,  18)
-  //
-  // r7 upper torso:
-  //   ( 0, -65)
-  //   (27, -53)
-  //   (38, -33)
-  //   (44, -17)
-  //   (54,   2)
-  //   (63,  18)
-  //
-  // The upper section is substantially narrower.
-  //
-  // The closed upper cap extends deeply behind the head.
-  // The shoulder contour expands progressively below it.
-  //
-  // The extra cubic vertices prevent a sudden change from
-  // a wide upper shoulder into the rounded head outline.
-  //
-  // The lower body is retained from r6 except for a small
-  // adjustment at the widest upper-body anchor.
-  //
-  // Tangent directions are reflected on the left side.
-  // Incoming/outgoing handles remain collinear.
+  // Do not widen the upper torso to hide the flippers.
+  // The flipper geometry itself has been corrected.
   // ----------------------------------------------------------
 
   const torsoContour: Point[] = [
@@ -1858,10 +2064,10 @@ export function buildChar(
     c(44, -17, 65, 6, 7),
     c(54, 2, 62, 8, 7),
 
-    // Gradual expansion into the original body.
+    // Gradual expansion into the body.
     c(63, 18, 90, 8, 15),
 
-    // Preserve lower pear-shaped silhouette.
+    // Lower pear-shaped silhouette.
     c(56, 45, 139, 13, 16),
     c(30, 61, 163, 14, 14),
     c(0, 66, 180, 14, 14),
@@ -1880,16 +2086,6 @@ export function buildChar(
     c(-27, -53, -53, 8, 11),
   ];
 
-  /**
-   * Inset torso clipping contour.
-   *
-   * A 3% reduction about the torso center leaves a
-   * dark plumage margin and reduces the likelihood of
-   * interior lighting touching the external stroke.
-   *
-   * The complete cubic geometry is scaled, including
-   * all incoming and outgoing control handles.
-   */
   const torsoInteriorContour = scaleContour(
     torsoContour,
     0.97,
@@ -1903,12 +2099,6 @@ export function buildChar(
     torsoInteriorContour,
   );
 
-  /**
-   * Main torso fill and silhouette stroke.
-   *
-   * The head is emitted later and covers the complete
-   * concealed upper portion of this closed path.
-   */
   path(
     "torso-main",
     "torso",
@@ -1928,16 +2118,7 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 19. Torso volume and lighting
-  //
-  // r7 adjusts the upper endpoints of the shading layers
-  // to follow the narrower neck.
-  //
-  // Lower lighting geometry, palette and opacity remain
-  // substantially identical to r6.
-  //
-  // Explicit clipping prevents these layers from creating
-  // a second apparent silhouette around the neck.
+  // 19. Torso volume and lighting — unchanged from r7
   // ----------------------------------------------------------
 
   path(
@@ -2001,40 +2182,19 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 20. Ivory belly
+  // 20. Ivory belly — unchanged from r7
   //
-  // SECONDARY ROUND 7 CORRECTION
-  //
-  // Only the upper belly geometry is narrowed.
-  //
-  // r6:
-  //   ( 0, -43)
-  //   (31, -30)
-  //   (44,   1)
-  //
-  // r7:
-  //   ( 0, -45)
-  //   (24, -32)
-  //   (37, -11)
-  //   (43,   8)
-  //
-  // The upper white surface begins behind the head.
-  // It emerges gradually below the dark head outline,
-  // rather than producing white side slivers at the neck.
-  //
-  // The lower belly silhouette and lighting are retained.
+  // Keep the narrower upper white attachment and the
+  // successful lower belly volume.
   // ----------------------------------------------------------
 
   const bibContour: Point[] = [
-    // Hidden upper white attachment.
     c(0, -45, 0, 14, 14),
     c(24, -32, 48, 10, 10),
 
-    // Narrow neck opening.
     c(37, -11, 67, 9, 8),
     c(43, 8, 78, 8, 9),
 
-    // Original lower belly volume.
     c(47, 28, 105, 12, 12),
     c(30, 50, 157, 13, 13),
 
@@ -2043,7 +2203,6 @@ export function buildChar(
     c(-30, 50, -157, 13, 13),
     c(-47, 28, -105, 12, 12),
 
-    // Mirrored neck opening.
     c(-43, 8, -78, 9, 8),
     c(-37, -11, -67, 8, 9),
 
@@ -2085,7 +2244,6 @@ export function buildChar(
     },
   );
 
-  // Retain r6 lower belly lighting.
   path(
     "belly-lower-ambient",
     "torso",
@@ -2137,8 +2295,10 @@ export function buildChar(
   oval(
     "belly-gloss",
     "torso",
+
     -20, -10,
     18, 33,
+
     C.specular,
 
     {
@@ -2156,8 +2316,10 @@ export function buildChar(
     oval(
       `torso-feather-mark-${i}`,
       "torso",
+
       x, y,
       3.0, 7.1,
+
       C.featherLight,
 
       {
@@ -2169,16 +2331,9 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 21. Integrated neck contact shadow
+  // 21. Integrated neck contact shadow — unchanged from r7
   //
-  // Replace the broad r6 neck patch with a narrower,
-  // softer contact shadow.
-  //
-  // It has no outline and therefore cannot introduce
-  // another black contour at the neck seam.
-  //
-  // The shadow is constrained to the torso interior.
-  // Its upper portion is covered by the head.
+  // No modification to the successful head/torso junction.
   // ----------------------------------------------------------
 
   path(
@@ -2208,21 +2363,11 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 22. Rounded head silhouette — unchanged from r6
+  // 22. Rounded head silhouette — unchanged from r7
   //
-  // The complete head fill is drawn above the torso.
-  //
-  // Center: (0, -9)
-  // Horizontal radius: 57
-  // Vertical radius: 53
-  //
-  // Head-local bounds:
-  //   x = [-57, 57]
-  //   y = [-62, 44]
-  //
-  // Do not reduce the head outline, move the head pivot,
-  // or change its animation to compensate for the neck.
-  // The correction is made in the torso geometry instead.
+  // Center: (0,-9).
+  // Radii: (57,53).
+  // Sixteen smooth cubic segments.
   // ----------------------------------------------------------
 
   const headContour = cubicEllipse(
@@ -2263,7 +2408,7 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 23. Crown lighting — unchanged from r6
+  // 23. Crown lighting — unchanged from r7
   // ----------------------------------------------------------
 
   path(
@@ -2365,9 +2510,9 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 24. Dark lateral plumage — unchanged from r6
+  // 24. Dark lateral plumage — unchanged from r7
   //
-  // Do not restore the earlier golden auricular markings.
+  // Do not restore golden or cream auricular markings.
   // ----------------------------------------------------------
 
   const lateralFeather: Point[] = [
@@ -2384,6 +2529,7 @@ export function buildChar(
     path(
       `lateral-feather-${suffix}`,
       "head",
+
       mirror(lateralFeather, side),
 
       linearGradient([
@@ -2400,7 +2546,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 25. Inset heart-shaped facial mask — unchanged from r6
+  // 25. Inset heart-shaped facial mask — unchanged from r7
   // ----------------------------------------------------------
 
   const FACE_MASK_SCALE = 0.94;
@@ -2496,15 +2642,17 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 26. Cheeks and eyebrows — unchanged from r6
+  // 26. Cheeks and eyebrows — unchanged from r7
   // ----------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
     oval(
       `cheek-soft-${suffix}`,
       "expression",
+
       side * 32, 18,
       21, 12,
+
       C.cheekLight,
 
       {
@@ -2517,6 +2665,7 @@ export function buildChar(
     oval(
       `cheek-core-${suffix}`,
       "expression",
+
       side * 32, 18,
       15.5, 7.7,
 
@@ -2563,8 +2712,10 @@ export function buildChar(
     oval(
       `cheek-glint-${suffix}`,
       "expression",
+
       side * 32 - 2, 15.8,
       5.2, 1.7,
+
       C.specular,
 
       {
@@ -2595,7 +2746,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 27. Eyes — unchanged from r6
+  // 27. Eyes — unchanged from r7
   // ----------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -2605,8 +2756,10 @@ export function buildChar(
     oval(
       `eye-socket-${suffix}`,
       "expression",
+
       side * 22, 2.8,
       20.0, 26.8,
+
       C.eyeRim,
 
       {
@@ -2617,14 +2770,17 @@ export function buildChar(
     oval(
       `eye-outline-${suffix}`,
       parent,
+
       0, 0,
       18.0, 24.0,
+
       C.ink,
     );
 
     oval(
       `eye-iris-${suffix}`,
       parent,
+
       0, 0.3,
       15.2, 21.0,
 
@@ -2638,16 +2794,20 @@ export function buildChar(
     oval(
       `eye-pupil-${suffix}`,
       pupil,
+
       -0.15, -1.0,
       10.8, 15.5,
+
       C.eyeDark,
     );
 
     oval(
       `eye-lower-reflection-${suffix}`,
       parent,
+
       1.2, 7.4,
       8.6, 3.5,
+
       C.reflectedLight,
 
       {
@@ -2659,8 +2819,10 @@ export function buildChar(
     oval(
       `eye-specular-main-${suffix}`,
       pupil,
+
       -2.8, -4.7,
       5.6, 6.6,
+
       C.specular,
 
       {
@@ -2671,8 +2833,10 @@ export function buildChar(
     oval(
       `eye-specular-secondary-${suffix}`,
       pupil,
+
       3.0, 3.1,
       2.35, 2.8,
+
       C.specular,
 
       {
@@ -2683,8 +2847,10 @@ export function buildChar(
     oval(
       `eye-specular-pin-${suffix}`,
       pupil,
+
       -0.3, -7.2,
       1.45, 1.55,
+
       C.specular,
 
       {
@@ -2723,14 +2889,16 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 28. Beak contact and smile — unchanged from r6
+  // 28. Beak contact and smile — unchanged from r7
   // ----------------------------------------------------------
 
   oval(
     "beak-contact-shadow",
     "expression",
+
     0, 23,
     28, 15,
+
     C.beakSeam,
 
     {
@@ -2758,8 +2926,10 @@ export function buildChar(
   oval(
     "mouth-interior",
     "beak",
+
     0, 3.4,
     23, 9.4,
+
     C.beakSeam,
 
     {
@@ -2859,8 +3029,10 @@ export function buildChar(
   oval(
     "beak-glint",
     "beak-upper",
+
     -4.5, -4.4,
     5.8, 2.0,
+
     C.specular,
 
     {
@@ -2870,20 +3042,13 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 29. Final foreground head outline
+  // 29. Final foreground head outline — unchanged from r7
   //
-  // Preserve the successful r6 closed outline.
+  // The complete closed head contour remains in the
+  // foreground and uses SILHOUETTE_STROKE.
   //
-  // This contour must remain above:
-  // - The upper torso and its stroke.
-  // - The belly's concealed upper attachment.
-  // - The neck contact shadow.
-  // - Head lighting and facial components.
-  //
-  // The complete ellipse is drawn with the same shared
-  // stroke token as the torso and flippers.
-  //
-  // No separate opacity, transform, clipping or animation.
+  // No restoration of the earlier open crown arc.
+  // No additional neck stroke.
   // ----------------------------------------------------------
 
   silhouetteContour(
@@ -2893,9 +3058,7 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 30. Body breathing and weight transfer
-  //
-  // Preserve all r6 numerical parameters.
+  // 30. Body breathing and weight transfer — unchanged
   // ----------------------------------------------------------
 
   sample(
@@ -2934,7 +3097,7 @@ export function buildChar(
   );
 
   // ----------------------------------------------------------
-  // 31. Grounded feet and ankle compensation
+  // 31. Grounded feet and ankle compensation — unchanged
   // ----------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
@@ -3033,7 +3196,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 32. Head and tail follow-through
+  // 32. Head and tail follow-through — unchanged from r7
   // ----------------------------------------------------------
 
   sample(
@@ -3093,6 +3256,15 @@ export function buildChar(
 
   // ----------------------------------------------------------
   // 33. Shared shoulder and distal follow-through
+  //
+  // Preserve the r7 animation curves.
+  //
+  // The only shoulder translation change is the new
+  // constant attachment position SHOULDER_Y = 14.
+  //
+  // The smaller and shorter flipper contours naturally
+  // reduce their absolute distal displacement without
+  // changing gesture timing or maximum joint angles.
   // ----------------------------------------------------------
 
   function shoulderY(f: number): number {
@@ -3166,6 +3338,8 @@ export function buildChar(
       2,
     );
 
+    // Animate the main silhouette, its clipped interior
+    // details and its foreground stroke in synchrony.
     for (const layer of layers) {
       morphWing(
         layer.name,
@@ -3177,16 +3351,16 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 34. Unified blink performance — unchanged from r6
+  // 34. Unified blink performance — unchanged from r7
   //
-  // All geometry and opacity channels derive from one
-  // closure amount.
+  // All channels share one continuous closure function.
   //
-  // Closing: 5 frames.
-  // Hold: 2 frames.
-  // Opening: 9–10 frames.
+  // Typical full blink:
+  //   closing = 5 frames;
+  //   hold = 2 frames;
+  //   opening = 9–10 frames.
   //
-  // A shallower secondary blink provides variation.
+  // The asymmetric timing prevents mechanical blinking.
   // ----------------------------------------------------------
 
   const blinks: Blink[] = [
@@ -3436,7 +3610,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 35. Beak and cheek expression — unchanged from r6
+  // 35. Beak and cheek expression — unchanged from r7
   // ----------------------------------------------------------
 
   sample(
@@ -3545,7 +3719,7 @@ export function buildChar(
   }
 
   // ----------------------------------------------------------
-  // 36. Ground shadow response — unchanged from r6
+  // 36. Ground shadow response — unchanged from r7
   // ----------------------------------------------------------
 
   sample(
@@ -3596,11 +3770,14 @@ export function buildChar(
   // ----------------------------------------------------------
   // 37. Synchronize initial pose
   //
-  // The torso and head clipping paths are static in
-  // their respective local coordinate systems.
+  // The main flipper path, clipped internal layers and
+  // duplicate outline use the same frame-zero deformation.
   //
-  // No additional tracks are required for the new
-  // torso geometry or its clipping source.
+  // The head and torso clipping paths remain static in
+  // their local coordinate systems.
+  //
+  // All remaining animated transforms are synchronized
+  // with their frame-zero keyframes.
   // ----------------------------------------------------------
 
   const nodes = new Map<
@@ -3621,8 +3798,6 @@ export function buildChar(
   }
 
   for (const track of tracks) {
-    // Animated flipper vertices were initialized
-    // directly using their frame-zero deformation.
     if (track.target.includes("#p")) {
       continue;
     }
@@ -3671,10 +3846,20 @@ export function buildChar(
   // ----------------------------------------------------------
   // 38. Register seamless idle animation
   //
-  // Every sampled track returns to its exact frame-zero
-  // value at the end of the loop.
+  // Nominal duration: 288 frames at 60 fps (4.8 seconds).
   //
-  // Round 7 introduces no new animation channels.
+  // All sampled tracks return to their exact initial value.
+  //
+  // Final r8 design:
+  // - Rounded head.
+  // - Continuous shared silhouette stroke.
+  // - Integrated r7 neck and torso.
+  // - Slender, tapered, laterally attached flippers.
+  // - Balanced bilateral flipper motion.
+  // - Visible breathing and delayed follow-through.
+  // - Grounded webbed feet.
+  // - Glossy eyes and unified blink timing.
+  // - Preserved facial expression and beak articulation.
   // ----------------------------------------------------------
 
   animations.push({
