@@ -1,6 +1,6 @@
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
-// rive-mcp — owl / Revision 5.2
+// rive-mcp — owl / Revision 6.0
 // Original vector character. See LICENSE and AGENTS.md.
 //
 // Fix:
@@ -416,10 +416,10 @@ function validateVertexProperty(
 ): void {
   const kind = vertexKind(point);
   const allowed: TrackSpec["property"][] =
-    kind === "straight" ? ["x", "y", "radius"] :
-    kind === "mirrored" ? ["x", "y", "rotation", "distance"] :
+    kind === "straight" ? ["x", "y"] :
+    kind === "mirrored" ? ["x", "y", "rotation"] :
     kind === "asymmetric" ? ["x", "y", "rotation", "inDistance", "outDistance"] :
-    ["x", "y", "inRotation", "outRotation", "inDistance", "outDistance"];
+    ["x", "y", "inDistance", "outDistance"];
   if (!allowed.includes(property)) {
     throw new Error(`Property '${property}' is not supported for ${kind} vertex '${target}'.`);
   }
@@ -1358,7 +1358,18 @@ export function buildChar(
       subpaths: [
         {
           closed: true,
-          points: clonePoints(points),
+          points: clonePoints(points).map((p) => {
+            const c = p.cubic;
+            if (!c || c.inRotation !== undefined) return p;
+            const incoming = c.inDistance ?? c.distance ?? 0;
+            const outgoing = c.outDistance ?? c.distance ?? 0;
+            if (incoming !== outgoing) return p;
+            return { ...p, cubic: {
+              rotation: c.rotation,
+              inDistance: incoming,
+              outDistance: outgoing + 1e-5,
+            } };
+          }),
         },
       ],
     });
@@ -2027,6 +2038,7 @@ export function buildChar(
 
   for (const [suffix, side] of sides) {
     const socket = `owl-socket-${suffix}`;
+    const rig = `owl-open-eye-rig-${suffix}`;
     const clip = `owl-eye-mask-${suffix}`;
 
     const eye = `owl-eye-${suffix}`;
@@ -2046,9 +2058,11 @@ export function buildChar(
       -1,
     );
 
+    g(rig, socket);
+
     addShape({
       id: clip,
-      parent: socket,
+      parent: rig,
       type: "ellipse",
       x: 0,
       y: 0,
@@ -2058,7 +2072,7 @@ export function buildChar(
 
     oval(
       `owl-socket-soft-${suffix}`,
-      socket,
+      rig,
       0, 1,
       65, 67,
       C.faceRim,
@@ -2067,7 +2081,7 @@ export function buildChar(
 
     addGroup({
       id: eye,
-      parent: socket,
+      parent: rig,
       x: 0,
       y: 0,
       clipBy: clip,
@@ -2263,7 +2277,7 @@ export function buildChar(
 
     addGroup({
       id: upperClip,
-      parent: socket,
+      parent: rig,
       x: 0,
       y: 0,
       clipBy: clip,
@@ -2322,7 +2336,7 @@ export function buildChar(
 
     addGroup({
       id: lowerClip,
-      parent: socket,
+      parent: rig,
       x: 0,
       y: 0,
       clipBy: clip,
@@ -2361,23 +2375,7 @@ export function buildChar(
       0.82,
     );
 
-    // Closed-eye finishing surface.
-
-    oval(
-      `owl-closed-surface-${suffix}`,
-      socket,
-      0, 0,
-      63, 65,
-      gradient(
-        C.faceLight,
-        C.faceShade,
-        86, 84,
-        C.face,
-        0, 4,
-      ),
-      { opacity: 0 },
-    );
-
+    // Reveal the existing face disc at full closure; no circular overlay.
     line(
       `owl-closed-crease-${suffix}`,
       socket,
@@ -3113,7 +3111,6 @@ export function buildChar(
       const keysInDistance: MotionKey[] = [];
       const keysOutDistance: MotionKey[] = [];
 
-      const keysInRotation: MotionKey[] = [];
       const keysOutRotation: MotionKey[] = [];
 
       const c = point.cubic;
@@ -3150,9 +3147,6 @@ export function buildChar(
         Math.cos(outRad) * originalOutDistance,
         Math.sin(outRad) * originalOutDistance,
       ];
-
-      let previousInRotation =
-        originalInRotation;
 
       let previousOutRotation =
         originalOutRotation;
@@ -3229,22 +3223,6 @@ export function buildChar(
                 )
               : originalOutRotation;
 
-        const calculatedInRotation =
-          il > 1e-8
-            ? angle(
-                incoming[0],
-                incoming[1],
-              )
-            : calculatedOutRotation + 180;
-
-        const ir =
-          atBoundary
-            ? originalInRotation
-            : unwrapAngle(
-                calculatedInRotation,
-                previousInRotation,
-              );
-
         const or =
           atBoundary
             ? originalOutRotation
@@ -3269,19 +3247,12 @@ export function buildChar(
           easing,
         ]);
 
-        keysInRotation.push([
-          f,
-          ir,
-          easing,
-        ]);
-
         keysOutRotation.push([
           f,
           or,
           easing,
         ]);
 
-        previousInRotation = ir;
         previousOutRotation = or;
       }
 
@@ -3303,30 +3274,17 @@ export function buildChar(
         continue;
       }
 
-      // Use the same type dispatch as rivWriter. Do not change the
-      // original geometry or the calculated handle motion.
+      // Detached handles retain their exact resting angles.
+      // The allowed subset still supports tip displacement and handle length.
       const kind = vertexKind(point);
-      if (kind === "mirrored") {
-        addChangedTrack(
-          target,
-          "distance",
-          keysOutDistance.map(([f, value, easing], i) => [
-            f, (value + keysInDistance[i][1]) * 0.5, easing,
-          ]),
-        );
-      } else {
+      if (kind === "asymmetric" || kind === "detached") {
         addChangedTrack(target, "inDistance", keysInDistance);
         addChangedTrack(target, "outDistance", keysOutDistance);
       }
-
-      if (kind === "detached") {
-        // These independent angles are legal only for detached vertices.
-        addChangedTrack(target, "inRotation", keysInRotation);
-        addChangedTrack(target, "outRotation", keysOutRotation);
-      } else {
-        // Mirrored and asymmetric vertices use a shared tangent angle.
+      if (kind === "asymmetric" || kind === "mirrored") {
         addChangedTrack(target, "rotation", keysOutRotation);
       }
+
     }
   }
 
@@ -3901,7 +3859,7 @@ export function buildChar(
 
     poses.push(
       pose(
-        110 + d,
+        110,
         -42,
         39,
         0, 0, 0, 1,
@@ -3909,7 +3867,7 @@ export function buildChar(
       ),
 
       pose(
-        118 + d,
+        118,
         -39,
         31,
         0, 0, 0, 1,
@@ -3917,7 +3875,7 @@ export function buildChar(
       ),
 
       pose(
-        128 + d,
+        128,
         -29,
         23,
         0, 0, 0, 1,
@@ -3925,7 +3883,7 @@ export function buildChar(
       ),
 
       pose(
-        135 + d,
+        135,
         -15,
         20,
         0, 0, 0, 1,
@@ -3933,7 +3891,7 @@ export function buildChar(
       ),
 
       pose(
-        140 + d,
+        140,
         12,
         18,
         0, 0, 0, 1,
@@ -3941,7 +3899,7 @@ export function buildChar(
       ),
 
       pose(
-        143 + d,
+        143,
         36,
         18,
         1, 1, 0.58, 0,
@@ -3949,7 +3907,7 @@ export function buildChar(
       ),
 
       pose(
-        149 + d,
+        149,
         36,
         18,
         1, 1, 0.58, 0,
@@ -3957,7 +3915,7 @@ export function buildChar(
       ),
 
       pose(
-        154 + d,
+        154,
         -14,
         24,
         0, 0, 0, 1,
@@ -3965,7 +3923,7 @@ export function buildChar(
       ),
 
       pose(
-        164 + d,
+        164,
         -39,
         35,
         0, 0, 0, 1,
@@ -4093,9 +4051,9 @@ export function buildChar(
     );
 
     tr(
-      `owl-closed-surface-${suffix}`,
+      `owl-open-eye-rig-${suffix}`,
       "opacity",
-      surfaceKeys,
+      surfaceKeys.map(([f, v, easing]): MotionKey => [f, 1 - v, easing]),
     );
 
     tr(
