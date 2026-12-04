@@ -1,6 +1,6 @@
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
-// rive-mcp — owl / Revision 5.1
+// rive-mcp — owl / Revision 5.2
 // Original vector character. See LICENSE and AGENTS.md.
 //
 // Fix:
@@ -399,83 +399,29 @@ function resolveVertexTarget(
   return point;
 }
 
+// Match rivWriter's actual vertex-type selection, including equal handles.
+function vertexKind(point: Point): "straight" | "mirrored" | "asymmetric" | "detached" {
+  const c = point.cubic;
+  if (!c) return "straight";
+  if (c.inRotation !== undefined) return "detached";
+  const incoming = c.inDistance ?? c.distance ?? 0;
+  const outgoing = c.outDistance ?? c.distance ?? 0;
+  return incoming === outgoing ? "mirrored" : "asymmetric";
+}
+
 function validateVertexProperty(
   target: string,
   property: TrackSpec["property"],
   point: Point,
 ): void {
-  switch (property) {
-    case "x":
-    case "y":
-      return;
-
-    case "inDistance":
-    case "outDistance":
-      if (!point.cubic) {
-        throw new Error(
-          `Vertex '${target}' has no cubic handles.`,
-        );
-      }
-
-      if (
-        point.cubic.inDistance === undefined ||
-        point.cubic.outDistance === undefined
-      ) {
-        throw new Error(
-          `Vertex '${target}' does not use ` +
-          "independent handle distances.",
-        );
-      }
-
-      return;
-
-    case "distance":
-      if (
-        !point.cubic ||
-        point.cubic.distance === undefined
-      ) {
-        throw new Error(
-          `Vertex '${target}' has no symmetric distance.`,
-        );
-      }
-
-      return;
-
-    case "outRotation":
-      if (!point.cubic) {
-        throw new Error(
-          `Vertex '${target}' has no cubic rotation.`,
-        );
-      }
-
-      return;
-
-    case "inRotation":
-      if (
-        !point.cubic ||
-        point.cubic.inRotation === undefined
-      ) {
-        throw new Error(
-          `Vertex '${target}' has no detached incoming rotation.`,
-        );
-      }
-
-      return;
-
-    case "radius":
-      if (point.cubic) {
-        throw new Error(
-          `Vertex '${target}' is cubic, not straight.`,
-        );
-      }
-
-      return;
-
-    default:
-      throw new Error(
-        `Property '${property}' is not supported ` +
-        `for path vertex '${target}'.`,
-      );
+  const kind = vertexKind(point);
+  const allowed: TrackSpec["property"][] =
+    kind === "straight" ? ["x", "y", "radius"] :
+    kind === "mirrored" ? ["x", "y", "rotation", "distance"] :
+    kind === "asymmetric" ? ["x", "y", "rotation", "inDistance", "outDistance"] :
+    ["x", "y", "inRotation", "outRotation", "inDistance", "outDistance"];
+  if (!allowed.includes(property)) {
+    throw new Error(`Property '${property}' is not supported for ${kind} vertex '${target}'.`);
   }
 }
 
@@ -3357,60 +3303,30 @@ export function buildChar(
         continue;
       }
 
-      // Handle-distance properties must match the actual
-      // cubic vertex representation.
-
-      if (
-        c.inDistance !== undefined &&
-        c.outDistance !== undefined
-      ) {
-        addChangedTrack(
-          target,
-          "inDistance",
-          keysInDistance,
-        );
-
-        addChangedTrack(
-          target,
-          "outDistance",
-          keysOutDistance,
-        );
-      } else if (c.distance !== undefined) {
-        const distanceKeys: MotionKey[] =
-          keysOutDistance.map(
-            ([f, outDistance, easing], i) => [
-              f,
-              (
-                outDistance +
-                keysInDistance[i][1]
-              ) * 0.5,
-              easing,
-            ],
-          );
-
+      // Use the same type dispatch as rivWriter. Do not change the
+      // original geometry or the calculated handle motion.
+      const kind = vertexKind(point);
+      if (kind === "mirrored") {
         addChangedTrack(
           target,
           "distance",
-          distanceKeys,
+          keysOutDistance.map(([f, value, easing], i) => [
+            f, (value + keysInDistance[i][1]) * 0.5, easing,
+          ]),
         );
+      } else {
+        addChangedTrack(target, "inDistance", keysInDistance);
+        addChangedTrack(target, "outDistance", keysOutDistance);
       }
 
-      // Incoming rotation is only animated for vertices
-      // that actually have a detached incoming handle.
-
-      if (c.inRotation !== undefined) {
-        addChangedTrack(
-          target,
-          "inRotation",
-          keysInRotation,
-        );
+      if (kind === "detached") {
+        // These independent angles are legal only for detached vertices.
+        addChangedTrack(target, "inRotation", keysInRotation);
+        addChangedTrack(target, "outRotation", keysOutRotation);
+      } else {
+        // Mirrored and asymmetric vertices use a shared tangent angle.
+        addChangedTrack(target, "rotation", keysOutRotation);
       }
-
-      addChangedTrack(
-        target,
-        "outRotation",
-        keysOutRotation,
-      );
     }
   }
 
