@@ -1,29 +1,26 @@
 // src/chars/panda.ts
 //
-// Bamboo Panda r5
-//
-// Based on:
-// ODU33104/rive-mcp
+// Bamboo Panda r6
+// Repository: ODU33104/rive-mcp
 // Branch: chars-wip
-// Commit: a5b11df
-// Previous blob: 580c642674013d1826594c781a6f4572d148b5ad
+// Base commit: 4a9ef11
+// Base blob: f3fc04c47b92b4ab0ba8ef79e725bd18050cb1e9
 //
-// r5 priorities:
-// 1. A mechanically locked bamboo-and-paw assembly.
-// 2. Readable shoulder, elbow, wrist and paw anatomy.
-// 3. Visible seated weight transfer.
-// 4. Clear anticipation, reach, bite and recovery.
-// 5. Preserve the successful r4 head and eyelid design.
+// r6:
+// - Larger, thicker bamboo with readable exposed segments.
+// - Preserve rigid bamboo/paw attachment.
+// - Coordinated pelvis, torso and hind-foot weight transfer.
+// - Grounded loaded foot and lightly lifted unloaded foot.
+// - Volumetric belly shading and chest contact shadow.
+// - Cleaner wrist overlaps.
+// - Stronger chewing performance.
+// - Preserve cubic head silhouette and clipped eyelid aperture.
 //
-// Vertex compatibility:
-// Mirrored: x, y, rotation, distance.
-// Asymmetric: x, y, rotation, inDistance, outDistance.
-//
+// Self-contained.
+// 60 fps, 240–300 frames.
 // No detached vertex animation.
-// No additional imports.
-// 60 fps, 240–300 frames, continuous idle loop.
 //
-// Runtime rendering still requires verification.
+// Runtime rendering and compilation require verification.
 
 import type {
   SceneSpec,
@@ -40,17 +37,10 @@ type Property = TrackSpec["property"];
 
 type XY = [number, number];
 
-type Curve =
-  | "smooth"
-  | "in"
-  | "out"
-  | "linear"
-  | "hold";
-
 type Key = [
   frame: number,
   value: number,
-  curve?: Curve,
+  easing?: "smooth" | "in" | "out" | "linear" | "hold",
 ];
 
 type Pose = {
@@ -68,19 +58,11 @@ const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
 const K = 0.5522847498307936;
 
-function clamp(
-  v: number,
-  lo: number,
-  hi: number,
-): number {
+function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function lerp(
-  a: number,
-  b: number,
-  t: number,
-): number {
+function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
@@ -107,8 +89,6 @@ function at(keys: Key[], frame: number): number {
 
     if (f > b[0]) continue;
 
-    if (f === b[0]) return b[1];
-
     const u = clamp(
       (f - a[0]) / (b[0] - a[0]),
       0,
@@ -121,22 +101,17 @@ function at(keys: Key[], frame: number): number {
       case "linear":
         t = u;
         break;
-
       case "hold":
-        t = 0;
+        t = u === 1 ? 1 : 0;
         break;
-
       case "in":
         t = u * u * u;
         break;
-
       case "out":
         t = 1 - Math.pow(1 - u, 3);
         break;
-
       default:
         t = smootherstep(u);
-        break;
     }
 
     return lerp(a[1], b[1], t);
@@ -160,10 +135,7 @@ function rotate(
   ];
 }
 
-function transform(
-  p: XY,
-  pose: Pose,
-): XY {
+function transform(p: XY, pose: Pose): XY {
   const v = rotate(
     p[0] * pose.sx,
     p[1] * pose.sy,
@@ -177,17 +149,14 @@ function transform(
 }
 
 function normalize(x: number, y: number): XY {
-  const length = Math.hypot(x, y);
+  const n = Math.hypot(x, y);
 
-  if (length < 1e-8) return [1, 0];
-
-  return [x / length, y / length];
+  return n > 1e-8
+    ? [x / n, y / n]
+    : [1, 0];
 }
 
-function unwrap(
-  angle: number,
-  reference: number,
-): number {
+function unwrap(angle: number, reference: number): number {
   let a = angle;
 
   while (a - reference > 180) a -= 360;
@@ -200,30 +169,59 @@ function cubic(
   x: number,
   y: number,
   rotation: number,
-  inDistance: number,
-  outDistance = inDistance,
+  incoming: number,
+  outgoing = incoming,
 ): Point {
   return {
     x,
     y,
     cubic: {
       rotation,
-      inDistance,
-      outDistance,
+      inDistance: incoming,
+      outDistance: outgoing,
     },
   };
 }
 
-function ellipsePath(
-  rx: number,
-  ry: number,
-): Point[] {
+function ellipsePath(rx: number, ry: number): Point[] {
   return [
     cubic(0, -ry, 0, rx * K),
     cubic(rx, 0, 90, ry * K),
     cubic(0, ry, 180, rx * K),
     cubic(-rx, 0, 270, ry * K),
   ];
+}
+
+function handles(p: Point): XY {
+  const c = p.cubic!;
+
+  return [
+    c.inDistance ?? c.distance ?? 0,
+    c.outDistance ?? c.distance ?? 0,
+  ];
+}
+
+function mirrored(p: Point): boolean {
+  const [a, b] = handles(p);
+  return a === b;
+}
+
+function mirror(points: Point[], side: number): Point[] {
+  return points.map((p) => ({
+    ...p,
+    x: p.x * side,
+    ...(p.cubic
+      ? {
+          cubic: {
+            ...p.cubic,
+            rotation:
+              side === 1
+                ? p.cubic.rotation
+                : 180 - p.cubic.rotation,
+          },
+        }
+      : {}),
+  }));
 }
 
 function smooth(
@@ -234,23 +232,22 @@ function smooth(
   const n = anchors.length;
 
   return anchors.map(([x, y], i) => {
-    const prev = anchors[
+    const a = anchors[
       closed
         ? (i + n - 1) % n
         : Math.max(0, i - 1)
     ]!;
 
-    const next = anchors[
+    const b = anchors[
       closed
         ? (i + 1) % n
         : Math.min(n - 1, i + 1)
     ]!;
 
-    const ax = x - prev[0];
-    const ay = y - prev[1];
-
-    const bx = next[0] - x;
-    const by = next[1] - y;
+    const ax = x - a[0];
+    const ay = y - a[1];
+    const bx = b[0] - x;
+    const by = b[1] - y;
 
     const la = Math.hypot(ax, ay);
     const lb = Math.hypot(bx, by);
@@ -269,8 +266,8 @@ function smooth(
     }
 
     if (Math.hypot(tx, ty) < 1e-8) {
-      tx = next[0] - prev[0];
-      ty = next[1] - prev[1];
+      tx = b[0] - a[0];
+      ty = b[1] - a[1];
     }
 
     return cubic(
@@ -283,75 +280,61 @@ function smooth(
   });
 }
 
-function mirror(
-  points: Point[],
-  side: number,
-): Point[] {
-  return points.map((p) => ({
-    ...p,
+function asymmetricPath(points: Point[]): Point[] {
+  return points.map((p) => {
+    const [a, b] = handles(p);
 
-    x: side * p.x,
+    const d = Math.max(
+      0.15,
+      (a + b) * 0.5,
+    );
 
-    ...(p.cubic
-      ? {
-          cubic: {
-            ...p.cubic,
-
-            rotation:
-              side === 1
-                ? p.cubic.rotation
-                : 180 - p.cubic.rotation,
-          },
-        }
-      : {}),
-  }));
+    return cubic(
+      p.x,
+      p.y,
+      p.cubic!.rotation,
+      d * 0.94,
+      d * 1.06,
+    );
+  });
 }
 
-function gradient(
-  a: string,
-  b: string,
-  w: number,
-  h: number,
-  middle?: string,
+function linear(
+  start: XY,
+  end: XY,
+  stops: Array<[number, string]>,
 ): Gradient {
   return {
     type: "linear",
-
-    start: {
-      x: -w * 0.30,
-      y: -h * 0.46,
-    },
-
-    end: {
-      x: w * 0.28,
-      y: h * 0.48,
-    },
-
-    stops: middle
-      ? [
-          { color: a, position: 0 },
-          { color: middle, position: 0.48 },
-          { color: b, position: 1 },
-        ]
-      : [
-          { color: a, position: 0 },
-          { color: b, position: 1 },
-        ],
+    start: { x: start[0], y: start[1] },
+    end: { x: end[0], y: end[1] },
+    stops: stops.map(([position, color]) => ({
+      position,
+      color,
+    })),
   };
 }
 
-function handleLengths(p: Point): XY {
-  const c = p.cubic!;
-
-  return [
-    c.inDistance ?? c.distance ?? 0,
-    c.outDistance ?? c.distance ?? 0,
-  ];
-}
-
-function isMirrored(p: Point): boolean {
-  const [a, b] = handleLengths(p);
-  return a === b;
+function radial(
+  center: XY,
+  radius: number,
+  stops: Array<[number, string]>,
+): Gradient {
+  return {
+    type: "radial",
+    start: {
+      x: center[0],
+      y: center[1],
+    },
+    end: {
+      x: center[0] + radius,
+      y: center[1],
+    },
+    stops: stops.map(([position, color]) => ({
+      position,
+      color,
+    })),
+  };
 }
 
 export function buildChar(
@@ -383,84 +366,93 @@ export function buildChar(
 
   const dark = theme === "dark";
 
-  // ==========================================================
-  // 01. Art direction
-  // ==========================================================
-
-  const C = {
-    ink: dark ? "#717A83" : "#35393E",
-    detail: "#292C31",
-
-    coalTop: "#53575D",
-    coal: "#373B41",
-    coalDeep: "#25282D",
-    coalShadow: "#2B2E34",
-    coalLight: "#747981",
-
-    ivoryTop: "#FFFFFA",
-    ivory: "#FCF8EF",
-    ivoryShade: "#D9DEDC",
-    ivoryDeep: "#CCD2CF",
-
-    earTop: "#9A898E",
-    ear: "#786A73",
-    earDeep: "#5A515C",
-
-    blushTop: "#F5D2C7",
-    blush: "#E6AAA1",
-    blushDeep: "#D58E8D",
-
-    padTop: "#D7C0C1",
-    pad: "#BDA6AC",
-    padDeep: "#9D8894",
-
-    sclera: "#FFFDF8",
-    scleraShade: "#E7E0D5",
-
-    irisDark: "#48362C",
-    iris: "#78543C",
-    irisLight: "#BC905E",
-    pupil: "#1D2025",
-
-    noseTop: "#62676D",
-    nose: "#292C31",
-
-    mouth: "#58333E",
-    mouthDeep: "#33232B",
-
-    tongueTop: "#F0B1B6",
-    tongue: "#D68A99",
-
-    bambooInk: dark
-      ? "#83A976"
-      : "#41684A",
-
-    bambooTop: "#C4E195",
-    bamboo: "#83B66B",
-    bambooDeep: "#4B8553",
-    bambooLight: "#E2EDB7",
-
-    leafTop: "#B9DB8D",
-    leaf: "#74AC61",
-    leafDeep: "#407D51",
-    vein: "#D9EAB3",
-
-    ground: dark
-      ? "#09131D"
-      : "#67736F",
-  };
-
-  const W = {
-    outer: 1.8,
-    inner: 1.15,
-    detail: 1.05,
-    fine: 0.72,
-  };
-
   const SIDES = [
     ["L", -1],
     ["R", 1],
   ] as const;
+
+  // ========================================================
+  // 01. Material palette
+  //
+  // Warm key light from upper left.
+  // Cool reflected light from lower right.
+  // Chest and belly shadows have different temperatures.
+  // ========================================================
+
+  const C = {
+    ink: dark ? "#747D86" : "#383B40",
+    detail: "#292C31",
+
+    coalLight: "#696F76",
+    coalTop: "#52565D",
+    coal: "#383C43",
+    coalMid: "#30343A",
+    coalDeep: "#22262C",
+
+    ivoryTop: "#FFFFFA",
+    ivory: "#FCF8EF",
+    ivoryMid: "#F2EFE5",
+    ivoryShade: "#D6DBD9",
+    ivoryDeep: "#BCC7C8",
+
+    bellyLight: "#FFFDF3",
+    bellyMid: "#F3EFE3",
+    bellySide: "#D9DEDA",
+    bellyDeep: "#BAC6C7",
+
+    chestShadow: "#9DAAAC",
+    contactShadow: "#8C999E",
+
+    earTop: "#9E8B90",
+    ear: "#786971",
+    earDeep: "#59515A",
+
+    blushTop: "#F5D0C5",
+    blush: "#E5A59D",
+    blushDeep: "#D58B8B",
+
+    padTop: "#D8C0C0",
+    pad: "#BDA4AC",
+    padDeep: "#9A8491",
+
+    sclera: "#FFFDF8",
+    scleraShade: "#E6DFD4",
+
+    irisTop: "#48362D",
+    iris: "#79543B",
+    irisLight: "#C09662",
+    pupil: "#1C1F24",
+
+    noseTop: "#63676D",
+    nose: "#272A30",
+
+    mouth: "#593440",
+    mouthDeep: "#312129",
+    tongue: "#D88998",
+    tongueTop: "#F0B1B8",
+
+    bambooInk: dark ? "#83A974" : "#43694A",
+    bambooTop: "#D0E8A3",
+    bambooLight: "#B6D98C",
+    bamboo: "#84B76A",
+    bambooDeep: "#477E4E",
+    bambooDark: "#356843",
+    bambooGlint: "#E8F0C0",
+
+    leafTop: "#BCDDA0",
+    leaf: "#76AC62",
+    leafDeep: "#3C7950",
+    leafVein: "#DCEAB3",
+
+    ground: dark ? "#09131D" : "#697774",
+  };
+
+  const W = {
+    outer: 1.8,
+    inner: 1.1,
+    detail: 1.0,
+    fine: 0.72,
+  };
 
   function stroke(
     thickness = W.outer,
@@ -474,39 +466,56 @@ export function buildChar(
     };
   }
 
-  function whiteFur(
-    w: number,
-    h: number,
-  ): Fill {
+  function whiteFur(w: number, h: number): Fill {
     return {
-      gradient: gradient(
-        C.ivoryTop,
-        C.ivoryShade,
-        w,
-        h,
-        C.ivory,
+      gradient: linear(
+        [-w * 0.28, -h * 0.48],
+        [w * 0.32, h * 0.50],
+        [
+          [0, C.ivoryTop],
+          [0.52, C.ivory],
+          [0.81, C.ivoryShade],
+          [1, C.ivoryDeep],
+        ],
       ),
     };
   }
 
-  function blackFur(
-    w: number,
-    h: number,
-  ): Fill {
+  function blackFur(w: number, h: number): Fill {
     return {
-      gradient: gradient(
-        C.coalTop,
-        C.coalDeep,
-        w,
-        h,
-        C.coal,
+      gradient: linear(
+        [-w * 0.30, -h * 0.48],
+        [w * 0.30, h * 0.48],
+        [
+          [0, C.coalTop],
+          [0.45, C.coal],
+          [1, C.coalDeep],
+        ],
       ),
     };
   }
 
-  // ==========================================================
+  function twoTone(
+    a: string,
+    b: string,
+    w: number,
+    h: number,
+  ): Fill {
+    return {
+      gradient: linear(
+        [-w * 0.3, -h * 0.5],
+        [w * 0.3, h * 0.5],
+        [
+          [0, a],
+          [1, b],
+        ],
+      ),
+    };
+  }
+
+  // ========================================================
   // 02. Scene helpers
-  // ==========================================================
+  // ========================================================
 
   const groupMap = new Map<string, Group>();
   const shapeMap = new Map<string, ShapeSpec>();
@@ -519,17 +528,12 @@ export function buildChar(
   let z = 1;
 
   for (let i = 0; i < shapes.length; i++) {
-    z = Math.max(
-      z,
-      (shapes[i]!.z ?? i) + 1,
-    );
+    z = Math.max(z, (shapes[i]!.z ?? i) + 1);
   }
 
   function reserve(id: string): void {
     if (ids.has(id)) {
-      throw new Error(
-        `Panda r5: duplicate id ${id}`,
-      );
+      throw new Error(`Panda r6: duplicate id ${id}`);
     }
 
     ids.add(id);
@@ -558,7 +562,6 @@ export function buildChar(
 
   function add(spec: ShapeSpec): void {
     reserve(spec.id);
-
     spec.z = z++;
 
     shapes.push(spec);
@@ -582,9 +585,7 @@ export function buildChar(
       y,
       points,
       closed: true,
-
       ...(fill ? { fill } : {}),
-
       ...extra,
     });
   }
@@ -612,6 +613,37 @@ export function buildChar(
     });
   }
 
+  function softOval(
+    id: string,
+    parent: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: string,
+    opacity: number,
+    feather: number,
+    extra: Partial<ShapeSpec> = {},
+  ): void {
+    oval(
+      id,
+      parent,
+      x,
+      y,
+      width,
+      height,
+      color,
+      {
+        opacity,
+        fill: {
+          color,
+          feather: { strength: feather },
+        },
+        ...extra,
+      },
+    );
+  }
+
   function line(
     id: string,
     parent: string,
@@ -637,61 +669,21 @@ export function buildChar(
     });
   }
 
-  function softOval(
-    id: string,
-    parent: string,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: string,
-    opacity: number,
-    feather: number,
-    extra: Partial<ShapeSpec> = {},
-  ): void {
-    oval(
-      id,
-      parent,
-      x,
-      y,
-      width,
-      height,
-      color,
-      {
-        opacity,
-
-        fill: {
-          color,
-          feather: {
-            strength: feather,
-          },
-        },
-
-        ...extra,
-      },
-    );
-  }
-
-  // ==========================================================
+  // ========================================================
   // 03. Animation sampling
   //
-  // Preserve a bounded interpolation error while reducing
-  // redundant sampled keyframes.
-  // ==========================================================
+  // Sample the continuous pose functions.
+  // Compact with an explicit interpolation-error tolerance.
+  // Synchronize every static transform to frame zero.
+  // ========================================================
 
   function compact(
     values: number[],
     tolerance: number,
   ): number[] {
-    const keep = new Set<number>([
-      0,
-      duration,
-    ]);
+    const keep = new Set<number>([0, duration]);
 
-    function visit(
-      a: number,
-      b: number,
-    ): void {
+    function visit(a: number, b: number): void {
       if (b <= a + 1) return;
 
       let error = tolerance;
@@ -704,9 +696,7 @@ export function buildChar(
           (i - a) / (b - a),
         );
 
-        const d = Math.abs(
-          values[i]! - estimate,
-        );
+        const d = Math.abs(values[i]! - estimate);
 
         if (d > error) {
           error = d;
@@ -716,7 +706,6 @@ export function buildChar(
 
       if (index >= 0) {
         keep.add(index);
-
         visit(a, index);
         visit(index, b);
       }
@@ -724,9 +713,7 @@ export function buildChar(
 
     visit(0, duration);
 
-    return [...keep].sort(
-      (a, b) => a - b,
-    );
+    return [...keep].sort((a, b) => a - b);
   }
 
   function trackValues(
@@ -734,11 +721,10 @@ export function buildChar(
     property: Property,
     values: number[],
     tolerance = 0.001,
-    skipConstant = false,
   ): void {
     if (values.length !== duration + 1) {
       throw new Error(
-        `Panda r5: invalid sample count ${target}`,
+        `Panda r6: invalid sample count ${target}`,
       );
     }
 
@@ -746,15 +732,13 @@ export function buildChar(
 
     if (values.some((v) => !Number.isFinite(v))) {
       throw new Error(
-        `Panda r5: non-finite ${target}:${property}`,
+        `Panda r6: non-finite ${target}:${property}`,
       );
     }
 
     if (
-      skipConstant &&
       values.every(
-        (v) =>
-          Math.abs(v - values[0]!) < 1e-8,
+        (v) => Math.abs(v - values[0]!) < 1e-8,
       )
     ) {
       return;
@@ -763,15 +747,13 @@ export function buildChar(
     tracks.push({
       target,
       property,
-
-      keyframes: compact(
-        values,
-        tolerance,
-      ).map((frame) => ({
-        frame,
-        value: values[frame]!,
-        easing: "linear",
-      })),
+      keyframes: compact(values, tolerance).map(
+        (frame) => ({
+          frame,
+          value: values[frame]!,
+          easing: "linear",
+        }),
+      ),
     });
   }
 
@@ -781,16 +763,44 @@ export function buildChar(
     fn: (frame: number) => number,
     tolerance = 0.001,
   ): void {
+    const values = Array.from(
+      { length: duration + 1 },
+      (_, f) => fn(f * END / duration),
+    );
+
+    const node =
+      groupMap.get(target) ??
+      shapeMap.get(target);
+
+    if (node) {
+      const v = values[0]!;
+
+      switch (property) {
+        case "x":
+          node.x = v;
+          break;
+        case "y":
+          node.y = v;
+          break;
+        case "rotation":
+          node.rotation = v;
+          break;
+        case "scaleX":
+          node.scaleX = v;
+          break;
+        case "scaleY":
+          node.scaleY = v;
+          break;
+        case "opacity":
+          node.opacity = v;
+          break;
+      }
+    }
+
     trackValues(
       target,
       property,
-
-      Array.from(
-        { length: duration + 1 },
-        (_, frame) =>
-          fn(frame * END / duration),
-      ),
-
+      values,
       tolerance,
     );
   }
@@ -799,21 +809,9 @@ export function buildChar(
     id: string,
     fn: (frame: number) => Pose,
   ): void {
-    const node = groupMap.get(id);
-
-    if (!node) {
-      throw new Error(
-        `Panda r5: unknown pose group ${id}`,
-      );
+    if (!groupMap.has(id)) {
+      throw new Error(`Panda r6: missing group ${id}`);
     }
-
-    const p = fn(0);
-
-    node.x = p.x;
-    node.y = p.y;
-    node.rotation = p.rotation;
-    node.scaleX = p.sx;
-    node.scaleY = p.sy;
 
     tr(id, "x", (f) => fn(f).x, 0.004);
     tr(id, "y", (f) => fn(f).y, 0.004);
@@ -825,19 +823,8 @@ export function buildChar(
       0.01,
     );
 
-    tr(
-      id,
-      "scaleX",
-      (f) => fn(f).sx,
-      0.0005,
-    );
-
-    tr(
-      id,
-      "scaleY",
-      (f) => fn(f).sy,
-      0.0005,
-    );
+    tr(id, "scaleX", (f) => fn(f).sx, 0.0005);
+    tr(id, "scaleY", (f) => fn(f).sy, 0.0005);
   }
 
   function animateContour(
@@ -847,15 +834,12 @@ export function buildChar(
     const shape = shapeMap.get(id);
 
     if (!shape?.points) {
-      throw new Error(
-        `Panda r5: unknown contour ${id}`,
-      );
+      throw new Error(`Panda r6: missing path ${id}`);
     }
 
     const frames = Array.from(
       { length: duration + 1 },
-      (_, frame) =>
-        geometry(frame * END / duration),
+      (_, f) => geometry(f * END / duration),
     );
 
     frames[duration] = frames[0]!;
@@ -864,28 +848,24 @@ export function buildChar(
 
     const base = shape.points;
 
-    for (const points of frames) {
-      if (points.length !== base.length) {
-        throw new Error(
-          `Panda r5: changing topology ${id}`,
-        );
-      }
+    if (frames.some((p) => p.length !== base.length)) {
+      throw new Error(`Panda r6: topology change ${id}`);
     }
 
     for (let i = 0; i < base.length; i++) {
-      const target = `${id}#p0_${i}`;
       const p = base[i]!;
+      const target = `${id}#p0_${i}`;
 
       if (
         !p.cubic ||
         p.cubic.inRotation !== undefined
       ) {
         throw new Error(
-          `Panda r5: invalid animated cubic ${target}`,
+          `Panda r6: unsupported vertex ${target}`,
         );
       }
 
-      const mirrored = isMirrored(p);
+      const symmetric = mirrored(p);
 
       const angles: number[] = [];
       const incoming: number[] = [];
@@ -893,36 +873,28 @@ export function buildChar(
 
       let reference = p.cubic.rotation;
 
-      for (const points of frames) {
-        const v = points[i]!;
+      for (const frame of frames) {
+        const v = frame[i]!;
+        const c = v.cubic!;
 
-        if (!v.cubic) {
-          throw new Error(
-            `Panda r5: missing cubic ${target}`,
-          );
-        }
+        const a = unwrap(c.rotation, reference);
 
-        const angle = unwrap(
-          v.cubic.rotation,
-          reference,
-        );
+        reference = a;
+        angles.push(a);
 
-        reference = angle;
-        angles.push(angle);
-
-        const [a, b] = handleLengths(v);
+        const [di, dout] = handles(v);
 
         if (
-          mirrored &&
-          Math.abs(a - b) > 1e-7
+          symmetric &&
+          Math.abs(di - dout) > 1e-7
         ) {
           throw new Error(
-            `Panda r5: mirrored mismatch ${target}`,
+            `Panda r6: mirrored handle mismatch ${target}`,
           );
         }
 
-        incoming.push(a);
-        outgoing.push(b);
+        incoming.push(di);
+        outgoing.push(dout);
       }
 
       trackValues(
@@ -930,7 +902,6 @@ export function buildChar(
         "x",
         frames.map((pts) => pts[i]!.x),
         0.004,
-        true,
       );
 
       trackValues(
@@ -938,7 +909,6 @@ export function buildChar(
         "y",
         frames.map((pts) => pts[i]!.y),
         0.004,
-        true,
       );
 
       trackValues(
@@ -946,16 +916,14 @@ export function buildChar(
         "rotation",
         angles,
         0.01,
-        true,
       );
 
-      if (mirrored) {
+      if (symmetric) {
         trackValues(
           target,
           "distance",
           incoming,
           0.004,
-          true,
         );
       } else {
         trackValues(
@@ -963,7 +931,6 @@ export function buildChar(
           "inDistance",
           incoming,
           0.004,
-          true,
         );
 
         trackValues(
@@ -971,53 +938,46 @@ export function buildChar(
           "outDistance",
           outgoing,
           0.004,
-          true,
         );
       }
     }
   }
 
-  // ==========================================================
+  // ========================================================
   // 04. Acting timeline
   //
-  // Nominal 288 frames:
-  //
-  //  0–24: relaxed seated pose
-  // 24–44: gaze and backward anticipation
-  // 44–68: body rolls forward, bamboo is lifted
-  // 68–78: first bite, physical mouth contact
-  // 78–125: bamboo lowers, alternating cheek compression
-  // 125–161: swallow, body settles in opposite direction
-  // 161–188: second anticipatory lift
-  // 188–201: second bite
-  // 201–248: relaxed chewing and satisfied expression
-  // 248–288: return to initial pose
-  //
-  // At nominal speed:
-  // t0.3 = frame 18.
-  // t1.2 = frame 72.
-  // ==========================================================
+  // f18  : initial pose / slight leftward loading.
+  // f35  : gaze anticipation.
+  // f44  : seated compression.
+  // f68  : lift bamboo / extend torso.
+  // f72  : first visible bite.
+  // f80  : settle onto right foot.
+  // f145 : relaxed leftward rocking and swallow.
+  // f188 : second bite.
+  // f216 : contented chewing.
+  // f288 : seamless return.
+  // ========================================================
 
   const rockKeys: Key[] = [
     [0, 0],
     [18, -0.20],
     [35, -0.48],
-    [43, -0.64],
-    [57, 0.34, "out"],
-    [68, 0.96],
+    [43, -0.62],
+    [57, 0.30, "out"],
+    [68, 0.92],
     [76, 1.00],
-    [89, 0.62],
-    [108, 0.28],
-    [127, 0.08],
-    [145, -0.86, "out"],
+    [91, 0.62],
+    [110, 0.27],
+    [128, 0.05],
+    [145, -0.83],
     [159, -0.54],
     [171, -0.30],
-    [183, 0.64, "out"],
+    [183, 0.55],
     [195, 0.86],
-    [212, 0.42],
-    [231, -0.20],
-    [249, -0.12],
-    [268, 0],
+    [214, 0.39],
+    [232, -0.20],
+    [250, -0.12],
+    [270, 0],
     [END, 0],
   ];
 
@@ -1047,71 +1007,71 @@ export function buildChar(
     [18, 0.10],
     [35, 0.40],
     [44, 0.58],
-    [58, -0.55],
-    [68, -0.76],
-    [77, 0.44, "out"],
-    [90, 0.18],
-    [108, 0.35],
-    [125, 0.12],
-    [145, 0.80, "out"],
-    [157, -0.25],
-    [171, 0.30],
-    [186, -0.56],
-    [196, 0.52],
-    [212, 0.25],
-    [232, 0.42],
-    [249, -0.10],
-    [269, 0],
+    [58, -0.50],
+    [68, -0.65],
+    [77, 0.42],
+    [91, 0.23],
+    [110, 0.36],
+    [128, 0.10],
+    [145, 0.76],
+    [157, -0.23],
+    [171, 0.25],
+    [186, -0.50],
+    [196, 0.56],
+    [214, 0.23],
+    [232, 0.40],
+    [250, -0.10],
+    [270, 0],
     [END, 0],
   ];
 
   const chewKeys: Key[] = [
     [0, 0],
     [53, 0],
-    [62, 0.46],
-    [68, 1.0],
+    [62, 0.44],
+    [68, 1],
     [72, 0.72, "in"],
-    [78, -0.75, "out"],
+    [78, -0.78, "out"],
 
-    [86, 0.32, "in"],
-    [93, -0.68, "out"],
+    [86, 0.30, "in"],
+    [93, -0.74, "out"],
 
-    [103, 0.28, "in"],
-    [110, -0.56, "out"],
+    [103, 0.26, "in"],
+    [110, -0.62, "out"],
 
-    [120, 0.16],
-    [127, -0.30],
+    [120, 0.14],
+    [127, -0.32],
     [138, 0],
 
     [175, 0],
-    [181, 0.38],
-    [188, 0.94, "in"],
-    [196, -0.75, "out"],
+    [182, 0.42],
+    [188, 0.96, "in"],
+    [196, -0.78, "out"],
 
-    [205, 0.32, "in"],
-    [213, -0.60, "out"],
+    [205, 0.34, "in"],
+    [213, -0.66, "out"],
 
-    [223, 0.20, "in"],
-    [231, -0.42, "out"],
+    [223, 0.23, "in"],
+    [231, -0.46, "out"],
 
     [241, 0.12],
     [252, 0],
     [END, 0],
   ];
 
-  const happyKeys: Key[] = [
+  const joyKeys: Key[] = [
     [0, 0.14],
     [28, 0.14],
-    [57, 0.25],
-    [80, 0.44],
-    [107, 0.58],
-    [140, 0.88],
-    [163, 0.35],
+    [57, 0.26],
+    [80, 0.42],
+    [107, 0.62],
+    [140, 0.86],
+    [161, 0.34],
     [185, 0.48],
     [205, 0.88],
     [224, 1],
-    [244, 0.48],
-    [267, 0.14],
+    [245, 0.46],
+    [270, 0.14],
     [END, 0.14],
   ];
 
@@ -1120,7 +1080,7 @@ export function buildChar(
     [22, 0],
     [33, 1, "out"],
     [66, 1],
-    [87, 0.64],
+    [87, 0.60],
     [111, 0.12],
     [142, -0.08],
     [160, 0],
@@ -1133,7 +1093,6 @@ export function buildChar(
 
   const impulseKeys: Key[] = [
     [0, 0],
-
     [43, 0],
     [51, 0.34],
     [62, -0.26],
@@ -1157,7 +1116,6 @@ export function buildChar(
     [214, -0.38],
     [223, 0.16],
     [238, 0],
-
     [END, 0],
   ];
 
@@ -1176,13 +1134,12 @@ export function buildChar(
 
     [137, 1],
     [143, 0, "hold"],
-    [151, 0, "out"],
+    [150, 0, "out"],
     [161, 1],
 
-    [202, 1],
-    [207, 0.12],
+    [204, 1],
     [211, 0, "hold"],
-    [220, 0, "out"],
+    [219, 0, "out"],
     [230, 1],
 
     [259, 1, "in"],
@@ -1202,8 +1159,8 @@ export function buildChar(
   const squash = (f: number): number =>
     at(squashKeys, f);
 
-  const happy = (f: number): number =>
-    at(happyKeys, f);
+  const joy = (f: number): number =>
+    at(joyKeys, f);
 
   const gaze = (f: number): number =>
     at(gazeKeys, f);
@@ -1215,59 +1172,89 @@ export function buildChar(
     Math.max(0, at(chewKeys, f));
 
   const bite = (f: number): number =>
-    clamp(
-      -at(chewKeys, f) / 0.75,
-      0,
-      1,
-    );
+    clamp(-at(chewKeys, f) / 0.78, 0, 1);
+
+  const reach = (f: number): number =>
+    smootherstep(clamp(lift(f), 0, 1));
 
   const breath = (f: number): number =>
-    0.5 -
-    0.5 * Math.cos(
-      4 * Math.PI * f / END,
-    );
+    0.5 - 0.5 * Math.cos(4 * Math.PI * f / END);
 
-  // ==========================================================
-  // 05. Grounded body mechanics
+  // ========================================================
+  // 05. Pelvis and support mechanics
   //
-  // The body rig rotates around the lower torso rather than
-  // around its own center.
+  // r5's feet moved only ~0.9 units.
   //
-  // Its neutral center is (0, 42).
-  // The seated pivot is (0, 81).
+  // r6 uses a shared pelvis trajectory:
+  // - Up to 8.5 units of lateral displacement.
+  // - Seated compression and release.
+  // - Loaded foot rolls and spreads.
+  // - Unloaded foot follows with a small lift.
   //
-  // The upper body moves substantially more than r4 while
-  // the feet remain attached to the ground coordinate system.
-  // ==========================================================
+  // The two feet remain separate root-space objects so that
+  // their floor contact can be solved independently.
+  // ========================================================
+
+  const FLOOR = 105.5;
+  const FOOT_RX = 25.7;
+  const FOOT_RY = 24.0;
+
+  function pelvisX(f: number): number {
+    return (
+      8.5 * rock(f - 2) +
+      1.2 * (
+        rock(f) -
+        rock(f - 5)
+      )
+    );
+  }
+
+  function pelvisY(f: number): number {
+    return (
+      81.0 +
+      2.0 * squash(f) +
+      0.8 * Math.abs(rock(f))
+    );
+  }
+
+  function load(
+    side: number,
+    f: number,
+  ): number {
+    return clamp(
+      side * rock(f - 1),
+      -1,
+      1,
+    );
+  }
 
   function bodyPose(f: number): Pose {
     const r = rock(f);
     const q = squash(f);
     const b = breath(f);
 
-    const rotation = 6.8 * r;
+    const angle = 5.5 * r;
 
     const sx =
-      1 + 0.050 * q + 0.012 * b;
+      1 +
+      0.050 * q +
+      0.010 * b;
 
     const sy =
-      1 - 0.060 * q + 0.015 * b;
+      1 -
+      0.055 * q +
+      0.012 * b;
 
-    const center = rotate(
+    const offset = rotate(
       0,
       -39 * sy,
-      rotation,
+      angle,
     );
 
     return {
-      x: center[0] + 3.4 * r,
-
-      y:
-        81 +
-        center[1] +
-        1.3 * q,
-
-      rotation,
+      x: pelvisX(f) + offset[0],
+      y: pelvisY(f) + offset[1],
+      rotation: angle,
       sx,
       sy,
     };
@@ -1275,34 +1262,94 @@ export function buildChar(
 
   function headPose(f: number): Pose {
     const r = rock(f - 4);
-    const l = lift(f - 2);
     const q = squash(f - 3);
+    const l = lift(f - 2);
 
     return {
-      x:
-        1.8 * r +
-        1.5 * l,
+      x: 1.2 * r + 0.8 * l,
 
       y:
         -77 -
-        2.5 * l +
-        2.4 * q +
-        0.7 * bite(f),
+        2.0 * l +
+        2.2 * q +
+        0.85 * bite(f),
 
       rotation:
         -3.8 * r +
-        1.5 * l +
-        1.2 * bite(f),
+        1.4 * l +
+        1.4 * bite(f),
 
       sx:
         1 +
-        0.020 * q +
-        0.010 * bite(f),
+        0.018 * q +
+        0.016 * bite(f),
 
       sy:
         1 -
-        0.020 * q -
-        0.008 * bite(f),
+        0.018 * q -
+        0.012 * bite(f),
+    };
+  }
+
+  function footPose(
+    side: number,
+    f: number,
+  ): Pose {
+    const p = load(side, f);
+    const q = squash(f - 2);
+
+    const loaded =
+      smootherstep(Math.max(0, p));
+
+    const unloaded =
+      smootherstep(Math.max(0, -p));
+
+    const sx =
+      1 +
+      0.092 * loaded -
+      0.040 * unloaded +
+      0.012 * q;
+
+    const sy =
+      1 -
+      0.105 * loaded +
+      0.035 * unloaded -
+      0.012 * q;
+
+    const rotation =
+      -side * 11 +
+      side * (
+        4.8 * loaded -
+        6.8 * unloaded
+      );
+
+    const a = rotation * RAD;
+
+    const support = Math.hypot(
+      FOOT_RX * sx * Math.sin(a),
+      FOOT_RY * sy * Math.cos(a),
+    );
+
+    const shift =
+      pelvisX(f - 3) *
+      lerp(0.32, 0.78, unloaded);
+
+    const spread =
+      side * (
+        2.4 * loaded -
+        1.5 * unloaded
+      );
+
+    // Loaded foot stays on the floor.
+    // Unloaded foot rolls upward by at most 4.8 units.
+    const footLift = 4.8 * unloaded;
+
+    return {
+      x: side * 35 + shift + spread,
+      y: FLOOR - support - footLift,
+      rotation,
+      sx,
+      sy,
     };
   }
 
@@ -1312,73 +1359,59 @@ export function buildChar(
 
       y:
         26 +
-        1.5 * opening(f) -
-        0.55 * bite(f),
+        1.8 * opening(f) -
+        0.8 * bite(f),
 
       rotation: 0,
 
-      sx:
-        1 + 0.045 * bite(f),
+      sx: 1 + 0.055 * bite(f),
 
       sy:
         1 +
-        0.04 * opening(f) -
-        0.025 * bite(f),
+        0.045 * opening(f) -
+        0.030 * bite(f),
     };
   }
 
-  // ==========================================================
-  // 06. Locked bamboo grip
+  // ========================================================
+  // 06. Bamboo and paw attachment
   //
-  // The grip group is the physical coordinate system.
+  // Bamboo length: 78 units.
+  // Radius: approximately 6 units.
   //
-  // Local x=0:
-  //   The center of the gripping paw.
+  // Local coordinates:
+  // edible tip = (-39, 0)
+  // grip center = (0, 0)
+  // far end = (+39, 0)
   //
-  // Local x=-29:
-  //   The edible end of the bamboo.
-  //
-  // Local x=+29:
-  //   The far end of the bamboo.
-  //
-  // The entire stalk, leaves, thumb, fingers, paw shadow,
-  // paw highlights and gripping paw share this parent.
-  //
-  // There is NO independent animated bamboo translation.
-  // ==========================================================
+  // Both paw and stalk remain under the same rigid group.
+  // ========================================================
 
-  const TIP = -29;
-  const STEM_END = 29;
+  const TIP = -39;
+  const STEM_END = 39;
 
   function mouthContact(f: number): XY {
-    const jaw = transform(
-      [7.2, 3.1],
-      jawPose(f),
-    );
-
     return transform(
-      jaw,
+      transform(
+        [6.9, 3.0],
+        jawPose(f),
+      ),
       headPose(f),
     );
   }
 
   function gripPose(f: number): Pose {
     const l = lift(f);
+    const r = reach(f);
 
-    const amount = smootherstep(
-      clamp(l, 0, 1),
-    );
-
-    // Resting paw is above the right hind foot and
-    // closer to the center than in r4.
-    const rest: XY = [
-      40 - 1.3 * rock(f),
-      3.0 + 2.0 * squash(f),
-    ];
-
+    // Resting prop sits across the upper belly.
+    // The edible tip is visible below the chin.
+    //
+    // During the lift, the angle becomes more horizontal
+    // without moving the stalk through the eyes.
     const angle =
-      lerp(58, 30, amount) +
-      1.3 * impulse(f);
+      lerp(38, 23, r) +
+      1.5 * impulse(f);
 
     const offset = rotate(
       TIP,
@@ -1386,35 +1419,37 @@ export function buildChar(
       angle,
     );
 
-    const mouth = mouthContact(f);
+    const target = mouthContact(f);
 
-    // Align the bamboo's local edible end with the mouth.
-    const target: XY = [
-      mouth[0] - offset[0],
-      mouth[1] - offset[1],
+    const targetGrip: XY = [
+      target[0] - offset[0],
+      target[1] - offset[1],
+    ];
+
+    const rest: XY = [
+      29 - 1.0 * rock(f),
+      4.0 + 1.5 * squash(f),
     ];
 
     return {
       x:
         lerp(
           rest[0],
-          target[0],
-          amount,
+          targetGrip[0],
+          r,
         ) +
-        Math.min(0, l) * 8,
+        Math.min(0, l) * 5,
 
       y:
         lerp(
           rest[1],
-          target[1],
-          amount,
+          targetGrip[1],
+          r,
         ) -
-        Math.min(0, l) * 14,
+        Math.min(0, l) * 10,
 
       rotation: angle,
 
-      // Do not squash this group:
-      // it would also deform the rigid bamboo.
       sx: 1,
       sy: 1,
     };
@@ -1422,86 +1457,65 @@ export function buildChar(
 
   function leftPawPose(f: number): Pose {
     const r = rock(f - 5);
+    const l = reach(f - 5);
     const q = squash(f - 4);
-
-    const l = smootherstep(
-      clamp(lift(f - 5), 0, 1),
-    );
 
     return {
       x:
-        -24 +
-        4.8 * l +
+        -23 +
+        4.5 * l +
         2.0 * r,
 
       y:
-        17 -
-        9.2 * l -
-        2.4 * q +
-        0.8 * breath(f),
+        8.0 -
+        8.0 * l -
+        1.8 * q,
 
       rotation:
-        -32 -
-        16 * l +
-        4.2 * r,
+        -38 -
+        12 * l +
+        3.5 * r,
 
-      sx:
-        1 + 0.035 * q,
-
-      sy:
-        1 - 0.030 * q,
+      sx: 1 + 0.026 * q,
+      sy: 1 - 0.026 * q,
     };
   }
 
-  // ==========================================================
+  // ========================================================
   // 07. Hierarchy
-  // ==========================================================
+  // ========================================================
 
   g("panda-shadow", "root", 0, 103);
-
   g("panda-body", "root", 0, 42);
-
-  g("panda-tail", "panda-body", 49, 34);
+  g("panda-tail", "panda-body", 49, 36);
 
   g("panda-head", "panda-body", 0, -77);
-
   g("panda-jaw", "panda-head", 0, 26);
-
   g("panda-mouth", "panda-jaw", 0, 3);
 
   g("panda-paw-L", "panda-body");
-
   g("panda-grip-R", "panda-body");
 
-  // Bamboo is a static child of the grip.
-  g("panda-bamboo", "panda-grip-R", 0, 0);
-
-  // The gripping paw is also a static child of the grip.
-  g("panda-paw-R", "panda-grip-R", 0, 0);
+  g("panda-bamboo", "panda-grip-R");
+  g("panda-paw-R", "panda-grip-R");
 
   g(
     "panda-leaf-cluster",
     "panda-bamboo",
-    21,
+    31,
     0,
   );
 
   for (const [suffix, side] of SIDES) {
-    g(
-      `panda-foot-${suffix}`,
-      "root",
-      side * 35,
-      80,
-    );
+    g(`panda-foot-${suffix}`, "root");
+    g(`panda-foot-shadow-${suffix}`, "root");
 
     g(
       `panda-ear-${suffix}`,
       "panda-head",
       side * 45,
       -46,
-      {
-        rotation: side * 7,
-      },
+      { rotation: side * 7 },
     );
 
     g(
@@ -1509,20 +1523,15 @@ export function buildChar(
       "panda-head",
       side * 27.5,
       -1,
-      {
-        rotation: -side * 19,
-      },
+      { rotation: -side * 19 },
     );
 
-    // Counter-rotate eye assemblies to avoid tilted gaze.
     g(
       `panda-eye-${suffix}`,
       `panda-patch-${suffix}`,
       -side * 1.5,
       -3.5,
-      {
-        rotation: side * 19,
-      },
+      { rotation: side * 19 },
     );
 
     g(
@@ -1555,28 +1564,28 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // 08. Ground contact
-  // ==========================================================
+  // ========================================================
+  // 08. Ground and foot-contact shadows
+  // ========================================================
 
   softOval(
     "panda-ground-ambient",
     "panda-shadow",
     0, 0,
-    153, 20,
+    155, 21,
     C.ground,
-    dark ? 0.28 : 0.12,
-    6,
+    dark ? 0.28 : 0.13,
+    7,
   );
 
   oval(
     "panda-ground-middle",
     "panda-shadow",
     0, -1,
-    135, 13,
+    135, 12,
     C.ground,
     {
-      opacity: dark ? 0.27 : 0.13,
+      opacity: dark ? 0.28 : 0.12,
     },
   );
 
@@ -1584,16 +1593,62 @@ export function buildChar(
     "panda-ground-core",
     "panda-shadow",
     0, -3,
-    110, 7,
+    108, 7,
     C.ground,
     {
-      opacity: dark ? 0.40 : 0.15,
+      opacity: dark ? 0.38 : 0.15,
     },
   );
 
-  // ==========================================================
+  for (const [suffix, side] of SIDES) {
+    const id = `panda-foot-shadow-${suffix}`;
+
+    softOval(
+      `${id}-shape`,
+      id,
+      0, 0,
+      42, 8,
+      C.ground,
+      dark ? 0.42 : 0.18,
+      2.8,
+    );
+
+    tr(
+      id,
+      "x",
+      (f) => footPose(side, f).x,
+      0.005,
+    );
+
+    tr(
+      id,
+      "y",
+      () => FLOOR + 0.4,
+    );
+
+    tr(
+      id,
+      "scaleX",
+      (f) =>
+        1 +
+        0.12 * Math.max(0, load(side, f)),
+      0.0005,
+    );
+
+    tr(
+      id,
+      "opacity",
+      (f) =>
+        1 -
+        0.56 * smootherstep(
+          Math.max(0, -load(side, f)),
+        ),
+    );
+  }
+
+  // ========================================================
   // 09. Tail
-  // ==========================================================
+  // ========================================================
 
   path(
     "panda-tail-fur",
@@ -1608,7 +1663,7 @@ export function buildChar(
   );
 
   softOval(
-    "panda-tail-light",
+    "panda-tail-highlight",
     "panda-tail",
     -4, -6,
     16, 10,
@@ -1617,68 +1672,230 @@ export function buildChar(
     3,
   );
 
-  // ==========================================================
-  // 10. Torso
+  // ========================================================
+  // 10. Volumetric torso
   //
-  // Wider, rounder lower torso.
-  // The central white belly extends underneath the feet.
-  // ==========================================================
+  // The white fur is no longer a nearly flat surface.
+  //
+  // Geometry:
+  // - Broad lower abdomen.
+  // - Rounded, compressed seated base.
+  //
+  // Lighting:
+  // - Radial diffuse key light.
+  // - Cool lower-right form shadow.
+  // - Broad contact shadow under the chest.
+  // - Additional narrow shadow near the ground.
+  // ========================================================
 
-  const torso: Point[] = [
-    cubic(0, -60, 0, 28),
+  function torsoGeometry(f: number): Point[] {
+    const q = squash(f);
+    const r = rock(f);
 
-    cubic(
-      46, -41,
-      58,
-      21, 24,
-    ),
+    return [
+      cubic(0, -60, 0, 29),
 
-    cubic(
-      65, 6,
-      91,
-      23, 24,
-    ),
+      cubic(
+        46, -40,
+        58,
+        21, 24,
+      ),
 
-    cubic(
-      47, 47,
-      147,
-      19, 20,
-    ),
+      cubic(
+        65 + 1.2 * q,
+        7 + 0.6 * r,
+        91,
+        24, 24,
+      ),
 
-    cubic(0, 57, 180, 28),
+      cubic(
+        48 + 1.4 * r,
+        46,
+        146,
+        21, 20,
+      ),
 
-    cubic(
-      -47, 47,
-      213,
-      20, 19,
-    ),
+      cubic(
+        1.5 * r,
+        57,
+        180,
+        29,
+      ),
 
-    cubic(
-      -65, 6,
-      269,
-      24, 23,
-    ),
+      cubic(
+        -48 + 1.4 * r,
+        46,
+        214,
+        20, 21,
+      ),
 
-    cubic(
-      -46, -41,
-      302,
-      24, 21,
-    ),
-  ];
+      cubic(
+        -65 - 1.2 * q,
+        7 - 0.6 * r,
+        269,
+        24, 24,
+      ),
+
+      cubic(
+        -46, -40,
+        302,
+        24, 21,
+      ),
+    ];
+  }
 
   path(
     "panda-torso",
     "panda-body",
     0, 0,
-    torso,
-    whiteFur(132, 117),
+    torsoGeometry(0),
+    {
+      gradient: radial(
+        [-20, 3],
+        86,
+        [
+          [0, C.bellyLight],
+          [0.39, C.bellyMid],
+          [0.72, C.bellySide],
+          [1, C.bellyDeep],
+        ],
+      ),
+    },
     {
       stroke: stroke(),
     },
   );
 
-  // Curved shoulder marking.
-  // No separate gray horizontal belt or heavy belly shadow.
+  animateContour(
+    "panda-torso",
+    torsoGeometry,
+  );
+
+  // An internal bounce light lifts the lower left edge.
+
+  softOval(
+    "panda-belly-bounce",
+    "panda-body",
+    -29, 27,
+    42, 56,
+    "#FFFCF1",
+    0.36,
+    10,
+    {
+      clipBy: "panda-torso",
+      rotation: -17,
+    },
+  );
+
+  // Cool side shadow remains anchored to body curvature.
+
+  softOval(
+    "panda-belly-side-shade",
+    "panda-body",
+    47, 29,
+    42, 75,
+    C.bellyDeep,
+    0.31,
+    12,
+    {
+      clipBy: "panda-torso",
+      rotation: 17,
+    },
+  );
+
+  // Lowermost fur is compressed against the seated surface.
+
+  softOval(
+    "panda-seat-occlusion",
+    "panda-body",
+    2, 54,
+    112, 22,
+    C.contactShadow,
+    0.36,
+    8,
+    {
+      clipBy: "panda-torso",
+    },
+  );
+
+  // ========================================================
+  // 11. Chest shadow and shoulder marking
+  //
+  // Shadow follows the curved lower edge of the dark chest.
+  // Draw it beneath the shoulder marking so its upper edge
+  // disappears naturally under the dark fur.
+  // ========================================================
+
+  const chestEdge: Point[] = [
+    cubic(-55, -8, -28, 0, 12),
+
+    cubic(
+      -27, -16,
+      -7,
+      15, 16,
+    ),
+
+    cubic(
+      9, -13,
+      16,
+      17, 16,
+    ),
+
+    cubic(
+      53, 5,
+      42,
+      15, 0,
+    ),
+
+    cubic(
+      44, 18,
+      170,
+      0, 12,
+    ),
+
+    cubic(
+      4, 5,
+      194,
+      17, 17,
+    ),
+
+    cubic(
+      -32, 6,
+      168,
+      14, 13,
+    ),
+
+    cubic(
+      -55, 12,
+      225,
+      8, 0,
+    ),
+  ];
+
+  path(
+    "panda-chest-contact-shadow",
+    "panda-body",
+    0, 0,
+    chestEdge,
+    {
+      gradient: linear(
+        [0, -8],
+        [0, 19],
+        [
+          [0, "#929FA1"],
+          [0.48, "#B9C2C1"],
+          [1, "#E5E7DC"],
+        ],
+      ),
+      feather: {
+        strength: 5.5,
+      },
+    },
+    {
+      opacity: 0.67,
+      clipBy: "panda-torso",
+    },
+  );
 
   path(
     "panda-shoulder-saddle",
@@ -1700,27 +1917,27 @@ export function buildChar(
       ),
 
       cubic(
-        47, 11,
+        47, 10,
         148,
         10, 12,
       ),
 
       cubic(
-        19, -2,
-        201,
+        19, -3,
+        200,
         13, 12,
       ),
 
-      cubic(0, -5, 180, 11),
+      cubic(0, -7, 180, 12),
 
       cubic(
-        -19, -2,
-        159,
+        -19, -3,
+        160,
         12, 13,
       ),
 
       cubic(
-        -47, 11,
+        -47, 10,
         212,
         12, 10,
       ),
@@ -1737,62 +1954,98 @@ export function buildChar(
         21, 20,
       ),
     ],
-    blackFur(120, 72),
+    {
+      gradient: linear(
+        [-35, -52],
+        [20, 15],
+        [
+          [0, C.coalTop],
+          [0.46, C.coal],
+          [1, C.coalDeep],
+        ],
+      ),
+    },
     {
       clipBy: "panda-torso",
     },
   );
 
+  // A broad diffuse light models the convex belly.
+  // Its upper edge remains below the shoulder marking.
+
   softOval(
-    "panda-belly-light",
+    "panda-belly-key-light",
     "panda-body",
     -13, 22,
-    72, 48,
-    C.ivoryTop,
-    0.64,
-    12,
+    63, 43,
+    C.bellyLight,
+    0.56,
+    10,
     {
       clipBy: "panda-torso",
+      rotation: -14,
     },
   );
 
-  softOval(
-    "panda-belly-under-shade",
-    "panda-body",
-    10, 51,
-    99, 21,
-    C.ivoryDeep,
-    0.26,
-    8,
-    {
-      clipBy: "panda-torso",
-    },
-  );
+  // Small fold rather than a decorative belly symbol.
 
   line(
-    "panda-belly-crease",
+    "panda-belly-fold",
     "panda-body",
-    0, 34,
+    -1, 34,
     [
-      cubic(-6, 0, 24, 0, 2.6),
-      cubic(0, 1.9, 0, 3),
-      cubic(6, 0, -24, 2.6, 0),
+      cubic(-7, 0, 25, 0, 3.0),
+      cubic(0, 2.1, 0, 3.5),
+      cubic(7, 0, -25, 3.0, 0),
     ],
-    "#CAD0CC",
-    W.fine,
-    0.48,
+    "#AAB7B6",
+    0.82,
+    0.46,
   );
 
-  // ==========================================================
-  // 11. Grounded hind feet
-  //
-  // Draw the feet before the forepaws.
-  // This ensures the hand does not disappear under a foot.
-  // ==========================================================
+  tr(
+    "panda-belly-key-light",
+    "x",
+    (f) =>
+      -13 -
+      3.8 * rock(f) -
+      0.8 * breath(f),
+    0.005,
+  );
 
-  const FOOT_RX = 25.7;
-  const FOOT_RY = 24.0;
-  const FLOOR = 106;
+  tr(
+    "panda-belly-key-light",
+    "scaleY",
+    (f) =>
+      1 +
+      0.08 * breath(f) -
+      0.055 * squash(f),
+    0.0005,
+  );
+
+  tr(
+    "panda-chest-contact-shadow",
+    "opacity",
+    (f) =>
+      0.64 +
+      0.10 * Math.max(0, squash(f)),
+  );
+
+  tr(
+    "panda-seat-occlusion",
+    "opacity",
+    (f) =>
+      0.34 +
+      0.12 * Math.max(0, squash(f)),
+  );
+
+  // ========================================================
+  // 12. Hind feet
+  //
+  // Each foot has its own pressure-dependent shape.
+  // Pads inherit the same transform.
+  // The unloaded foot can rise slightly off its shadow.
+  // ========================================================
 
   for (const [suffix, side] of SIDES) {
     const foot = `panda-foot-${suffix}`;
@@ -1801,10 +2054,7 @@ export function buildChar(
       `panda-foot-fur-${suffix}`,
       foot,
       0, 0,
-      ellipsePath(
-        FOOT_RX,
-        FOOT_RY,
-      ),
+      ellipsePath(FOOT_RX, FOOT_RY),
       blackFur(52, 48),
       {
         stroke: stroke(),
@@ -1814,56 +2064,41 @@ export function buildChar(
     path(
       `panda-foot-sole-${suffix}`,
       foot,
-      0, 1.4,
-      ellipsePath(20.4, 19.7),
+      0, 1.2,
+      ellipsePath(21.0, 19.8),
       {
-        gradient: gradient(
-          "#41454B",
-          "#282B31",
-          41,
-          40,
+        gradient: radial(
+          [-7, -6],
+          33,
+          [
+            [0, "#50545A"],
+            [0.52, "#373B42"],
+            [1, "#24282E"],
+          ],
         ),
       },
     );
 
     path(
-      `panda-foot-pad-${suffix}`,
+      `panda-foot-main-pad-${suffix}`,
       foot,
       0, 7.0,
       [
         cubic(0, -8.4, 0, 6.0),
-
-        cubic(
-          11.1, -1.2,
-          76,
-          4.8, 4.8,
-        ),
-
-        cubic(
-          7.4, 7.5,
-          154,
-          4.8, 5.0,
-        ),
-
-        cubic(
-          -7.4, 7.5,
-          206,
-          5.0, 4.8,
-        ),
-
-        cubic(
-          -11.1, -1.2,
-          284,
-          4.8, 4.8,
-        ),
+        cubic(11.1, -1.2, 76, 4.8),
+        cubic(7.4, 7.5, 154, 4.8, 5.0),
+        cubic(-7.4, 7.5, 206, 5.0, 4.8),
+        cubic(-11.1, -1.2, 284, 4.8),
       ],
       {
-        gradient: gradient(
-          C.padTop,
-          C.padDeep,
-          23,
+        gradient: radial(
+          [-3.8, -4.0],
           17,
-          C.pad,
+          [
+            [0, C.padTop],
+            [0.55, C.pad],
+            [1, C.padDeep],
+          ],
         ),
       },
     );
@@ -1872,22 +2107,18 @@ export function buildChar(
       oval(
         `panda-foot-toe-${suffix}-${i}`,
         foot,
-        -10.3 + i * 10.3,
+        -10.4 + i * 10.4,
         i === 1 ? -11.0 : -8.5,
-        6.1,
-        7.6,
+        6.3, 7.8,
         C.pad,
         {
           rotation: (i - 1) * 14,
-
-          fill: {
-            gradient: gradient(
-              C.padTop,
-              C.padDeep,
-              6.1,
-              7.6,
-            ),
-          },
+          fill: twoTone(
+            C.padTop,
+            C.padDeep,
+            6.3,
+            7.8,
+          ),
         },
       );
     }
@@ -1895,93 +2126,47 @@ export function buildChar(
     softOval(
       `panda-foot-pad-light-${suffix}`,
       foot,
-      -3, 3.7,
-      8, 3.0,
-      "#E7D0CD",
-      0.43,
+      -3, 3.4,
+      9, 3.8,
+      "#E9D2CD",
+      0.40,
       1.8,
     );
 
     line(
-      `panda-foot-rim-light-${suffix}`,
+      `panda-foot-rim-${suffix}`,
       foot,
       0, 0,
       [
         cubic(-19, 0, -90, 0, 6),
-
-        cubic(
-          -14, -14,
-          -43,
-          6, 6,
-        ),
-
+        cubic(-14, -14, -43, 6),
         cubic(-3, -19, 0, 5, 0),
       ],
       C.coalLight,
-      1.2,
+      1.15,
       0.42,
     );
 
-    function footPose(f: number): Pose {
-      const pressure = clamp(
-        side * rock(f) * 0.65 +
-        squash(f) * 0.35,
-        -0.55,
-        1,
-      );
-
-      const sx =
-        1 + 0.047 * pressure;
-
-      const sy =
-        1 - 0.050 * pressure;
-
-      const rotation =
-        -side * 12 -
-        side * 2.4 * pressure;
-
-      const a = rotation * RAD;
-
-      const support = Math.hypot(
-        FOOT_RX * sx * Math.sin(a),
-        FOOT_RY * sy * Math.cos(a),
-      );
-
-      return {
-        x:
-          side * (
-            35 +
-            0.9 * pressure
-          ),
-
-        y: FLOOR - support,
-
-        rotation,
-        sx,
-        sy,
-      };
-    }
-
-    animatePose(foot, footPose);
+    animatePose(
+      foot,
+      (f) => footPose(side, f),
+    );
   }
 
-  // ==========================================================
-  // 12. Anatomical arm construction
+  // ========================================================
+  // 13. Tapered arm mechanics
   //
-  // Each arm is a tapered curved tube:
+  // The wrist ends inside the paw rather than extending
+  // beyond it. This removes the visible cuff loops in r5.
   //
-  // shoulder -> elbow -> wrist.
-  //
-  // The paw is not part of this deforming tube.
-  // The wrist stops underneath an independent rounded paw.
-  //
-  // This avoids both r3's stretched sleeve and r4's
-  // collapsing shoulder-to-paw silhouette.
-  // ==========================================================
+  // A narrower wrist is combined with a broad shoulder.
+  // The complete arm contour is filled without a full
+  // contrasting outline at the wrist.
+  // ========================================================
 
   type ArmPose = {
     shoulder: XY;
-    elbow: XY;
+    control: XY;
     wrist: XY;
   };
 
@@ -1989,98 +2174,88 @@ export function buildChar(
     side: number,
     f: number,
   ): ArmPose {
-    const l = smootherstep(
-      clamp(lift(f), 0, 1),
-    );
+    const l = reach(f);
+    const q = squash(f);
 
     if (side < 0) {
-      const paw = leftPawPose(f);
+      const p = leftPawPose(f);
 
       return {
-        shoulder: [
-          -43,
-          -27 + 0.8 * squash(f),
-        ],
+        shoulder: [-43, -27 + 0.7 * q],
 
-        elbow: [
-          -48 + 4.4 * l,
-          -1 - 3.5 * l,
+        control: [
+          -52 + 3.5 * l,
+          -1 - 4.5 * l,
         ],
 
         wrist: [
-          paw.x - 3.5,
-          paw.y - 2.0,
+          p.x - 3.0,
+          p.y - 1.4,
         ],
       };
     }
 
-    const grip = gripPose(f);
+    const p = gripPose(f);
 
     return {
-      shoulder: [
-        43,
-        -27 + 0.7 * squash(f),
-      ],
+      shoulder: [43, -27 + 0.7 * q],
 
-      elbow: [
-        52 + 2.5 * l,
-        2.0 - 11.0 * l,
+      control: [
+        52 + 2.0 * l,
+        3.0 - 6.0 * l,
       ],
 
       wrist: [
-        grip.x + 2.0,
-        grip.y + 2.0,
+        p.x + 1.0,
+        p.y + 1.0,
       ],
     };
   }
 
-  // Quadratic centerline.
-  // The control point places the elbow without introducing
-  // a rigid corner or stretch-scaled arm.
-
   function armCenter(
-    pose: ArmPose,
+    p: ArmPose,
     t: number,
   ): XY {
     const u = 1 - t;
 
     return [
-      u * u * pose.shoulder[0] +
-      2 * u * t * pose.elbow[0] +
-      t * t * pose.wrist[0],
+      u * u * p.shoulder[0] +
+      2 * u * t * p.control[0] +
+      t * t * p.wrist[0],
 
-      u * u * pose.shoulder[1] +
-      2 * u * t * pose.elbow[1] +
-      t * t * pose.wrist[1],
+      u * u * p.shoulder[1] +
+      2 * u * t * p.control[1] +
+      t * t * p.wrist[1],
     ];
   }
 
   function armTangent(
-    pose: ArmPose,
+    p: ArmPose,
     t: number,
   ): XY {
     const u = 1 - t;
 
     return normalize(
-      2 * u *
-        (pose.elbow[0] - pose.shoulder[0]) +
-      2 * t *
-        (pose.wrist[0] - pose.elbow[0]),
+      2 * u * (
+        p.control[0] - p.shoulder[0]
+      ) +
+      2 * t * (
+        p.wrist[0] - p.control[0]
+      ),
 
-      2 * u *
-        (pose.elbow[1] - pose.shoulder[1]) +
-      2 * t *
-        (pose.wrist[1] - pose.elbow[1]),
+      2 * u * (
+        p.control[1] - p.shoulder[1]
+      ) +
+      2 * t * (
+        p.wrist[1] - p.control[1]
+      ),
     );
   }
 
-  function armRadius(
-    t: number,
-  ): number {
+  function armRadius(t: number): number {
     return (
-      12.5 * (1 - t) +
-      7.8 * t +
-      1.0 * Math.sin(Math.PI * t)
+      lerp(13.0, 7.0, t) +
+      1.15 * Math.sin(Math.PI * t)
     );
   }
 
@@ -2088,80 +2263,50 @@ export function buildChar(
     side: number,
     f: number,
   ): Point[] {
-    const pose = armPose(side, f);
-
-    const ts = [
-      0,
-      0.30,
-      0.64,
-      1,
-    ];
+    const p = armPose(side, f);
 
     const left: XY[] = [];
     const right: XY[] = [];
 
-    for (const t of ts) {
-      const p = armCenter(pose, t);
-      const d = armTangent(pose, t);
-
+    for (const t of [0, 0.30, 0.62, 1]) {
+      const c = armCenter(p, t);
+      const d = armTangent(p, t);
       const r = armRadius(t);
 
-      const nx = -d[1];
-      const ny = d[0];
-
       left.push([
-        p[0] + nx * r,
-        p[1] + ny * r,
+        c[0] - d[1] * r,
+        c[1] + d[0] * r,
       ]);
 
       right.push([
-        p[0] - nx * r,
-        p[1] - ny * r,
+        c[0] + d[1] * r,
+        c[1] - d[0] * r,
       ]);
     }
 
-    const start = armTangent(pose, 0);
-    const end = armTangent(pose, 1);
+    const start = armTangent(p, 0);
+    const end = armTangent(p, 1);
 
-    const anchors: XY[] = [
-      [
-        pose.shoulder[0] - start[0] * 8,
-        pose.shoulder[1] - start[1] * 8,
-      ],
+    return asymmetricPath(
+      smooth(
+        [
+          [
+            p.shoulder[0] - start[0] * 9,
+            p.shoulder[1] - start[1] * 9,
+          ],
 
-      ...left,
+          ...left,
 
-      [
-        pose.wrist[0] + end[0] * 5.6,
-        pose.wrist[1] + end[1] * 5.6,
-      ],
+          [
+            p.wrist[0] + end[0] * 3.2,
+            p.wrist[1] + end[1] * 3.2,
+          ],
 
-      ...right.reverse(),
-    ];
-
-    // Stable unequal handles deliberately select
-    // CubicAsymmetricVertex for every arm anchor.
-
-    return smooth(
-      anchors,
-      0.32,
-    ).map((p) => {
-      const c = p.cubic!;
-      const [a, b] = handleLengths(p);
-
-      const d = Math.max(
-        0.12,
-        (a + b) * 0.5,
-      );
-
-      return cubic(
-        p.x,
-        p.y,
-        c.rotation,
-        d * 0.94,
-        d * 1.06,
-      );
-    });
+          ...right.reverse(),
+        ],
+        0.33,
+      ),
+    );
   }
 
   for (const [suffix, side] of SIDES) {
@@ -2172,11 +2317,11 @@ export function buildChar(
       "panda-body",
       0, 0,
       armGeometry(side, 0),
-      blackFur(105, 89),
+      blackFur(105, 83),
       {
         stroke: stroke(
-          W.inner,
-          C.ink,
+          0.95,
+          dark ? "#535B64" : "#30343A",
         ),
       },
     );
@@ -2186,27 +2331,44 @@ export function buildChar(
       (f) => armGeometry(side, f),
     );
 
-    // This highlight is a narrow curved strip following
-    // the arm centerline, not an isolated oval patch.
+    // Shoulder highlights are diffuse and clipped.
+    // No long rigid stripe extends through the wrist.
 
-    const highlightId =
-      `panda-arm-light-${suffix}`;
+    softOval(
+      `panda-arm-highlight-${suffix}`,
+      "panda-body",
+      side * 45,
+      -18,
+      17, 29,
+      C.coalLight,
+      0.19,
+      5.0,
+      {
+        clipBy: id,
+        rotation: side * -15,
+      },
+    );
 
-    function armLight(f: number): Point[] {
-      const pose = armPose(side, f);
+    // A short interior elbow crease makes the bend legible
+    // without creating a second silhouette.
+
+    const crease = `panda-elbow-crease-${suffix}`;
+
+    function elbowCrease(f: number): Point[] {
+      const p = armPose(side, f);
 
       const anchors: XY[] = [];
 
-      for (const t of [0.18, 0.36, 0.58]) {
-        const p = armCenter(pose, t);
-        const d = armTangent(pose, t);
+      for (const t of [0.35, 0.49, 0.62]) {
+        const c = armCenter(p, t);
+        const d = armTangent(p, t);
 
-        const offset =
-          armRadius(t) * 0.48;
+        const r =
+          side * armRadius(t) * 0.34;
 
         anchors.push([
-          p[0] - side * d[1] * offset,
-          p[1] + side * d[0] * offset,
+          c[0] - d[1] * r,
+          c[1] + d[0] * r,
         ]);
       }
 
@@ -2214,17 +2376,14 @@ export function buildChar(
         anchors,
         0.31,
         false,
-      ).map((p, i) => {
-        const c = p.cubic!;
+      ).map((v, i) => {
+        const [a, b] = handles(v);
+        const angle = v.cubic!.rotation;
 
-        const [a, b] = handleLengths(p);
-
-        // Keep endpoints asymmetric.
-        // Keep the middle vertex mirrored.
         if (i === 0) {
           return cubic(
-            p.x, p.y,
-            c.rotation,
+            v.x, v.y,
+            angle,
             0,
             Math.max(0.1, b),
           );
@@ -2232,47 +2391,41 @@ export function buildChar(
 
         if (i === 2) {
           return cubic(
-            p.x, p.y,
-            c.rotation,
+            v.x, v.y,
+            angle,
             Math.max(0.1, a),
             0,
           );
         }
 
-        const d = (a + b) * 0.5;
-
         return cubic(
-          p.x, p.y,
-          c.rotation,
-          d,
+          v.x,
+          v.y,
+          angle,
+          (a + b) * 0.5,
         );
       });
     }
 
     line(
-      highlightId,
+      crease,
       "panda-body",
       0, 0,
-      armLight(0),
-      C.coalLight,
-      1.5,
-      0.34,
+      elbowCrease(0),
+      "#777E84",
+      0.85,
+      0.28,
       {
         clipBy: id,
       },
     );
 
-    animateContour(
-      highlightId,
-      armLight,
-    );
+    animateContour(crease, elbowCrease);
   }
 
-  // ==========================================================
-  // 13. Ears
-  //
-  // Preserve the improved r4 rounded silhouettes.
-  // ==========================================================
+  // ========================================================
+  // 14. Ears
+  // ========================================================
 
   for (const [suffix, side] of SIDES) {
     const ear = `panda-ear-${suffix}`;
@@ -2292,17 +2445,19 @@ export function buildChar(
       `panda-ear-inner-${suffix}`,
       ear,
       -side * 0.6,
-      -0.4,
+      -0.5,
       32, 33,
       C.ear,
       {
         fill: {
-          gradient: gradient(
-            C.earTop,
-            C.earDeep,
-            32,
-            33,
-            C.ear,
+          gradient: radial(
+            [-5, -7],
+            24,
+            [
+              [0, C.earTop],
+              [0.58, C.ear],
+              [1, C.earDeep],
+            ],
           ),
         },
       },
@@ -2312,13 +2467,10 @@ export function buildChar(
       `panda-ear-inner-light-${suffix}`,
       ear,
       -4, -6,
-      18, 11,
-      "#B5A0A1",
-      0.22,
+      17, 11,
+      "#B6A0A0",
+      0.20,
       4,
-      {
-        rotation: -16,
-      },
     );
 
     line(
@@ -2327,36 +2479,31 @@ export function buildChar(
       0, 0,
       [
         cubic(-18, -5, -76, 0, 6),
-
-        cubic(
-          -11, -18,
-          -26,
-          6, 6,
-        ),
-
+        cubic(-11, -18, -26, 6),
         cubic(3, -20, 10, 6, 0),
       ],
       C.coalLight,
-      1.2,
+      1.15,
       0.43,
     );
   }
 
-  // ==========================================================
-  // 14. Head
+  // ========================================================
+  // 15. Head
   //
-  // Preserve the successful four-point cubic r4 head.
-  // Only the cheek breadth and chin move during chewing.
-  // ==========================================================
+  // Preserve r5's four-point continuous cubic silhouette.
+  // Increase cheek expansion slightly during mastication.
+  // ========================================================
 
   function headGeometry(f: number): Point[] {
     const rx =
-      69.5 + 1.2 * bite(f - 2);
+      69.5 +
+      1.7 * bite(f - 2);
 
     const chin =
       49 +
-      0.95 * opening(f) -
-      0.55 * bite(f);
+      1.4 * opening(f) -
+      0.7 * bite(f);
 
     return [
       cubic(0, -55, 0, 42),
@@ -2367,7 +2514,11 @@ export function buildChar(
         33, 30,
       ),
 
-      cubic(0, chin, 180, 43),
+      cubic(
+        0, chin,
+        180,
+        43,
+      ),
 
       cubic(
         -rx, 1.8,
@@ -2397,9 +2548,9 @@ export function buildChar(
     "panda-forehead-light",
     "panda-head",
     -18, -27,
-    98, 47,
+    99, 46,
     C.ivoryTop,
-    0.64,
+    0.65,
     13,
     {
       clipBy: "panda-head-fur",
@@ -2409,10 +2560,10 @@ export function buildChar(
   softOval(
     "panda-chin-bounce",
     "panda-head",
-    8, 42,
-    119, 23,
+    9, 42,
+    118, 24,
     C.ivoryDeep,
-    0.24,
+    0.28,
     9,
     {
       clipBy: "panda-head-fur",
@@ -2425,23 +2576,20 @@ export function buildChar(
     0, 0,
     [
       cubic(-45, -33, 140, 0, 10),
-
-      cubic(
-        -61, -12,
-        110,
-        10, 10,
-      ),
-
+      cubic(-61, -12, 110, 10),
       cubic(-63, 5, 82, 8, 0),
     ],
     "#FFFFFF",
-    1.45,
-    0.58,
+    1.4,
+    0.56,
+    {
+      clipBy: "panda-head-fur",
+    },
   );
 
-  // ==========================================================
-  // 15. Black eye patches
-  // ==========================================================
+  // ========================================================
+  // 16. Eye patches
+  // ========================================================
 
   const patchPoints: Point[] = [
     cubic(-1, -23.8, 0, 10.5),
@@ -2469,15 +2617,7 @@ export function buildChar(
       patch,
       0, 0,
       mirror(patchPoints, side),
-      {
-        gradient: gradient(
-          "#4D5055",
-          C.coalDeep,
-          39,
-          49,
-          C.coal,
-        ),
-      },
+      blackFur(39, 49),
     );
 
     softOval(
@@ -2495,33 +2635,29 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // 16. Real eyelid aperture
+  // ========================================================
+  // 17. Eye aperture
   //
-  // Preserve clipping rather than squashing the eyeball.
-  // The iris and pupil maintain a constant aspect ratio.
-  // ==========================================================
+  // Iris/pupil remain circular.
+  // Only the clipping aperture changes shape.
+  // Mirrored aperture vertices animate "distance".
+  // No incompatible inDistance/outDistance tracks.
+  // ========================================================
 
   function eyeOpen(
     f: number,
     side: number,
   ): number {
-    const lag =
-      side < 0 ? 0 : 0.35;
-
-    const blink = at(
-      blinkKeys,
-      f - lag,
-    );
+    const lag = side < 0 ? 0 : 0.25;
 
     return clamp(
-      blink *
-        (
-          1 -
-          0.11 * happy(f) -
-          0.045 * bite(f) +
-          0.035 * opening(f)
-        ),
+      at(blinkKeys, f - lag) *
+      (
+        1 -
+        0.11 * joy(f) -
+        0.07 * bite(f) +
+        0.045 * opening(f)
+      ),
       0,
       1,
     );
@@ -2534,33 +2670,31 @@ export function buildChar(
     const a = eyeOpen(f, side);
 
     const cornerY =
-      0.1 + 0.3 * happy(f);
+      0.1 + 0.3 * joy(f);
 
     const closedY =
-      -2.2 - 1.3 * happy(f);
+      -2.2 - 1.3 * joy(f);
 
-    const upper =
-      lerp(
-        closedY - 0.025,
-        -12.3,
-        a,
-      );
+    const upperY = lerp(
+      closedY - 0.025,
+      -12.3,
+      a,
+    );
 
-    const lower =
-      lerp(
-        closedY + 0.025,
-        10.9,
-        a,
-      );
+    const lowerY = lerp(
+      closedY + 0.025,
+      10.9,
+      a,
+    );
 
-    const handle =
+    const d =
       0.025 + 6.7 * a;
 
     return [
-      cubic(0, upper, 0, 7.0),
-      cubic(12.0, cornerY, 90, handle),
-      cubic(0, lower, 180, 7.0),
-      cubic(-12.0, cornerY, 270, handle),
+      cubic(0, upperY, 0, 7),
+      cubic(12, cornerY, 90, d),
+      cubic(0, lowerY, 180, 7),
+      cubic(-12, cornerY, 270, d),
     ];
   }
 
@@ -2568,48 +2702,39 @@ export function buildChar(
     f: number,
     side: number,
   ): Point[] {
-    const points = aperture(f, side);
-
-    const left = points[3]!;
-    const top = points[0]!;
-    const right = points[1]!;
+    const p = aperture(f, side);
 
     return [
       cubic(
-        left.x,
-        left.y,
+        p[3]!.x,
+        p[3]!.y,
         270,
         0,
-        handleLengths(left)[1],
+        handles(p[3]!)[1],
       ),
 
       cubic(
-        top.x,
-        top.y,
+        p[0]!.x,
+        p[0]!.y,
         0,
         7,
       ),
 
       cubic(
-        right.x,
-        right.y,
+        p[1]!.x,
+        p[1]!.y,
         90,
-        handleLengths(right)[0],
+        handles(p[1]!)[0],
         0,
       ),
     ];
   }
 
   function closedLid(f: number): Point[] {
-    const h = happy(f);
+    const h = joy(f);
 
     return [
-      cubic(
-        -11.3,
-        0.1,
-        -23,
-        0, 4.5,
-      ),
+      cubic(-11.3, 0.1, -23, 0, 4.5),
 
       cubic(
         0,
@@ -2618,28 +2743,16 @@ export function buildChar(
         5.3,
       ),
 
-      cubic(
-        11.3,
-        0.1,
-        23,
-        4.5, 0,
-      ),
+      cubic(11.3, 0.1, 23, 4.5, 0),
     ];
   }
 
   for (const [suffix, side] of SIDES) {
     const eye = `panda-eye-${suffix}`;
+    const content = `panda-eye-content-${suffix}`;
+    const iris = `panda-iris-${suffix}`;
+    const mask = `panda-eye-mask-${suffix}`;
 
-    const content =
-      `panda-eye-content-${suffix}`;
-
-    const iris =
-      `panda-iris-${suffix}`;
-
-    const mask =
-      `panda-eye-mask-${suffix}`;
-
-    // Invisible geometric clipping source.
     path(
       mask,
       eye,
@@ -2659,15 +2772,12 @@ export function buildChar(
       28, 28,
       C.sclera,
       {
-        fill: {
-          gradient: gradient(
-            "#FFFFFF",
-            C.scleraShade,
-            28,
-            28,
-            C.sclera,
-          ),
-        },
+        fill: twoTone(
+          "#FFFFFF",
+          C.scleraShade,
+          28,
+          28,
+        ),
       },
     );
 
@@ -2679,36 +2789,16 @@ export function buildChar(
       C.iris,
       {
         fill: {
-          gradient: {
-            type: "linear",
-
-            start: {
-              x: 0,
-              y: -9.6,
-            },
-
-            end: {
-              x: 0,
-              y: 9.6,
-            },
-
-            stops: [
-              {
-                color: C.irisDark,
-                position: 0,
-              },
-              {
-                color: C.iris,
-                position: 0.52,
-              },
-              {
-                color: C.irisLight,
-                position: 1,
-              },
+          gradient: linear(
+            [0, -9.6],
+            [0, 9.6],
+            [
+              [0, C.irisTop],
+              [0.52, C.iris],
+              [1, C.irisLight],
             ],
-          },
+          ),
         },
-
         stroke: stroke(
           0.78,
           "#47372E",
@@ -2725,7 +2815,7 @@ export function buildChar(
     );
 
     oval(
-      `panda-eye-primary-glint-${suffix}`,
+      `panda-eye-glint-${suffix}`,
       iris,
       -3.1, -4.8,
       5.4, 5.7,
@@ -2733,7 +2823,7 @@ export function buildChar(
     );
 
     oval(
-      `panda-eye-secondary-glint-${suffix}`,
+      `panda-eye-small-glint-${suffix}`,
       iris,
       3.5, 4.0,
       2.3, 2.5,
@@ -2744,7 +2834,7 @@ export function buildChar(
     );
 
     line(
-      `panda-iris-light-${suffix}`,
+      `panda-iris-reflection-${suffix}`,
       iris,
       0, 0,
       [
@@ -2757,8 +2847,7 @@ export function buildChar(
       0.68,
     );
 
-    const rim =
-      `panda-eye-rim-${suffix}`;
+    const rim = `panda-eye-rim-${suffix}`;
 
     path(
       rim,
@@ -2767,10 +2856,7 @@ export function buildChar(
       aperture(0, side),
       undefined,
       {
-        stroke: stroke(
-          0.85,
-          "#25272C",
-        ),
+        stroke: stroke(0.85, "#25272C"),
       },
     );
 
@@ -2779,8 +2865,7 @@ export function buildChar(
       (f) => aperture(f, side),
     );
 
-    const upper =
-      `panda-upper-lid-${suffix}`;
+    const upper = `panda-upper-lid-${suffix}`;
 
     line(
       upper,
@@ -2796,39 +2881,31 @@ export function buildChar(
       (f) => upperLid(f, side),
     );
 
-    const closed =
-      `panda-closed-lid-${suffix}`;
+    const closed = `panda-closed-lid-${suffix}`;
 
     line(
       closed,
       eye,
       0, 0,
       closedLid(0),
-      "#CFD2CF",
+      "#CED2CF",
       1.5,
       0,
     );
 
-    animateContour(
-      closed,
-      closedLid,
-    );
+    animateContour(closed, closedLid);
 
-    const visibility = (
-      f: number,
-    ): number =>
-      smoothstep(
-        eyeOpen(f, side) / 0.13,
-      );
+    const visible = (f: number): number =>
+      smoothstep(eyeOpen(f, side) / 0.13);
 
-    tr(content, "opacity", visibility);
-    tr(rim, "opacity", visibility);
-    tr(upper, "opacity", visibility);
+    tr(content, "opacity", visible);
+    tr(rim, "opacity", visible);
+    tr(upper, "opacity", visible);
 
     tr(
       closed,
       "opacity",
-      (f) => 1 - visibility(f),
+      (f) => 1 - visible(f),
     );
 
     tr(
@@ -2845,17 +2922,13 @@ export function buildChar(
       "y",
       (f) =>
         0.1 +
-        1.45 *
-          Math.max(0, gaze(f)) -
-        0.25 * happy(f),
+        1.55 * Math.max(0, gaze(f)) -
+        0.25 * joy(f),
       0.004,
     );
 
-    const pupil =
-      `panda-pupil-${suffix}`;
-
     tr(
-      pupil,
+      `panda-pupil-${suffix}`,
       "scaleX",
       (f) =>
         1 + 0.045 * opening(f),
@@ -2863,7 +2936,7 @@ export function buildChar(
     );
 
     tr(
-      pupil,
+      `panda-pupil-${suffix}`,
       "scaleY",
       (f) =>
         1 + 0.045 * opening(f),
@@ -2871,9 +2944,9 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // 17. Brows
-  // ==========================================================
+  // ========================================================
+  // 18. Brows
+  // ========================================================
 
   for (const [suffix, side] of SIDES) {
     const brow = `panda-brow-${suffix}`;
@@ -2882,11 +2955,14 @@ export function buildChar(
       `panda-brow-line-${suffix}`,
       brow,
       0, 0,
-      mirror([
-        cubic(-6.7, 0.5, -24, 0, 2.6),
-        cubic(0, -1.9, 0, 3.4),
-        cubic(6.7, 0.7, 25, 2.7, 0),
-      ], side),
+      mirror(
+        [
+          cubic(-6.7, 0.5, -24, 0, 2.6),
+          cubic(0, -1.9, 0, 3.4),
+          cubic(6.7, 0.7, 25, 2.7, 0),
+        ],
+        side,
+      ),
       "#8A908E",
       1.25,
       0.75,
@@ -2897,8 +2973,9 @@ export function buildChar(
       "y",
       (f) =>
         -31 -
-        1.9 * Math.max(0, gaze(f)) +
-        0.95 * happy(f),
+        2.2 * Math.max(0, gaze(f)) +
+        1.3 * joy(f) +
+        0.5 * bite(f),
       0.005,
     );
 
@@ -2907,16 +2984,18 @@ export function buildChar(
       "rotation",
       (f) =>
         -side * 3.4 * gaze(f) +
-        side * 2.5 * happy(f),
+        side * 2.5 * joy(f),
       0.01,
     );
   }
 
-  // ==========================================================
-  // 18. Cheek acting
+  // ========================================================
+  // 19. Cheek volume and chewing
   //
-  // Delayed asymmetric expansion during chewing.
-  // ==========================================================
+  // Alternate delayed fullness on both cheeks.
+  // The movement is more visible than r5 but remains small
+  // relative to the main head silhouette.
+  // ========================================================
 
   for (const [suffix, side] of SIDES) {
     const cheek = `panda-cheek-${suffix}`;
@@ -2941,17 +3020,18 @@ export function buildChar(
       21, 11.2,
       C.blush,
       {
-        opacity: 0.64,
         rotation: -side * 8,
-
+        opacity: 0.64,
         fill: {
-          gradient: gradient(
-            C.blushTop,
-            C.blushDeep,
-            21,
-            11.2,
+          gradient: radial(
+            [-3, -2],
+            16,
+            [
+              [0, C.blushTop],
+              [0.50, C.blush],
+              [1, C.blushDeep],
+            ],
           ),
-
           feather: {
             strength: 2.7,
           },
@@ -2965,32 +3045,29 @@ export function buildChar(
       -3.5, -2,
       7.2, 2.6,
       "#FFF2E5",
-      0.39,
+      0.40,
       1.6,
     );
 
-    function fullness(f: number): number {
-      const lag =
-        side < 0 ? 2 : 4;
+    const lag = side < 0 ? 2 : 4;
 
-      return bite(f - lag) *
-        (
-          0.85 +
-          0.15 * Math.sin(
-            2 * Math.PI * f / 24 + side,
-          )
-        );
-    }
+    const fullness = (f: number): number =>
+      bite(f - lag) *
+      (
+        0.78 +
+        0.22 * Math.sin(
+          f * Math.PI / 12 + side,
+        )
+      );
 
     tr(
       cheek,
       "x",
       (f) =>
-        side *
-        (
+        side * (
           40 +
-          2.0 * fullness(f) -
-          0.4 * happy(f)
+          2.7 * fullness(f) -
+          0.4 * joy(f)
         ),
       0.005,
     );
@@ -3000,8 +3077,8 @@ export function buildChar(
       "y",
       (f) =>
         24 -
-        0.6 * fullness(f) -
-        1.0 * happy(f),
+        0.9 * fullness(f) -
+        1.0 * joy(f),
       0.005,
     );
 
@@ -3010,8 +3087,8 @@ export function buildChar(
       "scaleX",
       (f) =>
         1 +
-        0.14 * fullness(f) +
-        0.025 * happy(f),
+        0.19 * fullness(f) +
+        0.025 * joy(f),
       0.0005,
     );
 
@@ -3020,7 +3097,7 @@ export function buildChar(
       "scaleY",
       (f) =>
         1 +
-        0.10 * fullness(f),
+        0.13 * fullness(f),
       0.0005,
     );
 
@@ -3030,48 +3107,56 @@ export function buildChar(
       (f) =>
         0.64 +
         0.14 * fullness(f) +
-        0.065 * happy(f),
+        0.065 * joy(f),
     );
   }
 
-  // ==========================================================
-  // 19. Muzzle
-  // ==========================================================
+  // ========================================================
+  // 20. Muzzle and jaw
+  // ========================================================
 
-  softOval(
+  oval(
     "panda-muzzle",
     "panda-head",
     0, 24,
     47, 33,
     C.ivoryTop,
-    0.86,
-    4,
+    {
+      opacity: 0.88,
+      fill: {
+        gradient: radial(
+          [-5, -6],
+          29,
+          [
+            [0, "#FFFFF8"],
+            [0.60, "#FBF7EB"],
+            [1, "#E4E2D6"],
+          ],
+        ),
+        feather: {
+          strength: 3.5,
+        },
+      },
+    },
   );
 
   softOval(
-    "panda-muzzle-lower-light",
+    "panda-jaw-volume",
     "panda-jaw",
     0, 9,
-    33, 15,
+    34, 15,
     C.ivoryTop,
-    0.46,
+    0.43,
     4,
   );
-
-  // ==========================================================
-  // 20. Mouth
-  //
-  // The actual cavity geometry opens and closes.
-  // Jaw transforms are shared with the mouth contact solver.
-  // ==========================================================
 
   function mouthGeometry(f: number): Point[] {
     const a = opening(f);
 
-    const w =
+    const width =
       11.2 +
-      0.65 * happy(f) +
-      0.35 * bite(f);
+      0.65 * joy(f) +
+      0.45 * bite(f);
 
     return [
       cubic(
@@ -3082,22 +3167,20 @@ export function buildChar(
       ),
 
       cubic(
-        w,
-        -0.3,
+        width, -0.3,
         85,
         1.6 + 2.9 * a,
       ),
 
       cubic(
         0,
-        1.2 + 9.8 * a,
+        1.2 + 10.4 * a,
         180,
         6.1,
       ),
 
       cubic(
-        -w,
-        -0.3,
+        -width, -0.3,
         275,
         1.6 + 2.9 * a,
       ),
@@ -3109,14 +3192,12 @@ export function buildChar(
     "panda-mouth",
     0, 0,
     mouthGeometry(0),
-    {
-      gradient: gradient(
-        C.mouthDeep,
-        C.mouth,
-        25,
-        16,
-      ),
-    },
+    twoTone(
+      C.mouthDeep,
+      C.mouth,
+      25,
+      16,
+    ),
   );
 
   animateContour(
@@ -3131,15 +3212,12 @@ export function buildChar(
     15, 7.5,
     C.tongue,
     {
-      fill: {
-        gradient: gradient(
-          C.tongueTop,
-          C.tongue,
-          15,
-          7.5,
-        ),
-      },
-
+      fill: twoTone(
+        C.tongueTop,
+        C.tongue,
+        15,
+        7.5,
+      ),
       clipBy: "panda-mouth-cavity",
     },
   );
@@ -3148,32 +3226,27 @@ export function buildChar(
     "panda-mouth-teeth",
     "panda-mouth",
     0, -3,
-    14.5, 3.0,
+    14.5, 3.2,
     C.ivoryTop,
     {
       clipBy: "panda-mouth-cavity",
-      opacity: 0.7,
     },
   );
 
-  const mouthVisibility = (
-    f: number,
-  ): number =>
-    smootherstep(
-      opening(f) / 0.19,
-    );
+  const mouthVisible = (f: number): number =>
+    smootherstep(opening(f) / 0.19);
 
   tr(
     "panda-mouth",
     "opacity",
-    mouthVisibility,
+    mouthVisible,
   );
 
   tr(
     "panda-mouth-tongue",
     "y",
     (f) =>
-      2.1 + 5.5 * opening(f),
+      2.1 + 5.7 * opening(f),
     0.005,
   );
 
@@ -3188,32 +3261,35 @@ export function buildChar(
     "panda-mouth-teeth",
     "opacity",
     (f) =>
-      0.20 + 0.54 * opening(f),
+      0.20 + 0.55 * opening(f),
   );
 
   for (const [suffix, side] of SIDES) {
     const id = `panda-smile-${suffix}`;
 
     function smileGeometry(f: number): Point[] {
-      return mirror([
-        cubic(0, 0, 65, 0, 3.0),
+      return mirror(
+        [
+          cubic(0, 0, 65, 0, 3.0),
 
-        cubic(
-          5.8,
-          4.2 - 0.65 * happy(f),
-          0,
-          3.5,
-        ),
+          cubic(
+            5.8,
+            4.2 - 0.7 * joy(f),
+            0,
+            3.5,
+          ),
 
-        cubic(
-          12.1 + 0.7 * happy(f),
-          -0.2 -
-            1.7 * happy(f) -
-            0.5 * bite(f),
-          -41,
-          3.8, 0,
-        ),
-      ], side);
+          cubic(
+            12.1 + 0.8 * joy(f),
+            -0.2 -
+              1.7 * joy(f) -
+              0.8 * bite(f),
+            -41,
+            3.8, 0,
+          ),
+        ],
+        side,
+      );
     }
 
     line(
@@ -3225,22 +3301,18 @@ export function buildChar(
       1.6,
     );
 
-    animateContour(
-      id,
-      smileGeometry,
-    );
+    animateContour(id, smileGeometry);
 
     tr(
       id,
       "opacity",
-      (f) =>
-        1 - mouthVisibility(f),
+      (f) => 1 - mouthVisible(f),
     );
   }
 
-  // ==========================================================
+  // ========================================================
   // 21. Nose
-  // ==========================================================
+  // ========================================================
 
   path(
     "panda-nose",
@@ -3254,19 +3326,14 @@ export function buildChar(
       cubic(0, 6.4, 180, 3.3),
       cubic(-5.6, 3.6, 220, 3.1),
     ],
+    twoTone(
+      C.noseTop,
+      C.nose,
+      20,
+      13,
+    ),
     {
-      gradient: gradient(
-        C.noseTop,
-        C.nose,
-        20,
-        13,
-      ),
-    },
-    {
-      stroke: stroke(
-        0.85,
-        C.detail,
-      ),
+      stroke: stroke(0.85, C.detail),
     },
   );
 
@@ -3288,89 +3355,65 @@ export function buildChar(
     "panda-head",
     0, 23,
     [
-      cubic(0, 0, 90, 0, 1.0),
-      cubic(0, 3.0, 90, 1.0, 0),
+      cubic(0, 0, 90, 0, 1),
+      cubic(0, 3, 90, 1, 0),
     ],
     C.detail,
     1.1,
   );
 
-  // ==========================================================
-  // 22. Left forepaw
+  // ========================================================
+  // 22. Left paw
   //
-  // A readable rounded paw overlapping the tapered wrist.
-  // The arm and paw have compatible charcoal gradients.
-  // A light wrist crease is preferable to a complete
-  // bright boundary around the hand.
-  // ==========================================================
+  // Raised above the foot pads.
+  // No thick contrasting wrist ring.
+  // ========================================================
 
   const leftPaw = "panda-paw-L";
-
-  const pawPoints: Point[] = [
-    cubic(0, -12.1, 0, 7.5),
-
-    cubic(
-      13.1, -2.0,
-      82,
-      6.4, 6.2,
-    ),
-
-    cubic(
-      9.3, 10.8,
-      146,
-      5.8, 6.3,
-    ),
-
-    cubic(0, 13.1, 180, 6.0),
-
-    cubic(
-      -11.8, 6.5,
-      244,
-      6.3, 6.0,
-    ),
-
-    cubic(
-      -11.7, -6.4,
-      306,
-      6.0, 6.1,
-    ),
-  ];
 
   path(
     "panda-paw-L-fur",
     leftPaw,
     0, 0,
-    pawPoints,
-    blackFur(27, 26),
+    [
+      cubic(0, -11.8, 0, 7),
+      cubic(12.9, -2, 82, 6.2),
+      cubic(9.1, 10.5, 146, 5.8, 6.1),
+      cubic(0, 12.8, 180, 6),
+      cubic(-11.6, 6.5, 244, 6.1, 5.8),
+      cubic(-11.5, -6.3, 306, 5.9),
+    ],
     {
-      stroke: stroke(
-        0.95,
-        C.coalShadow,
+      gradient: radial(
+        [-4, -5],
+        19,
+        [
+          [0, C.coalTop],
+          [0.53, C.coal],
+          [1, C.coalDeep],
+        ],
       ),
+    },
+    {
+      stroke: stroke(0.8, C.coalMid),
     },
   );
 
   softOval(
-    "panda-paw-L-light",
+    "panda-paw-L-highlight",
     leftPaw,
-    -3.5, -5.0,
-    15, 8,
+    -3.8, -4.8,
+    14, 8,
     C.coalLight,
     0.22,
-    3.0,
-    {
-      rotation: -12,
-    },
+    3,
   );
-
-  // Two short toe separations at the actual distal end.
-  // They must remain visible above the hind foot.
 
   for (let i = 0; i < 2; i++) {
     line(
       `panda-paw-L-toe-${i}`,
       leftPaw,
-      -4.2 + i * 7.0,
+      -4.1 + i * 6.8,
       7.0,
       [
         cubic(-0.4, -2.5, 76, 0, 1.5),
@@ -3383,121 +3426,97 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // 23. Bamboo assembly
+  // ========================================================
+  // 23. Larger bamboo
   //
-  // Stem length is reduced from r4's 72 units to 58.
+  // 78 units long, approximately 12 units in diameter.
   //
-  // Grip center = local x=0.
-  // Exposed stem before the paw ≈ 15 units.
-  // Exposed stem after the paw ≈ 15 units.
+  // More prominent exposed segments on both sides of the
+  // gripping paw. Four clearly readable nodes.
   //
-  // The whole prop remains closer to the torso.
-  // The leaves extend outward without occupying the face.
-  // ==========================================================
+  // Draw order:
+  // rear gripping lobe -> stalk -> leaves -> front paw.
+  // ========================================================
 
   const bamboo = "panda-bamboo";
-
-  // The rear finger is drawn first, behind the stalk.
-  // This creates a real wrapping relationship.
+  const rightPaw = "panda-paw-R";
 
   oval(
-    "panda-grip-rear-finger",
-    "panda-paw-R",
-    -4.8, 3.7,
-    22, 22,
+    "panda-grip-rear-lobe",
+    rightPaw,
+    -4.5, 4.0,
+    23, 23,
     C.coal,
     {
-      fill: blackFur(22, 22),
-
-      stroke: stroke(
-        W.inner,
-        C.ink,
-      ),
+      fill: blackFur(23, 23),
     },
   );
-
-  // Cylindrical bamboo stalk.
 
   path(
     "panda-bamboo-stalk",
     bamboo,
     0, 0,
     [
-      cubic(TIP, 0, 270, 2.3),
+      cubic(TIP, 0, 270, 3.2),
 
       cubic(
-        TIP + 2.5,
-        -4.2,
+        TIP + 3.2, -5.7,
         0,
-        2.0, 9.0,
-      ),
-
-      cubic(0, -4.4, 0, 10),
-
-      cubic(
-        STEM_END - 2.5,
-        -4.6,
-        0,
-        9.0, 2.0,
+        2.1, 12.0,
       ),
 
       cubic(
-        STEM_END,
+        0, -5.9,
         0,
+        14.0,
+      ),
+
+      cubic(
+        STEM_END - 3.2, -6.1,
+        0,
+        12.0, 2.3,
+      ),
+
+      cubic(
+        STEM_END, 0,
         90,
-        2.5,
+        3.3,
       ),
 
       cubic(
-        STEM_END - 2.5,
-        4.6,
+        STEM_END - 3.2, 6.1,
         180,
-        2.0, 9.0,
+        2.3, 12.0,
       ),
 
-      cubic(0, 4.4, 180, 10),
+      cubic(
+        0, 5.9,
+        180,
+        14.0,
+      ),
 
       cubic(
-        TIP + 2.5,
-        4.2,
+        TIP + 3.2, 5.7,
         180,
-        9.0, 2.0,
+        12.0, 2.1,
       ),
     ],
     {
-      gradient: {
-        type: "linear",
-
-        start: {
-          x: 0,
-          y: -4.6,
-        },
-
-        end: {
-          x: 0,
-          y: 4.6,
-        },
-
-        stops: [
-          {
-            color: C.bambooTop,
-            position: 0,
-          },
-          {
-            color: C.bamboo,
-            position: 0.42,
-          },
-          {
-            color: C.bambooDeep,
-            position: 1,
-          },
+      gradient: linear(
+        [0, -6.1],
+        [0, 6.1],
+        [
+          [0, C.bambooTop],
+          [0.17, C.bambooLight],
+          [0.40, C.bamboo],
+          [0.78, C.bambooDeep],
+          [1, C.bambooDark],
         ],
-      },
+      ),
     },
     {
       stroke: stroke(
-        1.05,
+        1.1,
         C.bambooInk,
       ),
     },
@@ -3506,12 +3525,12 @@ export function buildChar(
   oval(
     "panda-bamboo-tip",
     bamboo,
-    TIP + 0.7, 0,
-    3.0, 7.4,
-    "#E1EAB3",
+    TIP + 0.8, 0,
+    4.1, 9.7,
+    "#E2EDB4",
     {
       stroke: stroke(
-        0.7,
+        0.75,
         C.bambooInk,
       ),
     },
@@ -3520,20 +3539,20 @@ export function buildChar(
   oval(
     "panda-bamboo-tip-core",
     bamboo,
-    TIP + 0.7, 0,
-    1.35, 3.9,
-    "#A8C37B",
+    TIP + 0.9, 0,
+    1.8, 5.8,
+    "#A0BA76",
   );
 
   oval(
     "panda-bamboo-end",
     bamboo,
     STEM_END - 0.9, 0,
-    3.4, 8.0,
-    "#CDDEA0",
+    4.2, 10.2,
+    "#CFE1A2",
     {
       stroke: stroke(
-        0.7,
+        0.75,
         C.bambooInk,
       ),
     },
@@ -3542,103 +3561,113 @@ export function buildChar(
   oval(
     "panda-bamboo-end-core",
     bamboo,
-    STEM_END - 0.8, 0,
-    1.4, 4.2,
-    "#A1BE76",
+    STEM_END - 0.9, 0,
+    1.8, 5.8,
+    "#91B06C",
   );
 
-  // Two visible joints on opposite sides of the paw.
-  // Avoid putting every joint underneath the grip.
-
   const bambooNodes = [
-    -20,
+    -29,
+    -18,
     19,
+    32,
   ];
 
-  bambooNodes.forEach((x, i) => {
+  for (let i = 0; i < bambooNodes.length; i++) {
+    const x = bambooNodes[i]!;
+
     path(
       `panda-bamboo-node-${i}`,
       bamboo,
       x, 0,
       [
-        cubic(-1.7, -4.8, 0, 1.0),
+        cubic(-2.1, -6.1, 0, 1.0),
 
         cubic(
-          1.5, -4.7,
+          1.8, -6.0,
           88,
-          1.0, 2.8,
+          1.1, 3.8,
         ),
 
         cubic(
-          1.5, 4.7,
+          1.8, 6.0,
           92,
-          2.8, 1.0,
+          3.8, 1.1,
         ),
 
-        cubic(-1.7, 4.8, 180, 1.0),
-
-        cubic(-2.1, 0, 270, 2.6),
+        cubic(-2.1, 6.1, 180, 1.0),
+        cubic(-2.7, 0, 270, 3.2),
       ],
       {
-        gradient: gradient(
-          C.bambooTop,
-          C.bambooDeep,
-          4,
-          10,
-          C.bamboo,
+        gradient: linear(
+          [0, -6.5],
+          [0, 6.5],
+          [
+            [0, "#E1EDB0"],
+            [0.40, C.bambooLight],
+            [1, C.bambooDeep],
+          ],
         ),
       },
       {
         stroke: stroke(
-          0.7,
+          0.65,
           C.bambooInk,
         ),
       },
     );
-  });
+  }
 
-  const highlightSegments: XY[] = [
-    [-26, -23],
-    [-17, -5],
-    [5, 16],
-    [22, 26],
+  const stemHighlights: XY[] = [
+    [-36, -32],
+    [-26, -21],
+    [-15, -4],
+    [4, 16],
+    [22, 29],
+    [35, 37],
   ];
 
-  highlightSegments.forEach(
-    ([a, b], i) => {
-      line(
-        `panda-bamboo-light-${i}`,
-        bamboo,
-        0, -2.1,
-        [
-          cubic(
-            a, 0,
-            0,
-            0,
-            (b - a) / 3,
-          ),
+  for (let i = 0; i < stemHighlights.length; i++) {
+    const [a, b] = stemHighlights[i]!;
 
-          cubic(
-            b, 0,
-            0,
-            (b - a) / 3,
-            0,
-          ),
-        ],
-        C.bambooLight,
-        1.0,
-        0.88,
-      );
-    },
+    line(
+      `panda-bamboo-glint-${i}`,
+      bamboo,
+      0, -3.5,
+      [
+        cubic(a, 0, 0, 0, (b - a) / 3),
+        cubic(b, 0, 0, (b - a) / 3, 0),
+      ],
+      C.bambooGlint,
+      1.25,
+      0.91,
+    );
+  }
+
+  // Lower cylinder reflection.
+
+  line(
+    "panda-bamboo-lower-reflection",
+    bamboo,
+    0, 4.1,
+    [
+      cubic(TIP + 5, 0, 0, 0, 18),
+      cubic(0, 0.2, 0, 16),
+      cubic(STEM_END - 4, 0.1, 0, 12, 0),
+    ],
+    "#A8CD83",
+    0.9,
+    0.58,
   );
 
-  // ==========================================================
-  // 24. Compact bamboo foliage
+  // ========================================================
+  // 24. Bamboo foliage
   //
-  // Four leaves instead of a large fan.
-  // The foliage begins beyond the gripping paw.
-  // No leaf can drift independently away from its branch.
-  // ==========================================================
+  // Larger leaves form a readable upward-facing silhouette.
+  // The fan is oriented away from the right foot.
+  //
+  // No leaf extends downward over the foot pads.
+  // ========================================================
 
   type Leaf = {
     id: string;
@@ -3655,7 +3684,7 @@ export function buildChar(
     y: number,
     length: number,
     width: number,
-    rotation: number,
+    angle: number,
     lag: number,
     amplitude: number,
   ): void {
@@ -3665,13 +3694,13 @@ export function buildChar(
       x,
       y,
       {
-        rotation,
+        rotation: angle,
       },
     );
 
     leaves.push({
       id,
-      rotation,
+      rotation: angle,
       lag,
       amplitude,
     });
@@ -3685,19 +3714,18 @@ export function buildChar(
           0, 0,
           -12,
           0.25,
-          length * 0.18,
+          length * 0.20,
         ),
 
         cubic(
-          length * 0.40,
-          -width * 0.47,
+          length * 0.39,
+          -width * 0.46,
           0,
           length * 0.16,
         ),
 
         cubic(
-          length,
-          0,
+          length, 0,
           0,
           0,
         ),
@@ -3706,41 +3734,20 @@ export function buildChar(
           length * 0.49,
           width * 0.48,
           180,
-          length * 0.17,
-          length * 0.15,
+          length * 0.18,
+          length * 0.16,
         ),
       ],
       {
-        gradient: {
-          type: "linear",
-
-          start: {
-            x: length * 0.18,
-            y: -width * 0.55,
-          },
-
-          end: {
-            x: length * 0.65,
-            y: width * 0.55,
-          },
-
-          stops: [
-            {
-              color: C.leafTop,
-              position: 0,
-            },
-
-            {
-              color: C.leaf,
-              position: 0.44,
-            },
-
-            {
-              color: C.leafDeep,
-              position: 1,
-            },
+        gradient: linear(
+          [length * 0.2, -width * 0.5],
+          [length * 0.65, width * 0.5],
+          [
+            [0, C.leafTop],
+            [0.46, C.leaf],
+            [1, C.leafDeep],
           ],
-        },
+        ),
       },
       {
         stroke: stroke(
@@ -3759,246 +3766,233 @@ export function buildChar(
           1, 0,
           0,
           0,
+          length * 0.17,
+        ),
+
+        cubic(
+          length * 0.48, 0.2,
+          0,
           length * 0.16,
         ),
 
         cubic(
-          length * 0.46,
-          0.15,
-          0,
-          length * 0.15,
-        ),
-
-        cubic(
-          length * 0.89,
-          0,
+          length * 0.91, 0,
           -3,
           length * 0.12,
           0,
         ),
       ],
-      C.vein,
-      0.73,
-      0.80,
+      C.leafVein,
+      0.85,
+      0.86,
     );
 
-    line(
-      `${id}-light`,
+    path(
+      `${id}-upper-surface`,
       id,
       0, 0,
       [
         cubic(
-          length * 0.17,
-          -width * 0.15,
-          -15,
+          length * 0.10, -0.2,
+          -28,
           0,
           length * 0.09,
         ),
 
         cubic(
-          length * 0.42,
-          -width * 0.31,
+          length * 0.39,
+          -width * 0.36,
           0,
-          length * 0.10,
+          length * 0.12,
         ),
 
         cubic(
-          length * 0.67,
-          -width * 0.16,
-          15,
-          length * 0.10,
+          length * 0.84, -0.4,
+          22,
+          length * 0.11,
           0,
         ),
+
+        cubic(
+          length * 0.43, -0.2,
+          180,
+          length * 0.13,
+        ),
       ],
-      C.vein,
-      W.fine,
-      0.48,
+      {
+        color: "#D0E6A5",
+      },
+      {
+        opacity: 0.28,
+      },
     );
   }
+
+  // Upper twig; the leaves fan upward in world space.
 
   line(
     "panda-bamboo-twig-upper",
     "panda-leaf-cluster",
     0, 0,
     [
-      cubic(0, 0, -63, 0, 3.0),
-      cubic(3, -6, -48, 3.0),
-      cubic(7, -10, -30, 3.0, 0),
+      cubic(0, 0, -72, 0, 4.2),
+      cubic(3, -8, -55, 4),
+      cubic(9, -14, -31, 3.6, 0),
     ],
     C.bambooInk,
-    1.3,
+    1.65,
   );
 
   leaf(
-    "panda-leaf-upper-a",
-    7, -10,
-    23, 9.5,
-    -82,
+    "panda-leaf-a",
+    9, -14,
+    29, 12,
+    -91,
     5,
-    8.0,
+    8,
   );
 
   leaf(
-    "panda-leaf-upper-b",
-    3, -6,
-    22, 10,
-    -35,
+    "panda-leaf-b",
+    5, -10,
+    30, 12,
+    -41,
     7,
-    -6.0,
+    -6.5,
   );
+
+  leaf(
+    "panda-leaf-c",
+    2, -5,
+    23, 10,
+    -138,
+    8,
+    5.4,
+  );
+
+  // Distal leaf branch.
+  // Direction is close to the stem axis, not toward the foot.
 
   line(
-    "panda-bamboo-twig-lower",
+    "panda-bamboo-twig-distal",
     "panda-leaf-cluster",
-    3, 0,
+    5, 0,
     [
-      cubic(0, 0, 58, 0, 2.8),
-      cubic(3, 6, 42, 2.8),
-      cubic(7, 8, 20, 2.8, 0),
+      cubic(0, 0, -20, 0, 3.2),
+      cubic(8, -3, -20, 3.2),
+      cubic(13, -5, -24, 3.0, 0),
     ],
     C.bambooInk,
-    1.25,
+    1.45,
   );
 
   leaf(
-    "panda-leaf-lower-a",
-    10, 8,
-    18, 8.5,
-    20,
+    "panda-leaf-d",
+    13, -3,
+    22, 10,
+    -18,
     4,
-    -6.2,
+    -5.8,
   );
 
-  leaf(
-    "panda-leaf-lower-b",
-    6, 6,
-    17, 7.8,
-    78,
-    6,
-    5.0,
-  );
-
-  // ==========================================================
+  // ========================================================
   // 25. Front gripping paw
   //
-  // All of these shapes are children of panda-paw-R,
-  // whose parent is panda-grip-R.
+  // Slightly larger than r5 to wrap the thicker bamboo.
+  // No complete contrasting cuff ring.
   //
-  // They are never independently translated or rotated.
-  //
-  // Draw order:
-  // rear finger -> bamboo -> front paw -> thumb -> creases.
-  //
-  // This is an explicit wrapping relationship.
-  // ==========================================================
-
-  const rightPaw = "panda-paw-R";
-
-  const rightPawPoints: Point[] = [
-    cubic(-2, -13.5, 0, 7.5),
-
-    cubic(
-      11.0, -8.0,
-      63,
-      6.6, 6.4,
-    ),
-
-    cubic(
-      13.8, 3.3,
-      108,
-      6.0, 6.0,
-    ),
-
-    cubic(
-      5.8, 12.9,
-      158,
-      6.2, 6.2,
-    ),
-
-    cubic(
-      -7.9, 12.0,
-      220,
-      6.5, 5.9,
-    ),
-
-    cubic(
-      -13.6, 2.0,
-      267,
-      6.3, 6.3,
-    ),
-
-    cubic(
-      -11.8, -7.8,
-      317,
-      5.4, 5.8,
-    ),
-  ];
+  // The thumb crosses the stem near its entry point.
+  // Rear lobe remains beneath the stem.
+  // ========================================================
 
   path(
     "panda-paw-R-front",
     rightPaw,
     0, 0,
-    rightPawPoints,
-    blackFur(28, 27),
+    [
+      cubic(-2, -14.1, 0, 7.8),
+
+      cubic(
+        11.4, -8.5,
+        63,
+        6.8, 6.5,
+      ),
+
+      cubic(
+        14.2, 3.4,
+        108,
+        6.2,
+      ),
+
+      cubic(
+        6.1, 13.2,
+        158,
+        6.3,
+      ),
+
+      cubic(
+        -8.2, 12.3,
+        220,
+        6.7, 6.0,
+      ),
+
+      cubic(
+        -14.0, 2.0,
+        267,
+        6.5,
+      ),
+
+      cubic(
+        -12.1, -8.1,
+        317,
+        5.6, 6.0,
+      ),
+    ],
+    {
+      gradient: radial(
+        [-5, -7],
+        23,
+        [
+          [0, C.coalTop],
+          [0.47, C.coal],
+          [1, C.coalDeep],
+        ],
+      ),
+    },
     {
       stroke: stroke(
-        W.inner,
-        C.ink,
+        0.95,
+        dark ? "#656D75" : "#30343A",
       ),
     },
   );
-
-  // A small thumb reaches across the stalk near the
-  // negative-X edge of the paw.
 
   path(
     "panda-paw-R-thumb",
     rightPaw,
     0, 0,
     [
-      cubic(
-        -13.3, -1.1,
-        -94,
-        3.0, 3.4,
-      ),
-
-      cubic(
-        -10.8, -9.2,
-        -28,
-        3.4, 3.7,
-      ),
-
-      cubic(
-        -4.1, -8.1,
-        62,
-        3.6, 3.8,
-      ),
-
-      cubic(
-        -3.6, 0.2,
-        111,
-        3.8, 3.6,
-      ),
-
-      cubic(
-        -8.4, 4.2,
-        188,
-        3.4, 3.2,
-      ),
+      cubic(-13.6, -0.8, -94, 3.2, 3.6),
+      cubic(-11.2, -10.1, -28, 3.6, 3.8),
+      cubic(-4.1, -9.0, 62, 3.8, 4.0),
+      cubic(-3.2, 0.8, 111, 4.0, 3.8),
+      cubic(-8.8, 5.2, 188, 3.6, 3.3),
     ],
     {
-      gradient: gradient(
-        "#60646A",
-        "#30343A",
-        12,
-        15,
-        "#45494F",
+      gradient: radial(
+        [-10, -7],
+        17,
+        [
+          [0, "#62666C"],
+          [0.52, "#45494F"],
+          [1, C.coalMid],
+        ],
       ),
     },
     {
       stroke: stroke(
-        0.8,
-        C.coalShadow,
+        0.72,
+        C.coalDeep,
       ),
     },
   );
@@ -4008,39 +4002,24 @@ export function buildChar(
     rightPaw,
     0, 0,
     [
-      cubic(-5.2, -7, 72, 0, 2.7),
-
-      cubic(
-        -3.6, -1,
-        95,
-        2.7,
-      ),
-
-      cubic(-6.3, 4.5, 136, 2.5, 0),
+      cubic(-5.2, -7.6, 72, 0, 2.8),
+      cubic(-3.5, -1, 95, 2.8),
+      cubic(-6.2, 5.0, 136, 2.5, 0),
     ],
     C.coalDeep,
-    0.9,
+    0.85,
     0.76,
   );
-
-  // Toe curves follow the rounded paw surface.
-  // No human glove outline.
 
   for (let i = 0; i < 2; i++) {
     line(
       `panda-paw-R-toe-${i}`,
       rightPaw,
-      5.1 + i * 4.0,
+      5.2 + i * 4.0,
       1.4,
       [
-        cubic(-1, -4.0, 65, 0, 1.9),
-
-        cubic(
-          0.5, 0,
-          90,
-          1.8,
-        ),
-
+        cubic(-1, -4, 65, 0, 1.9),
+        cubic(0.5, 0, 90, 1.8),
         cubic(-0.4, 3.8, 120, 1.6, 0),
       ],
       C.coalDeep,
@@ -4050,47 +4029,29 @@ export function buildChar(
   }
 
   softOval(
-    "panda-paw-R-light",
+    "panda-paw-R-highlight",
     rightPaw,
-    -0.8, -8.4,
-    16, 7,
+    -0.8, -8.6,
+    16, 7.5,
     C.coalLight,
-    0.27,
+    0.25,
     3.2,
     {
-      rotation: -9,
       clipBy: "panda-paw-R-front",
     },
   );
 
-  line(
-    "panda-paw-R-rim-light",
-    rightPaw,
-    0, 0,
-    [
-      cubic(-1.5, -10.5, 0, 0, 3.2),
-      cubic(5.5, -9, 28, 3.2),
-      cubic(9.5, -5, 52, 2.6, 0),
-    ],
-    C.coalLight,
-    1.1,
-    0.47,
-  );
-
-  // ==========================================================
-  // 26. Mouth contact occlusion
+  // ========================================================
+  // 26. Mouth contact
   //
-  // The stalk's edible end is solved from the actual
-  // animated mouth coordinate.
+  // Maintain the exact relationship between the bamboo tip
+  // and the animated mouth.
   //
-  // A short foreground lip restores the overlap at contact.
-  // The cut-face highlight disappears while it is inside
-  // the mouth, but the rest of the stalk remains visible.
-  // ==========================================================
+  // Hide the exposed cut-face during contact.
+  // A short foreground lip creates the biting overlap.
+  // ========================================================
 
-  const contact = (
-    f: number,
-  ): number =>
+  const contact = (f: number): number =>
     smootherstep(
       (
         clamp(lift(f), 0, 1) -
@@ -4103,18 +4064,12 @@ export function buildChar(
     "panda-jaw",
     0, 0,
     [
-      cubic(4.0, -0.3, 0, 0, 2.0),
-
-      cubic(
-        7.7, 0.5,
-        32,
-        2.0, 1.8,
-      ),
-
-      cubic(9.4, 3.2, 85, 1.8, 0),
+      cubic(3.8, -0.3, 0, 0, 2.4),
+      cubic(7.4, 0.6, 32, 2.4, 2.0),
+      cubic(9.7, 3.6, 85, 2.2, 0),
     ],
     C.mouthDeep,
-    1.35,
+    1.55,
     0,
   );
 
@@ -4124,7 +4079,7 @@ export function buildChar(
     (f) =>
       contact(f) *
       (
-        0.58 +
+        0.60 +
         0.36 * bite(f)
       ),
   );
@@ -4133,7 +4088,7 @@ export function buildChar(
     "panda-bamboo-tip",
     "opacity",
     (f) =>
-      1 - 0.96 * contact(f),
+      1 - 0.97 * contact(f),
   );
 
   tr(
@@ -4143,12 +4098,9 @@ export function buildChar(
       1 - contact(f),
   );
 
-  // ==========================================================
-  // 27. Main pose tracks
-  //
-  // No bamboo or right-paw transform tracks are generated.
-  // Only their common parent is animated.
-  // ==========================================================
+  // ========================================================
+  // 27. Main pose animation
+  // ========================================================
 
   animatePose(
     "panda-body",
@@ -4175,15 +4127,19 @@ export function buildChar(
     gripPose,
   );
 
-  // ==========================================================
-  // 28. Weight-dependent shadow
-  // ==========================================================
+  // ========================================================
+  // 28. Ground shadow follows the pelvis
+  //
+  // Broad shadow follows body mass.
+  // Foot-specific shadows have already been solved in
+  // section 08.
+  // ========================================================
 
   tr(
     "panda-shadow",
     "x",
     (f) =>
-      3.1 * rock(f),
+      pelvisX(f) * 0.72,
     0.005,
   );
 
@@ -4192,7 +4148,7 @@ export function buildChar(
     "scaleX",
     (f) =>
       1 +
-      0.045 * Math.abs(rock(f)) +
+      0.040 * Math.abs(rock(f)) +
       0.055 * squash(f),
     0.0005,
   );
@@ -4201,34 +4157,30 @@ export function buildChar(
     "panda-shadow",
     "scaleY",
     (f) =>
-      1 + 0.055 * squash(f),
+      1 +
+      0.05 * squash(f),
     0.0005,
   );
 
-  // ==========================================================
-  // 29. Ear and tail inertia
-  //
-  // The delayed difference between body poses produces
-  // follow-through rather than independent oscillation.
-  // ==========================================================
+  // ========================================================
+  // 29. Secondary motion
+  // ========================================================
 
   for (const [suffix, side] of SIDES) {
     const ear = `panda-ear-${suffix}`;
-
-    const lag =
-      side < 0 ? 5 : 7;
+    const lag = side < 0 ? 5 : 7;
 
     tr(
       ear,
       "rotation",
       (f) =>
         side * 7 +
-        11.0 *
+        10.0 *
           (
             rock(f - lag) -
             rock(f)
           ) +
-        side * 2.0 *
+        side * 2.3 *
           impulse(f - lag),
       0.012,
     );
@@ -4283,15 +4235,12 @@ export function buildChar(
     0.0005,
   );
 
-  // ==========================================================
-  // 30. Nose reaction
-  // ==========================================================
-
   tr(
     "panda-nose",
     "scaleX",
     (f) =>
-      1 + 0.026 * bite(f),
+      1 +
+      0.038 * bite(f),
     0.0005,
   );
 
@@ -4299,7 +4248,8 @@ export function buildChar(
     "panda-nose",
     "scaleY",
     (f) =>
-      1 - 0.025 * bite(f),
+      1 -
+      0.035 * bite(f),
     0.0005,
   );
 
@@ -4307,26 +4257,26 @@ export function buildChar(
     "panda-nose-light",
     "scaleX",
     (f) =>
-      1 + 0.026 * bite(f),
+      1 +
+      0.038 * bite(f),
     0.0005,
   );
 
-  // ==========================================================
-  // 31. Leaf follow-through
+  // ========================================================
+  // 30. Bamboo leaf inertia
   //
-  // Branch rotation and leaf rotation are local.
-  // Their origins remain attached to the rigid bamboo.
+  // The branch origin remains attached to the stalk.
+  // All leaf details share the same local transform.
   //
-  // Blade, vein and highlight are in the same leaf group.
-  // No independent vertex motion can separate their details.
-  // ==========================================================
+  // The longer leaves react slightly later to each bite.
+  // ========================================================
 
   tr(
     "panda-leaf-cluster",
     "rotation",
     (f) =>
-      6.0 * impulse(f - 4) +
-      11.0 *
+      5.6 * impulse(f - 4) +
+      10.5 *
         (
           lift(f - 4) -
           lift(f)
@@ -4335,9 +4285,7 @@ export function buildChar(
   );
 
   for (const leaf of leaves) {
-    const motion = (
-      f: number,
-    ): number =>
+    const motion = (f: number): number =>
       impulse(f - leaf.lag);
 
     tr(
@@ -4354,7 +4302,8 @@ export function buildChar(
       "scaleY",
       (f) =>
         1 -
-        0.055 * Math.abs(motion(f)),
+        0.045 *
+          Math.abs(motion(f)),
       0.0005,
     );
 
@@ -4363,17 +4312,18 @@ export function buildChar(
       "scaleX",
       (f) =>
         1 +
-        0.018 * Math.abs(motion(f)),
+        0.015 *
+          Math.abs(motion(f)),
       0.0005,
     );
   }
 
-  // ==========================================================
-  // 32. A restrained bite fragment
+  // ========================================================
+  // 31. Bite fragment
   //
-  // Brief contact accent, only during the two bites.
-  // The crumb starts at the solved mouth contact point.
-  // ==========================================================
+  // A very small accent emitted at each actual bite.
+  // It is invisible outside its short lifespan.
+  // ========================================================
 
   g(
     "panda-bite-fleck",
@@ -4389,17 +4339,17 @@ export function buildChar(
     "panda-bite-fleck",
     0, 0,
     [
-      cubic(-1.9, 0, -40, 0.8),
-      cubic(0, -1.3, 0, 1.0),
-      cubic(2.1, 0, 85, 0.8),
-      cubic(0, 1.3, 180, 1.0),
+      cubic(-2.2, 0, -40, 0.9),
+      cubic(0, -1.6, 0, 1.1),
+      cubic(2.3, 0, 85, 0.9),
+      cubic(0, 1.6, 180, 1.1),
     ],
     {
-      color: C.bambooTop,
+      color: C.bambooLight,
     },
   );
 
-  type Fleck = {
+  type FleckPose = {
     x: number;
     y: number;
     rotation: number;
@@ -4407,11 +4357,11 @@ export function buildChar(
     opacity: number;
   };
 
-  function fleckPose(f: number): Fleck {
+  function fleckPose(f: number): FleckPose {
     let start = -1;
 
     for (const s of [77, 195]) {
-      if (f >= s && f <= s + 13) {
+      if (f >= s && f <= s + 14) {
         start = s;
         break;
       }
@@ -4428,7 +4378,7 @@ export function buildChar(
     }
 
     const u = clamp(
-      (f - start) / 13,
+      (f - start) / 14,
       0,
       1,
     );
@@ -4436,25 +4386,29 @@ export function buildChar(
     const p = mouthContact(start);
 
     return {
-      x: p[0] + 9 * u,
+      x:
+        p[0] +
+        11 * u,
 
       y:
         p[1] -
-        5.0 * u +
-        9.0 * u * u,
+        5.4 * u +
+        9.5 * u * u,
 
-      rotation: 80 * u,
+      rotation:
+        85 * u,
 
       scale:
-        0.8 - 0.3 * u,
+        0.85 -
+        0.35 * u,
 
       opacity:
-        0.75 *
+        0.76 *
         smoothstep(u / 0.15) *
         (
           1 -
           smoothstep(
-            (u - 0.40) / 0.60,
+            (u - 0.38) / 0.62,
           )
         ),
     };
@@ -4499,50 +4453,35 @@ export function buildChar(
     (f) => fleckPose(f).opacity,
   );
 
-  // ==========================================================
-  // 33. Structural grip validation
+  // ========================================================
+  // 32. Structural grip invariants
   //
-  // The bamboo and right paw must remain static siblings
-  // under the same moving grip node.
-  //
-  // This invariant prevents the primary r4 regression.
-  // ==========================================================
+  // Bamboo and gripping paw must remain static siblings
+  // under panda-grip-R.
+  // ========================================================
 
-  const bambooGroup =
-    groupMap.get("panda-bamboo");
-
-  const rightPawGroup =
-    groupMap.get("panda-paw-R");
-
-  if (
-    !bambooGroup ||
-    !rightPawGroup ||
-    bambooGroup.parent !== "panda-grip-R" ||
-    rightPawGroup.parent !== "panda-grip-R"
-  ) {
-    throw new Error(
-      "Panda r5: bamboo and paw must share grip parent",
-    );
-  }
-
-  for (const group of [
-    bambooGroup,
-    rightPawGroup,
+  for (const id of [
+    "panda-bamboo",
+    "panda-paw-R",
   ]) {
+    const node = groupMap.get(id);
+
     if (
-      group.x !== 0 ||
-      group.y !== 0 ||
-      (group.rotation ?? 0) !== 0 ||
-      (group.scaleX ?? 1) !== 1 ||
-      (group.scaleY ?? 1) !== 1
+      !node ||
+      node.parent !== "panda-grip-R" ||
+      node.x !== 0 ||
+      node.y !== 0 ||
+      (node.rotation ?? 0) !== 0 ||
+      (node.scaleX ?? 1) !== 1 ||
+      (node.scaleY ?? 1) !== 1
     ) {
       throw new Error(
-        `Panda r5: non-identity grip child ${group.id}`,
+        `Panda r6: invalid rigid grip child ${id}`,
       );
     }
   }
 
-  const rigidProperties = new Set<Property>([
+  const rigidProps = new Set<Property>([
     "x",
     "y",
     "rotation",
@@ -4550,138 +4489,119 @@ export function buildChar(
     "scaleY",
   ]);
 
-  for (const track of tracks) {
+  for (const t of tracks) {
     if (
       (
-        track.target === "panda-bamboo" ||
-        track.target === "panda-paw-R"
+        t.target === "panda-bamboo" ||
+        t.target === "panda-paw-R"
       ) &&
-      rigidProperties.has(track.property)
+      rigidProps.has(t.property)
     ) {
       throw new Error(
-        "Panda r5: independent rigid grip animation",
+        "Panda r6: independent grip transform",
       );
     }
   }
 
-  // Check the continuous procedural contact solver
-  // throughout both contact plateaus.
+  // ========================================================
+  // 33. Procedural contact validation
   //
-  // This checks scene-space geometry, not runtime pixels.
+  // Check the full contact plateaus, not just one pose.
+  // Validate floor support in the same sampling pass.
+  //
+  // These are numerical scene-space checks. They do not
+  // replace actual Rive runtime visual inspection.
+  // ========================================================
 
-  for (
-    let f = 0;
-    f <= END;
-    f += 0.25
-  ) {
-    if (lift(f) < 0.999999) continue;
+  for (let f = 0; f <= END; f += 0.25) {
+    if (lift(f) >= 0.999999) {
+      const actual = transform(
+        [TIP, 0],
+        gripPose(f),
+      );
 
-    const p = transform(
-      [TIP, 0],
-      gripPose(f),
-    );
+      const target = mouthContact(f);
 
-    const target =
-      mouthContact(f);
+      const error = Math.hypot(
+        actual[0] - target[0],
+        actual[1] - target[1],
+      );
 
-    const error = Math.hypot(
-      p[0] - target[0],
-      p[1] - target[1],
-    );
+      if (error > 0.002) {
+        throw new Error(
+          `Panda r6: bamboo contact error at ${f}`,
+        );
+      }
+    }
 
-    if (error > 0.002) {
+    let grounded = false;
+
+    for (const [, side] of SIDES) {
+      const p = footPose(side, f);
+
+      const a = p.rotation * RAD;
+
+      const support = Math.hypot(
+        FOOT_RX * p.sx * Math.sin(a),
+        FOOT_RY * p.sy * Math.cos(a),
+      );
+
+      const bottom = p.y + support;
+
+      if (bottom > FLOOR + 0.001) {
+        throw new Error(
+          `Panda r6: foot penetrates floor at ${f}`,
+        );
+      }
+
+      if (Math.abs(bottom - FLOOR) < 0.001) {
+        grounded = true;
+      }
+    }
+
+    if (!grounded) {
       throw new Error(
-        `Panda r5: mouth contact error at ${f}`,
+        `Panda r6: no grounded support at ${f}`,
       );
     }
   }
 
-  // ==========================================================
-  // 34. Static pose synchronization
-  //
-  // All animated group/shape transforms are initialized
-  // to their exact frame-zero values.
-  //
-  // Vertex base geometry was already synchronized by
-  // animateContour().
-  // ==========================================================
-
-  for (const track of tracks) {
-    if (track.target.includes("#")) {
-      continue;
-    }
-
-    const node =
-      groupMap.get(track.target) ??
-      shapeMap.get(track.target);
-
-    const value =
-      track.keyframes[0]?.value;
-
-    if (!node || value === undefined) {
-      continue;
-    }
-
-    switch (track.property) {
-      case "x":
-        node.x = value;
-        break;
-
-      case "y":
-        node.y = value;
-        break;
-
-      case "rotation":
-        node.rotation = value;
-        break;
-
-      case "scaleX":
-        node.scaleX = value;
-        break;
-
-      case "scaleY":
-        node.scaleY = value;
-        break;
-
-      case "opacity":
-        node.opacity = value;
-        break;
-    }
-  }
-
-  // ==========================================================
-  // 35. Geometry validation
-  // ==========================================================
+  // ========================================================
+  // 34. Final scene validation
+  // ========================================================
 
   const validParents = new Set<string>([
     "root",
-    ...groups.map((g) => g.id),
-    ...(scene.bones ?? []).map((b) => b.id),
+    ...groups.map((node) => node.id),
+    ...(scene.bones ?? []).map((bone) => bone.id),
   ]);
 
   function finite(
-    v: number | undefined,
+    value: number | undefined,
     label: string,
   ): void {
     if (
-      v !== undefined &&
-      !Number.isFinite(v)
+      value !== undefined &&
+      !Number.isFinite(value)
     ) {
       throw new Error(
-        `Panda r5: non-finite ${label}`,
+        `Panda r6: non-finite ${label}`,
       );
     }
   }
 
   function positive(
-    v: number | undefined,
+    value: number | undefined,
     label: string,
   ): void {
-    finite(v, label);
+    finite(value, label);
 
-    if (v !== undefined && v <= 0) {
+    if (
+      value !== undefined &&
+      value <= 0
+    ) {
       throw new Error(
-        `Panda r5: invalid positive value ${label}`,
+        `Panda r6: non-positive ${label}`,
       );
     }
   }
@@ -4720,7 +4640,7 @@ export function buildChar(
       )
     ) {
       throw new Error(
-        `Panda r5: invalid opacity ${node.id}`,
+        `Panda r6: invalid opacity ${node.id}`,
       );
     }
 
@@ -4729,13 +4649,13 @@ export function buildChar(
       !validParents.has(node.parent)
     ) {
       throw new Error(
-        `Panda r5: invalid parent ${node.id}`,
+        `Panda r6: unknown parent ${node.id}`,
       );
     }
 
     if (node.parent === node.id) {
       throw new Error(
-        `Panda r5: cyclic parent ${node.id}`,
+        `Panda r6: cyclic parent ${node.id}`,
       );
     }
 
@@ -4744,7 +4664,7 @@ export function buildChar(
       !shapeMap.has(node.clipBy)
     ) {
       throw new Error(
-        `Panda r5: missing clip ${node.id}`,
+        `Panda r6: missing clip ${node.id}`,
       );
     }
   }
@@ -4766,29 +4686,29 @@ export function buildChar(
     const fill = shape.fill;
 
     if (fill?.feather) {
-      const feather = fill.feather;
+      const f = fill.feather;
 
       finite(
-        feather.strength,
+        f.strength,
         `${shape.id}.feather.strength`,
       );
 
       finite(
-        feather.offsetX,
+        f.offsetX,
         `${shape.id}.feather.offsetX`,
       );
 
       finite(
-        feather.offsetY,
+        f.offsetY,
         `${shape.id}.feather.offsetY`,
       );
 
       if (
-        feather.strength !== undefined &&
-        feather.strength < 0
+        f.strength !== undefined &&
+        f.strength < 0
       ) {
         throw new Error(
-          `Panda r5: negative feather ${shape.id}`,
+          `Panda r6: negative feather ${shape.id}`,
         );
       }
     }
@@ -4798,7 +4718,7 @@ export function buildChar(
 
       if (grad.stops.length < 2) {
         throw new Error(
-          `Panda r5: insufficient gradient stops ${shape.id}`,
+          `Panda r6: invalid gradient ${shape.id}`,
         );
       }
 
@@ -4840,7 +4760,7 @@ export function buildChar(
           p < previous
         ) {
           throw new Error(
-            `Panda r5: invalid gradient ${shape.id}`,
+            `Panda r6: invalid gradient stop ${shape.id}`,
           );
         }
 
@@ -4854,7 +4774,7 @@ export function buildChar(
         shape.height === undefined
       ) {
         throw new Error(
-          `Panda r5: missing ellipse size ${shape.id}`,
+          `Panda r6: missing ellipse size ${shape.id}`,
         );
       }
 
@@ -4869,19 +4789,19 @@ export function buildChar(
       );
     }
 
-    if (shape.type !== "polygon") {
-      continue;
-    }
+    if (shape.type !== "polygon") continue;
 
-    const minimum =
-      shape.closed === false ? 2 : 3;
+    const min =
+      shape.closed === false
+        ? 2
+        : 3;
 
     if (
       !shape.points ||
-      shape.points.length < minimum
+      shape.points.length < min
     ) {
       throw new Error(
-        `Panda r5: incomplete path ${shape.id}`,
+        `Panda r6: incomplete path ${shape.id}`,
       );
     }
 
@@ -4902,7 +4822,7 @@ export function buildChar(
         p.cubic.inRotation !== undefined
       ) {
         throw new Error(
-          `Panda r5: invalid cubic ${shape.id}`,
+          `Panda r6: invalid cubic ${shape.id}`,
         );
       }
 
@@ -4911,7 +4831,7 @@ export function buildChar(
         `${shape.id}.cubic.rotation`,
       );
 
-      const [a, b] = handleLengths(p);
+      const [a, b] = handles(p);
 
       if (
         !Number.isFinite(a) ||
@@ -4920,49 +4840,49 @@ export function buildChar(
         b < 0
       ) {
         throw new Error(
-          `Panda r5: invalid handle ${shape.id}`,
+          `Panda r6: invalid cubic handle ${shape.id}`,
         );
       }
     }
   }
 
-  // ==========================================================
-  // 36. Animation validation
+  // ========================================================
+  // 35. Vertex and track compatibility
   //
-  // Match the actual writer vertex classification.
-  // Never emit inDistance/outDistance for mirrored vertices.
-  // ==========================================================
+  // Classify the exact base vertex emitted into the file.
+  // Equal incoming/outgoing handles => mirrored.
+  //
+  // No detached cubic properties are emitted.
+  // ========================================================
 
-  const mirroredProperties =
-    new Set<Property>([
-      "x",
-      "y",
-      "rotation",
-      "distance",
-    ]);
+  const mirroredProps = new Set<Property>([
+    "x",
+    "y",
+    "rotation",
+    "distance",
+  ]);
 
-  const asymmetricProperties =
-    new Set<Property>([
-      "x",
-      "y",
-      "rotation",
-      "inDistance",
-      "outDistance",
-    ]);
+  const asymmetricProps = new Set<Property>([
+    "x",
+    "y",
+    "rotation",
+    "inDistance",
+    "outDistance",
+  ]);
 
-  const usedTracks = new Set<string>();
+  const trackIds = new Set<string>();
 
   for (const track of tracks) {
-    const identity =
+    const key =
       `${track.target}:${track.property}`;
 
-    if (usedTracks.has(identity)) {
+    if (trackIds.has(key)) {
       throw new Error(
-        `Panda r5: duplicate track ${identity}`,
+        `Panda r6: duplicate track ${key}`,
       );
     }
 
-    usedTracks.add(identity);
+    trackIds.add(key);
 
     if (track.target.includes("#")) {
       const match =
@@ -4972,49 +4892,49 @@ export function buildChar(
 
       if (!match) {
         throw new Error(
-          `Panda r5: invalid vertex ${track.target}`,
+          `Panda r6: invalid vertex target ${track.target}`,
         );
       }
 
-      const p =
-        shapeMap.get(
-          match[1]!,
-        )?.points?.[
+      const point =
+        shapeMap.get(match[1]!)?.points?.[
           Number(match[2])
         ];
 
       if (
-        !p?.cubic ||
-        p.cubic.inRotation !== undefined
+        !point?.cubic ||
+        point.cubic.inRotation !== undefined
       ) {
         throw new Error(
-          `Panda r5: missing cubic ${track.target}`,
+          `Panda r6: missing cubic ${track.target}`,
         );
       }
 
       const allowed =
-        isMirrored(p)
-          ? mirroredProperties
-          : asymmetricProperties;
+        mirrored(point)
+          ? mirroredProps
+          : asymmetricProps;
 
       if (!allowed.has(track.property)) {
         throw new Error(
-          `Panda r5: unsupported property ${identity}`,
+          `Panda r6: unsupported vertex property ${key}`,
         );
       }
     } else if (!ids.has(track.target)) {
       throw new Error(
-        `Panda r5: unknown target ${identity}`,
+        `Panda r6: unknown target ${key}`,
       );
     }
 
-    const keys = track.keyframes;
+    const first = track.keyframes[0];
 
-    const first = keys[0];
-    const last = keys[keys.length - 1];
+    const last =
+      track.keyframes[
+        track.keyframes.length - 1
+      ];
 
     if (
-      keys.length < 2 ||
+      track.keyframes.length < 2 ||
       !first ||
       !last ||
       first.frame !== 0 ||
@@ -5022,36 +4942,39 @@ export function buildChar(
       first.value !== last.value
     ) {
       throw new Error(
-        `Panda r5: discontinuous loop ${identity}`,
+        `Panda r6: loop discontinuity ${key}`,
       );
     }
 
-    let previousFrame = -1;
+    let previous = -1;
 
-    for (const key of keys) {
-      const v = key.value;
+    for (const k of track.keyframes) {
+      const v = k.value;
 
       if (
-        !Number.isInteger(key.frame) ||
-        key.frame <= previousFrame ||
-        key.frame < 0 ||
-        key.frame > duration ||
+        !Number.isInteger(k.frame) ||
+        k.frame <= previous ||
+        k.frame < 0 ||
+        k.frame > duration ||
         v === undefined ||
         !Number.isFinite(v)
       ) {
         throw new Error(
-          `Panda r5: invalid keyframe ${identity}`,
+          `Panda r6: invalid keyframe ${key}`,
         );
       }
 
-      previousFrame = key.frame;
+      previous = k.frame;
 
       if (
         track.property === "opacity" &&
-        (v < 0 || v > 1)
+        (
+          v < 0 ||
+          v > 1
+        )
       ) {
         throw new Error(
-          `Panda r5: invalid opacity ${identity}`,
+          `Panda r6: opacity out of range ${key}`,
         );
       }
 
@@ -5063,7 +4986,7 @@ export function buildChar(
         v <= 0
       ) {
         throw new Error(
-          `Panda r5: invalid scale ${identity}`,
+          `Panda r6: invalid scale ${key}`,
         );
       }
 
@@ -5071,36 +4994,40 @@ export function buildChar(
         (
           track.property === "distance" ||
           track.property === "inDistance" ||
-          track.property === "outDistance" ||
-          track.property === "radius"
+          track.property === "outDistance"
         ) &&
         v < 0
       ) {
         throw new Error(
-          `Panda r5: negative handle ${identity}`,
+          `Panda r6: negative handle ${key}`,
         );
       }
     }
   }
 
-  // ==========================================================
-  // 37. Register idle animation
+  // ========================================================
+  // 36. Register animation
   //
-  // Existing public contract remains unchanged.
+  // Nominal duration: 288 frames / 60 fps = 4.8 seconds.
   //
-  // r5 visual targets:
-  // - Both eyes remain unobstructed.
-  // - Bamboo is visible on both sides of the gripping paw.
-  // - Right paw and bamboo cannot drift independently.
-  // - Left paw is readable above the hind foot.
-  // - The body visibly rolls from anticipation into a bite.
-  // - Head and ears follow with a controlled delay.
-  // - Feet remain grounded.
-  // - Blinks use actual aperture clipping.
-  // - Two distinct bites and a continuous return to idle.
+  // r6 acceptance targets:
   //
-  // Final visual scoring requires runtime rendering.
-  // ==========================================================
+  // - Larger bamboo visible on both sides of the paw.
+  // - Foliage above the hind-foot pads.
+  // - Bamboo and paw retain a rigid shared transform.
+  // - First bite remains centered around frame 72.
+  // - Pelvis and both feet react to weight transfer.
+  // - At least one foot remains grounded.
+  // - Loaded foot visibly compresses.
+  // - Unloaded foot visibly releases and lifts.
+  // - Belly has a diffuse key light, cool form shadow,
+  //   chest contact shadow and seated occlusion.
+  // - No unnecessary cuff rings.
+  // - Preserve natural clipped eyelids.
+  //
+  // These targets require actual runtime verification
+  // before assigning a passing visual score.
+  // ========================================================
 
   animations.push({
     name: "idle",
