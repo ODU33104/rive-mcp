@@ -1,74 +1,136 @@
-// rive-mcp — dino v2.1
+// rive-mcp — dino v3.1
 // Original vector character: a sleepy baby dinosaur.
 //
 // ============================================================
-// 修正内容
+// 頂点プロパティの互換性修正
 // ============================================================
 //
-// GitHub 接続で以下のファイルを取得・確認した。
+// GitHub 接続で以下のファイルを再取得して確認した。
 //
 // Repository: ODU33104/rive-mcp
 // Branch: chars-wip
 //
-// src/chars/dino.ts
-// SHA: ce7ccc8f1a91099947c3b1f6cca1c0230c9e896a
-//
 // src/rivWriter.ts
-// SHA: d5d4a170bb6f933c20010962b96a788f613e0d70
+// Blob: d5d4a170bb6f933c20010962b96a788f613e0d70
 //
-// 【原因】
+// src/chars/dino.ts
+// Blob: 0a134466c80c8a004c5d278f1721779d8458c93c
 //
-// 前回の vertexTrack() が生成していた頂点ID:
+// GitHub 上の dino.ts はまだ v2.1 だったため、
+// 今回は会話中で提示した v3 を修正対象とする。
 //
-//   dino-tail-main#p0
+// ============================================================
+// エラーの原因
+// ============================================================
 //
-// rivWriter.ts の1348〜1351行付近では、
-// polygon の頂点IDを以下の形式で登録している。
+// rivWriter.ts の VERTEX_TYPE_PROPS は以下の定義。
 //
-//   const subpaths = s.subpaths ??
-//     (s.points ? [{ closed: s.closed, points: s.points }] : []);
+// StraightVertex:
+//   x, y, radius
 //
-//   const vertexKey =
-//     `${s.id}#p${subpathIndex}_${pointIndex}`;
+// CubicMirroredVertex:
+//   x, y, rotation, distance
 //
-// したがって、ShapeSpec.points を直接指定した単一パスでは、
-// subpathIndex は必ず 0 になる。
+// CubicAsymmetricVertex:
+//   x, y, rotation, inDistance, outDistance
 //
-// 正しい頂点ID:
+// CubicDetachedVertex:
+//   x, y, inRotation, inDistance, outRotation, outDistance
 //
-//   dino-tail-main#p0_0
-//   dino-tail-main#p0_1
-//   dino-tail-main#p0_2
+// 問題は、writer が cubic.distance の有無だけで
+// Mirrored / Asymmetric を判定していないことにある。
 //
-// 【修正】
+// writer の実際の判定:
 //
-// 1. vertexTrack() のターゲット生成を
-//    `${id(name)}#p${subpathIndex}_${pointIndex}`
-//    に変更。
+//   const inDistance =
+//     p.cubic.inDistance ?? p.cubic.distance ?? 0;
 //
-// 2. subpathIndex のデフォルト値を 0 に設定。
+//   const outDistance =
+//     p.cubic.outDistance ?? p.cubic.distance ?? 0;
 //
-// 3. 頂点トラック生成時に対象シェイプの存在、
-//    polygon 型、サブパス番号、頂点番号を検証。
+//   if (p.cubic.inRotation !== undefined) {
+//     // CubicDetachedVertex
+//   } else if (inDistance === outDistance) {
+//     // CubicMirroredVertex
+//   } else {
+//     // CubicAsymmetricVertex
+//   }
 //
-// 4. 全トラックの最終検証にも頂点IDの照合を追加。
-//    不正な参照を .riv 生成前に検出する。
+// つまり、inDistance と outDistance を明示していても、
+// 両者の値が等しければ CubicMirroredVertex になる。
 //
-// 5. 尻尾本体、尻尾の影、尻尾のハイライト、口腔の
-//    全頂点トラックに共通の修正を適用。
+// v3 の eye aperture では開眼時に左右の頂点の
+// inDistance と outDistance が等しくなる。
 //
-// 【確認事項】
+// このため writer は該当頂点を Mirrored として生成するが、
+// v3 は inDistance / outDistance トラックを生成していた。
 //
-// GitHub上の dino.ts は前回提示した v2 より古く、
-// 頂点アニメーションを含まない初版だった。
-// このため、今回の置換コードは会話中の v2 を基に、
-// rivWriter.ts の実際の頂点登録仕様に合わせて修正した。
+// 該当する可能性が高い頂点:
 //
-// キャラクターの基本形状、配色、アニメーション構造は維持。
-// コードは読みやすさと重複削減のため整理している。
+//   dino-eye-far-clip#p0_1
+//   dino-eye-far-clip#p0_3
+//   dino-eye-far-outline#p0_1
+//   dino-eye-far-outline#p0_3
+//   dino-eye-near-clip#p0_1
+//   dino-eye-near-clip#p0_3
+//   dino-eye-near-outline#p0_1
+//   dino-eye-near-outline#p0_3
 //
-// 修正後の tsc および .riv 生成・ランタイム描画は未実施。
-// GitHubへの書き込みも実施していない。
+// 実際のエラーに含まれる target が省略されているため、
+// 最初に失敗した頂点の特定まではできない。
+// ただし、上記の型不一致はコード上で確認できる。
+//
+// ============================================================
+// v3.1 の修正方針
+// ============================================================
+//
+// 1. writer と同じ classifyVertex() を実装する。
+//
+// 2. 全アニメーションサンプルを先に生成し、
+//    その頂点に必要なハンドル構造を判定する。
+//
+// 3. 全フレームで左右のハンドル長が同じ場合は
+//    MirroredVertex として distance をアニメーションする。
+//
+// 4. 途中で左右のハンドル長が異なる場合は
+//    AsymmetricVertex として扱う。
+//
+//    初期フレームで左右のハンドル長が一致する場合のみ、
+//    片方に 0.0001 の微小差を与える。
+//
+//    これにより writer が初期頂点を Mirrored として
+//    誤分類することを防ぐ。
+//
+//    微小差は初期フレームと最終フレームの両方に適用。
+//    視覚上の影響を最小限にするための実装上の判断。
+//
+// 5. 最初に確定した頂点型を全フレームで維持する。
+//    頂点型自体をアニメーション途中で変更しない。
+//
+// 6. 静止時の頂点データとフレーム0の値を同期する。
+//
+// 7. 全トラックの生成後、最終的な ShapeSpec を使って
+//    writer と同一の許可リストで再検証する。
+//
+// 8. 頂点IDは前回修正した形式を維持する。
+//
+//      <shapeId>#p<subpathIndex>_<pointIndex>
+//
+// 9. v3 のキャラクター形状、配色、まぶた、口腔、舌、
+//    尻尾の変形、足踏みの演出を維持する。
+//
+// ============================================================
+// 検証上の注意
+// ============================================================
+//
+// ・writer の実際の頂点分類と許可リストは確認済み。
+// ・以下は v3 の完全置換用コード。
+// ・重複コードと長いコメントを整理している。
+// ・今回の修正後の tsc、createRiv、ランタイム描画は未実施。
+// ・コード内の事前検証は writer の頂点型判定を再現するが、
+//   実際の .riv 生成試験を代替するものではない。
+// ・GitHub への書き込みは実施していない。
+//
 // ============================================================
 
 import type {
@@ -91,15 +153,41 @@ type Easing = NonNullable<
 
 type Key = [number, number, Easing?];
 
-type CubicPoint = [
+type Vec = {
+  x: number;
+  y: number;
+};
+
+type CP = [
   x: number,
   y: number,
   rotation: number,
   distance: number
 ];
 
+type VertexType =
+  | "StraightVertex"
+  | "CubicMirroredVertex"
+  | "CubicAsymmetricVertex"
+  | "CubicDetachedVertex";
+
+type VertexProperty =
+  | "x"
+  | "y"
+  | "radius"
+  | "rotation"
+  | "distance"
+  | "inRotation"
+  | "outRotation"
+  | "inDistance"
+  | "outDistance";
+
 const END = 288;
 const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+
+// Ensure an asymmetric vertex remains asymmetric when serialized.
+const ASYMMETRY_EPSILON = 0.0001;
 
 const SOFT: Easing = [0.42, 0, 0.58, 1];
 const LIFT: Easing = [0.18, 0.72, 0.32, 1];
@@ -109,12 +197,61 @@ const CLOSE: Easing = [0.55, 0, 0.82, 0.45];
 const OPEN: Easing = [0.16, 0.72, 0.34, 1];
 const SLEEPY: Easing = [0.45, 0.02, 0.62, 1];
 
+// Identical to rivWriter.ts, with x/y included explicitly.
+const VERTEX_TYPE_PROPS: Record<
+  VertexType,
+  readonly VertexProperty[]
+> = {
+  StraightVertex: [
+    "x",
+    "y",
+    "radius"
+  ],
+
+  CubicMirroredVertex: [
+    "x",
+    "y",
+    "rotation",
+    "distance"
+  ],
+
+  CubicAsymmetricVertex: [
+    "x",
+    "y",
+    "rotation",
+    "inDistance",
+    "outDistance"
+  ],
+
+  CubicDetachedVertex: [
+    "x",
+    "y",
+    "inRotation",
+    "inDistance",
+    "outRotation",
+    "outDistance"
+  ]
+};
+
 function clamp(
   value: number,
   min: number,
   max: number
 ): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function lerp(
+  a: number,
+  b: number,
+  t: number
+): number {
+  return a + (b - a) * t;
+}
+
+function smoothstep(t: number): number {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
 }
 
 function mix(
@@ -133,7 +270,7 @@ function mix(
   const bb = parse(b);
 
   return "#" + aa.map((v, i) =>
-    Math.round(v + (bb[i] - v) * t)
+    Math.round(lerp(v, bb[i], t))
       .toString(16)
       .padStart(2, "0")
   ).join("");
@@ -148,7 +285,10 @@ function smooth(
   return {
     x,
     y,
-    cubic: { rotation, distance }
+    cubic: {
+      rotation,
+      distance
+    }
   };
 }
 
@@ -170,12 +310,34 @@ function curve(
   };
 }
 
-function points(
-  ...vertices: CubicPoint[]
-): Point[] {
+function points(...vertices: CP[]): Point[] {
   return vertices.map(
     ([x, y, r, d]) => smooth(x, y, r, d)
   );
+}
+
+function clonePoint(p: Point): Point {
+  return {
+    ...p,
+    ...(p.cubic
+      ? { cubic: { ...p.cubic } }
+      : {})
+  };
+}
+
+function rotate(
+  x: number,
+  y: number,
+  angle: number
+): Vec {
+  const a = angle * DEG;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+
+  return {
+    x: x * c - y * s,
+    y: x * s + y * c
+  };
 }
 
 function gradient(
@@ -208,6 +370,427 @@ function gradient(
   };
 }
 
+// ============================================================
+// Vertex classification: must match rivWriter.ts exactly.
+// ============================================================
+
+function getDistances(p: Point): {
+  inDistance: number;
+  outDistance: number;
+} {
+  return {
+    inDistance:
+      p.cubic?.inDistance ??
+      p.cubic?.distance ??
+      0,
+
+    outDistance:
+      p.cubic?.outDistance ??
+      p.cubic?.distance ??
+      0
+  };
+}
+
+function classifyVertex(p: Point): VertexType {
+  if (!p.cubic) {
+    return "StraightVertex";
+  }
+
+  if (p.cubic.inRotation !== undefined) {
+    return "CubicDetachedVertex";
+  }
+
+  const {
+    inDistance,
+    outDistance
+  } = getDistances(p);
+
+  // IMPORTANT:
+  // Do not classify using cubic.distance !== undefined.
+  // The writer compares the resolved handle lengths.
+  return inDistance === outDistance
+    ? "CubicMirroredVertex"
+    : "CubicAsymmetricVertex";
+}
+
+function supportsVertexProperty(
+  p: Point,
+  property: TrackSpec["property"]
+): boolean {
+  const allowed: readonly string[] =
+    VERTEX_TYPE_PROPS[classifyVertex(p)];
+
+  return allowed.includes(property);
+}
+
+// Determine the vertex structure required by the entire
+// animation, rather than only by frame zero.
+function requiredVertexType(
+  samples: Point[]
+): VertexType {
+  if (samples.length === 0) {
+    throw new Error("dino: empty vertex samples");
+  }
+
+  const hasCubic = samples.some(
+    p => p.cubic !== undefined
+  );
+
+  if (!hasCubic) {
+    return "StraightVertex";
+  }
+
+  if (samples.some(p => !p.cubic)) {
+    throw new Error(
+      "dino: cannot animate straight/cubic vertex type changes"
+    );
+  }
+
+  if (
+    samples.some(
+      p => p.cubic?.inRotation !== undefined
+    )
+  ) {
+    return "CubicDetachedVertex";
+  }
+
+  const asymmetric = samples.some(p => {
+    const d = getDistances(p);
+
+    return d.inDistance !== d.outDistance;
+  });
+
+  return asymmetric
+    ? "CubicAsymmetricVertex"
+    : "CubicMirroredVertex";
+}
+
+// Normalize a vertex into a representation which is guaranteed
+// to use the requested writer type at serialization time.
+//
+// For asymmetric vertices, the initial distances MUST differ.
+// Later keyframes may legally contain equal distances because
+// the serialized Rive vertex type has already been established.
+function normalizeVertex(
+  source: Point,
+  type: VertexType,
+  forceInitialType: boolean
+): Point {
+  const p = clonePoint(source);
+
+  if (type === "StraightVertex") {
+    return {
+      x: p.x,
+      y: p.y,
+      ...(p.radius !== undefined
+        ? { radius: p.radius }
+        : {})
+    };
+  }
+
+  if (!p.cubic) {
+    throw new Error(
+      `dino: missing cubic data for '${type}'`
+    );
+  }
+
+  const rotation = p.cubic.rotation;
+
+  let {
+    inDistance,
+    outDistance
+  } = getDistances(p);
+
+  if (
+    !Number.isFinite(rotation) ||
+    !Number.isFinite(inDistance) ||
+    !Number.isFinite(outDistance) ||
+    inDistance < 0 ||
+    outDistance < 0
+  ) {
+    throw new Error(
+      "dino: invalid cubic handle values"
+    );
+  }
+
+  switch (type) {
+    case "CubicMirroredVertex": {
+      if (inDistance !== outDistance) {
+        throw new Error(
+          "dino: asymmetric sample cannot use mirrored vertex"
+        );
+      }
+
+      return {
+        x: p.x,
+        y: p.y,
+        cubic: {
+          rotation,
+          distance: inDistance
+        }
+      };
+    }
+
+    case "CubicAsymmetricVertex": {
+      // This is the main v3.1 fix.
+      //
+      // At frame zero, equal in/out distances would make
+      // rivWriter.ts emit CubicMirroredVertex.
+      //
+      // A negligible difference keeps the actual vertex type
+      // compatible with the inDistance/outDistance tracks.
+      if (
+        forceInitialType &&
+        inDistance === outDistance
+      ) {
+        outDistance += ASYMMETRY_EPSILON;
+      }
+
+      return {
+        x: p.x,
+        y: p.y,
+        cubic: {
+          rotation,
+          inDistance,
+          outDistance
+        }
+      };
+    }
+
+    case "CubicDetachedVertex": {
+      return {
+        x: p.x,
+        y: p.y,
+        cubic: {
+          rotation,
+
+          // Detached handles use independent angles.
+          inRotation:
+            p.cubic.inRotation ??
+            rotation + 180,
+
+          inDistance,
+          outDistance
+        }
+      };
+    }
+  }
+}
+
+function getVertexValue(
+  p: Point,
+  property: VertexProperty
+): number {
+  const distances = getDistances(p);
+
+  switch (property) {
+    case "x":
+      return p.x;
+
+    case "y":
+      return p.y;
+
+    case "radius":
+      return p.radius ?? 0;
+
+    case "rotation":
+    case "outRotation":
+      return p.cubic?.rotation ?? 0;
+
+    case "inRotation":
+      return (
+        p.cubic?.inRotation ??
+        (p.cubic?.rotation ?? 0) + 180
+      );
+
+    case "distance":
+      return distances.inDistance;
+
+    case "inDistance":
+      return distances.inDistance;
+
+    case "outDistance":
+      return distances.outDistance;
+  }
+}
+
+function setVertexValue(
+  p: Point,
+  property: VertexProperty,
+  value: number
+): void {
+  switch (property) {
+    case "x":
+      p.x = value;
+      return;
+
+    case "y":
+      p.y = value;
+      return;
+
+    case "radius":
+      p.radius = value;
+      return;
+  }
+
+  if (!p.cubic) {
+    throw new Error(
+      `dino: '${property}' requires a cubic vertex`
+    );
+  }
+
+  switch (property) {
+    case "rotation":
+    case "outRotation":
+      p.cubic.rotation = value;
+      return;
+
+    case "inRotation":
+      p.cubic.inRotation = value;
+      return;
+
+    case "distance":
+      p.cubic.distance = value;
+      return;
+
+    case "inDistance":
+      p.cubic.inDistance = value;
+      return;
+
+    case "outDistance":
+      p.cubic.outDistance = value;
+      return;
+  }
+}
+
+function unwrapAngle(
+  angle: number,
+  previous: number
+): number {
+  let result = angle;
+
+  while (result - previous > 180) {
+    result -= 360;
+  }
+
+  while (result - previous < -180) {
+    result += 360;
+  }
+
+  return result;
+}
+
+// ============================================================
+// Timing helpers
+// ============================================================
+
+function cubicBezier(
+  t: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const u = clamp(t, 0, 1);
+
+  if (u === 0 || u === 1) {
+    return u;
+  }
+
+  const bezier = (
+    s: number,
+    a: number,
+    b: number
+  ): number => {
+    const q = 1 - s;
+
+    return (
+      3 * q * q * s * a +
+      3 * q * s * s * b +
+      s * s * s
+    );
+  };
+
+  let lo = 0;
+  let hi = 1;
+
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) * 0.5;
+
+    if (bezier(mid, x1, x2) < u) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+
+  return bezier(
+    (lo + hi) * 0.5,
+    y1,
+    y2
+  );
+}
+
+function easingValue(
+  t: number,
+  easing: Easing = SOFT
+): number {
+  const u = clamp(t, 0, 1);
+
+  if (Array.isArray(easing)) {
+    return cubicBezier(
+      u,
+      easing[0],
+      easing[1],
+      easing[2],
+      easing[3]
+    );
+  }
+
+  switch (easing) {
+    case "linear":
+      return u;
+
+    case "hold":
+      return u >= 1 ? 1 : 0;
+
+    case "ease-in":
+      return u * u;
+
+    case "ease-out":
+      return 1 - (1 - u) * (1 - u);
+
+    default:
+      return smoothstep(u);
+  }
+}
+
+function sampleKeys(
+  keys: Key[],
+  f: number
+): number {
+  if (f <= keys[0][0]) {
+    return keys[0][1];
+  }
+
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+
+    if (f <= b[0]) {
+      const t = (f - a[0]) / (b[0] - a[0]);
+
+      return lerp(
+        a[1],
+        b[1],
+        easingValue(t, a[2] ?? SOFT)
+      );
+    }
+  }
+
+  return keys[keys.length - 1][1];
+}
+
 export function buildChar(
   scene: SceneSpec,
   pal: Record<string, string>,
@@ -217,15 +800,23 @@ export function buildChar(
   const shapes = (scene.shapes ??= []);
   const groups = (scene.groups ??= []);
   const animations = (scene.animations ??= []);
+
   const tracks: TrackSpec[] = [];
 
   const localShapes = new Map<string, ShapeSpec>();
   const localGroups = new Map<string, Group>();
 
+  const trackRegistry = new Set<string>();
+
+  // Record the intended serialized vertex type for every
+  // animated vertex. Validate again after static normalization.
+  const animatedVertexTypes =
+    new Map<string, VertexType>();
+
   void pal;
 
   // ==========================================================
-  // 01. Art direction
+  // 01. Art-directed palette
   // ==========================================================
 
   const C = {
@@ -250,17 +841,20 @@ export function buildChar(
     plateShade: "#D4865B",
 
     blush: "#F29A8D",
-    blushLight: "#FFC0A9",
+    blushLight: "#FFD0AC",
+    blushWarm: "#F5B09A",
 
     mouthDeep: "#392B38",
-    mouth: "#603D49",
-    throat: "#83515E",
+    mouth: "#653D49",
+    throat: "#975B69",
 
     tongue: "#E9939E",
-    tongueLight: "#FFC0C0",
+    tongueLight: "#FFD0C5",
+    tongueShade: "#C96D83",
 
     sclera: "#FFFCEB",
     scleraShade: "#E8E9CC",
+
     iris: "#50774D",
     irisLight: "#A5CC7F",
     pupil: "#203133",
@@ -284,14 +878,22 @@ export function buildChar(
   const id = (name: string): string =>
     `dino-${name}`;
 
-  function registerShape(shape: ShapeSpec): void {
+  let nextZ = shapes.length;
+
+  function registerShape(
+    shape: ShapeSpec
+  ): void {
     if (
       localShapes.has(shape.id) ||
       localGroups.has(shape.id)
     ) {
       throw new Error(
-        `dino: duplicate node ID '${shape.id}'`
+        `dino: duplicate node '${shape.id}'`
       );
+    }
+
+    if (shape.z === undefined) {
+      shape.z = nextZ++;
     }
 
     shapes.push(shape);
@@ -305,25 +907,27 @@ export function buildChar(
     y = 0,
     extra: Partial<Group> = {}
   ): void {
-    const group: Group = {
+    const node: Group = {
       id: id(name),
-      parent: parent === "root" ? "root" : id(parent),
+      parent: parent === "root"
+        ? "root"
+        : id(parent),
       x,
       y,
       ...extra
     };
 
     if (
-      localGroups.has(group.id) ||
-      localShapes.has(group.id)
+      localGroups.has(node.id) ||
+      localShapes.has(node.id)
     ) {
       throw new Error(
-        `dino: duplicate node ID '${group.id}'`
+        `dino: duplicate group '${node.id}'`
       );
     }
 
-    groups.push(group);
-    localGroups.set(group.id, group);
+    groups.push(node);
+    localGroups.set(node.id, node);
   }
 
   function stroke(
@@ -335,6 +939,18 @@ export function buildChar(
       thickness,
       cap: "round",
       join: "round"
+    };
+  }
+
+  function shaded(
+    a: string,
+    b: string,
+    w: number,
+    h: number,
+    middle?: string
+  ): NonNullable<ShapeSpec["fill"]> {
+    return {
+      gradient: gradient(a, b, w, h, middle)
     };
   }
 
@@ -450,25 +1066,53 @@ export function buildChar(
     property: TrackSpec["property"],
     keys: Key[]
   ): void {
+    const registryKey = `${target}/${property}`;
+
+    if (trackRegistry.has(registryKey)) {
+      throw new Error(
+        `dino: duplicate track '${registryKey}'`
+      );
+    }
+
+    if (keys.length < 2) {
+      throw new Error(
+        `dino: insufficient keys '${registryKey}'`
+      );
+    }
+
+    trackRegistry.add(registryKey);
+
     const keyframes: TrackSpec["keyframes"] = [];
 
-    keys.forEach(([f, value, easing], index) => {
+    for (let i = 0; i < keys.length; i++) {
+      const [f, value, easing] = keys[i];
+
+      if (
+        !Number.isFinite(f) ||
+        !Number.isFinite(value)
+      ) {
+        throw new Error(
+          `dino: invalid key in '${registryKey}'`
+        );
+      }
+
       const entry = {
         frame: frame(f),
         value,
-        ...(index < keys.length - 1
+        ...(i < keys.length - 1
           ? { easing: easing ?? SOFT }
           : {})
       };
 
-      const previous = keyframes[keyframes.length - 1];
+      const previous =
+        keyframes[keyframes.length - 1];
 
       if (previous && previous.frame === entry.frame) {
         keyframes[keyframes.length - 1] = entry;
       } else {
         keyframes.push(entry);
       }
-    });
+    }
 
     tracks.push({
       target,
@@ -482,47 +1126,30 @@ export function buildChar(
     property: TrackSpec["property"],
     keys: Key[]
   ): void {
-    addTrack(id(name), property, keys);
+    const target = id(name);
+
+    if (
+      !localGroups.has(target) &&
+      !localShapes.has(target)
+    ) {
+      throw new Error(
+        `dino: missing target '${target}'`
+      );
+    }
+
+    addTrack(target, property, keys);
   }
 
-  // ==========================================================
-  // FIX: Path vertex ID generation
-  // ==========================================================
-  //
-  // Must match rivWriter.ts exactly:
-  //
-  //   `${s.id}#p${subpathIndex}_${pointIndex}`
-  //
-  // ShapeSpec.points is treated as subpath zero.
-  // Explicit ShapeSpec.subpaths takes precedence over points.
-
-  function resolvePathVertex(
+  function resolveVertex(
     shapeId: string,
     subpathIndex: number,
     pointIndex: number
   ): Point {
     const shape = localShapes.get(shapeId);
 
-    if (!shape) {
+    if (!shape || shape.type !== "polygon") {
       throw new Error(
-        `dino: path shape '${shapeId}' not found`
-      );
-    }
-
-    if (shape.type !== "polygon") {
-      throw new Error(
-        `dino: '${shapeId}' is not a polygon`
-      );
-    }
-
-    if (
-      !Number.isInteger(subpathIndex) ||
-      subpathIndex < 0 ||
-      !Number.isInteger(pointIndex) ||
-      pointIndex < 0
-    ) {
-      throw new Error(
-        `dino: invalid vertex indices for '${shapeId}'`
+        `dino: missing polygon '${shapeId}'`
       );
     }
 
@@ -536,74 +1163,397 @@ export function buildChar(
         : []
     );
 
-    const subpath = subpaths[subpathIndex];
+    const vertex =
+      subpaths[subpathIndex]?.points[pointIndex];
 
-    if (!subpath) {
+    if (!vertex) {
       throw new Error(
-        `dino: subpath ${subpathIndex} ` +
-        `not found in '${shapeId}'`
+        `dino: missing vertex ` +
+        `'${shapeId}#p${subpathIndex}_${pointIndex}'`
       );
     }
 
-    const point = subpath.points[pointIndex];
-
-    if (!point) {
-      throw new Error(
-        `dino: vertex '${shapeId}` +
-        `#p${subpathIndex}_${pointIndex}' not found`
-      );
-    }
-
-    return point;
+    return vertex;
   }
 
+  // Correct vertex addressing and actual writer type validation.
   function vertexTrack(
     name: string,
     pointIndex: number,
-    property: "x" | "y",
+    property: VertexProperty,
     keys: Key[],
     subpathIndex = 0
   ): void {
     const shapeId = id(name);
 
-    // Validate that the referenced vertex actually exists.
-    resolvePathVertex(
+    const target =
+      `${shapeId}#p${subpathIndex}_${pointIndex}`;
+
+    const p = resolveVertex(
       shapeId,
       subpathIndex,
       pointIndex
     );
 
-    // Correct format: shapeId#p<subpathIndex>_<pointIndex>
-    const target =
-      `${shapeId}#p${subpathIndex}_${pointIndex}`;
+    const actualType = classifyVertex(p);
 
+    if (!supportsVertexProperty(p, property)) {
+      const allowed =
+        VERTEX_TYPE_PROPS[actualType];
+
+      throw new Error(
+        `dino: vertex '${target}' (${actualType}) ` +
+        `does not support '${property}'. ` +
+        `Allowed: ${allowed.join(", ")}`
+      );
+    }
+
+    const expectedType =
+      animatedVertexTypes.get(target);
+
+    if (
+      expectedType &&
+      expectedType !== actualType
+    ) {
+      throw new Error(
+        `dino: vertex type mismatch '${target}': ` +
+        `expected ${expectedType}, got ${actualType}`
+      );
+    }
+
+    animatedVertexTypes.set(
+      target,
+      actualType
+    );
+
+    // TrackSpec supports these vertex properties in the
+    // current writer. Keep the property type checked.
     addTrack(target, property, keys);
   }
 
+  function sampledTrack(
+    name: string,
+    property: TrackSpec["property"],
+    fn: (f: number) => number,
+    step = 2
+  ): void {
+    const keys: Key[] = [];
+
+    for (let f = 0; f < END; f += step) {
+      keys.push([f, fn(f), "linear"]);
+    }
+
+    keys.push([
+      END,
+      keys[0][1],
+      "linear"
+    ]);
+
+    tr(name, property, keys);
+  }
+
   // ==========================================================
-  // 03. Ground and hierarchy
+  // 03. Corrected path animation generator
+  // ==========================================================
+  //
+  // Unlike v3, this implementation does not decide which
+  // distance tracks to emit by looking at q.cubic.distance.
+  //
+  // It first samples the entire path motion, establishes the
+  // required serialized vertex type, writes that type into
+  // the initial geometry, and only then creates tracks.
+  //
+  // All generated tracks are permitted by that actual type.
+
+  function animatePath(
+    name: string,
+    base: Point[],
+    transform: (
+      p: Point,
+      index: number,
+      f: number
+    ) => Point,
+    step = 2,
+    animateHandles = false
+  ): void {
+    const shapeId = id(name);
+
+    if (
+      !Number.isInteger(step) ||
+      step <= 0
+    ) {
+      throw new Error(
+        `dino: invalid path sampling step '${shapeId}'`
+      );
+    }
+
+    base.forEach((p, index) => {
+      const original = clonePoint(p);
+
+      const frames: number[] = [];
+      const rawSamples: Point[] = [];
+
+      for (let f = 0; f < END; f += step) {
+        frames.push(f);
+
+        rawSamples.push(
+          clonePoint(
+            transform(
+              clonePoint(original),
+              index,
+              f
+            )
+          )
+        );
+      }
+
+      const type = animateHandles
+        ? requiredVertexType(rawSamples)
+        : classifyVertex(original);
+
+      const normalizedSamples =
+        rawSamples.map((q, sampleIndex) => {
+          if (!animateHandles) {
+            return {
+              ...clonePoint(original),
+              x: q.x,
+              y: q.y
+            };
+          }
+
+          return normalizeVertex(
+            q,
+            type,
+            sampleIndex === 0
+          );
+        });
+
+      const first = normalizeVertex(
+        normalizedSamples[0],
+        type,
+        true
+      );
+
+      normalizedSamples[0] = first;
+
+      // Modify the actual ShapeSpec point BEFORE emitting tracks.
+      // The writer must see this same vertex representation.
+      const destination = resolveVertex(
+        shapeId,
+        0,
+        index
+      );
+
+      destination.x = first.x;
+      destination.y = first.y;
+
+      delete destination.radius;
+      delete destination.cubic;
+
+      if (first.radius !== undefined) {
+        destination.radius = first.radius;
+      }
+
+      if (first.cubic) {
+        destination.cubic = {
+          ...first.cubic
+        };
+      }
+
+      const actualType =
+        classifyVertex(destination);
+
+      if (actualType !== type) {
+        throw new Error(
+          `dino: failed to establish vertex type ` +
+          `'${shapeId}#p0_${index}': ` +
+          `expected ${type}, got ${actualType}`
+        );
+      }
+
+      const target =
+        `${shapeId}#p0_${index}`;
+
+      animatedVertexTypes.set(
+        target,
+        type
+      );
+
+      // The first and last samples are exactly identical.
+      frames.push(END);
+
+      normalizedSamples.push(
+        clonePoint(first)
+      );
+
+      const properties:
+        readonly VertexProperty[] =
+        animateHandles
+          ? VERTEX_TYPE_PROPS[type]
+          : ["x", "y"];
+
+      for (const property of properties) {
+        const keys: Key[] = [];
+
+        const isAngle =
+          property === "rotation" ||
+          property === "inRotation" ||
+          property === "outRotation";
+
+        let previous =
+          getVertexValue(first, property);
+
+        normalizedSamples.forEach(
+          (sample, sampleIndex) => {
+            let value =
+              getVertexValue(sample, property);
+
+            if (isAngle && sampleIndex > 0) {
+              value = unwrapAngle(
+                value,
+                previous
+              );
+            }
+
+            if (!Number.isFinite(value)) {
+              throw new Error(
+                `dino: invalid '${property}' ` +
+                `at '${target}'`
+              );
+            }
+
+            previous = value;
+
+            keys.push([
+              frames[sampleIndex],
+              value,
+              "linear"
+            ]);
+          }
+        );
+
+        // All motions here oscillate rather than performing
+        // full revolutions, so the loop can use exact equality.
+        keys[keys.length - 1][1] =
+          keys[0][1];
+
+        vertexTrack(
+          name,
+          index,
+          property,
+          keys,
+          0
+        );
+      }
+    });
+  }
+
+  // ==========================================================
+  // 04. Shared performance timing
+  // ==========================================================
+
+  const jawAngle: Key[] = [
+    [0, 0],
+    [128, 0],
+    [140, 1.2, LIFT],
+    [147, -3],
+    [157, -12],
+    [170, -23],
+    [182, -30],
+    [192, -34],
+    [199, -33],
+    [207, -28],
+    [217, -15],
+    [226, -4, SETTLE],
+    [233, 0],
+    [245, 0],
+    [END, 0]
+  ];
+
+  function jawAt(f: number): number {
+    return sampleKeys(jawAngle, f);
+  }
+
+  function mouthAmount(f: number): number {
+    return clamp(
+      -jawAt(f) / 34,
+      0,
+      1
+    );
+  }
+
+  const closure: Key[] = [
+    [0, 0],
+
+    [20, 0, CLOSE],
+    [24, 1, "hold"],
+    [26, 1, OPEN],
+    [34, 0],
+
+    [58, 0, CLOSE],
+    [62, 0.60, OPEN],
+    [69, 0],
+
+    [101, 0, CLOSE],
+    [105, 0.70, OPEN],
+    [114, 0],
+
+    [125, 0],
+    [136, 0.20, SLEEPY],
+    [146, 0.43, SLEEPY],
+    [155, 0.75, CLOSE],
+    [165, 1],
+
+    [180, 1],
+    [200, 1],
+    [211, 1, OPEN],
+    [221, 0.62, SLEEPY],
+    [232, 0.20, OPEN],
+    [244, 0],
+
+    [260, 0, CLOSE],
+    [264, 1, "hold"],
+    [266, 1, OPEN],
+    [274, 0],
+
+    [END, 0]
+  ];
+
+  // ==========================================================
+  // 05. Hierarchy
   // ==========================================================
 
   g("shadow", "root", 0, 98);
+  g("ground-near", "shadow", -29, 0);
+  g("ground-far", "shadow", 20, 0);
+
   g("actor", "root", -3, 0);
 
   g("tail", "actor", 33, 48);
+
   g("foot-far", "actor", 32, 96);
+  g("foot-near", "actor", -14, 96);
 
   g("upper", "actor", 0, 57);
-  g("arm-far", "upper", -31, -37);
 
+  g("arm-far", "upper", -31, -37);
   g("body", "upper", 12, 10);
   g("back-plates", "body");
-
-  g("foot-near", "actor", -14, 96);
 
   g("head-pivot", "upper", -8, -65);
   g("head", "head-pivot", -15, -10);
   g("crest", "head");
 
-  g("jaw", "head", 6, 24);
   g("mouth", "head");
+  g("jaw", "head", 6, 24);
+
+  g("mouth-interior", "mouth", 0, 0, {
+    clipBy: id("mouth-clip")
+  });
+
+  g("tongue", "mouth-interior", -35, 32, {
+    opacity: 0
+  });
 
   g("eye-far", "head", -46, -17);
   g("eye-near", "head", 10, -17);
@@ -613,11 +1563,8 @@ export function buildChar(
 
   g("arm-near", "upper", -6, -38);
 
-  g("ground-near", "shadow", -29, 0);
-  g("ground-far", "shadow", 20, 0);
-
   // ==========================================================
-  // 04. Ground shadow
+  // 06. Ground shadows
   // ==========================================================
 
   const shadowOpacity =
@@ -626,19 +1573,25 @@ export function buildChar(
   oval(
     "shadow-outer", "shadow",
     2, 0, 194, 26, C.shadow,
-    { opacity: 0.045 * shadowOpacity }
+    {
+      opacity: 0.045 * shadowOpacity
+    }
   );
 
   oval(
     "shadow-middle", "shadow",
     -2, 0, 157, 17, C.shadow,
-    { opacity: 0.09 * shadowOpacity }
+    {
+      opacity: 0.09 * shadowOpacity
+    }
   );
 
   oval(
     "shadow-tail", "shadow",
     61, -3, 65, 9, C.shadow,
-    { opacity: 0.045 * shadowOpacity }
+    {
+      opacity: 0.045 * shadowOpacity
+    }
   );
 
   for (const name of [
@@ -648,18 +1601,22 @@ export function buildChar(
     oval(
       `${name}-soft`, name,
       0, 0, 62, 12, C.shadow,
-      { opacity: 0.13 * shadowOpacity }
+      {
+        opacity: 0.13 * shadowOpacity
+      }
     );
 
     oval(
       `${name}-contact`, name,
       0, -1, 43, 5, C.shadow,
-      { opacity: 0.21 * shadowOpacity }
+      {
+        opacity: 0.21 * shadowOpacity
+      }
     );
   }
 
   // ==========================================================
-  // 05. Continuous tail
+  // 07. Continuous tail
   // ==========================================================
 
   const tailPoints = points(
@@ -682,53 +1639,57 @@ export function buildChar(
     "tail-main", "tail",
     0, 0, tailPoints, C.skin,
     {
-      fill: {
-        gradient: gradient(
-          C.skinLight,
-          C.skinShade,
-          120, 91,
-          C.skinMid
-        )
-      },
+      fill: shaded(
+        C.skinLight,
+        C.skinShade,
+        120, 91,
+        C.skinMid
+      ),
       stroke: stroke()
     }
   );
 
   const tailShadePoints = points(
-    [-13, 14, 5, 9],
+    [-13, 13, 5, 9],
     [14, 12, -6, 12],
     [41, 3, -25, 10],
-    [60, -14, -49, 9],
-    [73, -36, -73, 7],
-    [78, -33, 78, 5],
-    [70, -9, 127, 10],
-    [48, 12, 151, 10],
-    [20, 20, 172, 11],
-    [-10, 22, -170, 8]
+    [59, -13, -49, 9],
+    [70, -32, -73, 7],
+    [75, -30, 78, 5],
+    [67, -8, 127, 10],
+    [47, 10, 151, 10],
+    [20, 18, 172, 11],
+    [-10, 20, -170, 8]
   );
 
   path(
     "tail-form-shadow", "tail",
     0, 0, tailShadePoints, C.skinDeep,
-    { opacity: 0.19 }
+    {
+      opacity: 0.18,
+      clipBy: id("tail-main")
+    }
   );
 
   const tailLightPoints: Point[] = [
-    curve(20, -4, -3, 0, 10),
-    smooth(40, -10, -27, 9),
-    smooth(57, -24, -51, 8),
-    curve(67, -42, -73, 8, 0)
+    curve(24, -2, -3, 0, 8),
+    smooth(41, -8, -27, 8),
+    smooth(55, -19, -51, 7),
+    curve(65, -35, -73, 6, 0)
   ];
 
   line(
     "tail-highlight", "tail",
     0, 0, tailLightPoints,
-    C.light, 3.3,
-    { opacity: 0.43 }
+    C.light, 2.6,
+    {
+      opacity: 0.49,
+      clipBy: id("tail-main")
+    }
   );
 
   // ==========================================================
-  // 06. Dorsal plates
+  // 08. Dorsal plates
   // ==========================================================
 
   function plate(
@@ -740,29 +1701,55 @@ export function buildChar(
     h: number,
     rotation: number
   ): void {
-    g(name, parent, x, y, { rotation });
+    g(name, parent, x, y, {
+      rotation
+    });
 
     path(
       `${name}-outline`, name,
       0, 0,
       [
-        curve(-w * 0.48, 3, -78, 4, h * 0.25),
-        smooth(-w * 0.25, -h * 0.59, -54, h * 0.17),
-        smooth(w * 0.04, -h, 0, w * 0.14),
-        smooth(w * 0.32, -h * 0.56, 52, h * 0.19),
-        curve(w * 0.49, 3, 111, h * 0.22, 4),
-        smooth(0, 9, 180, w * 0.22)
+        curve(
+          -w * 0.48, 4,
+          -78, 4, h * 0.25
+        ),
+        smooth(
+          -w * 0.25,
+          -h * 0.59,
+          -54,
+          h * 0.17
+        ),
+        smooth(
+          w * 0.04,
+          -h,
+          0,
+          w * 0.14
+        ),
+        smooth(
+          w * 0.32,
+          -h * 0.56,
+          52,
+          h * 0.19
+        ),
+        curve(
+          w * 0.49, 4,
+          111,
+          h * 0.22, 4
+        ),
+        smooth(
+          0, 10,
+          180,
+          w * 0.22
+        )
       ],
       C.plate,
       {
-        fill: {
-          gradient: gradient(
-            C.plateLight,
-            C.plateShade,
-            w, h * 1.5,
-            C.plate
-          )
-        },
+        fill: shaded(
+          C.plateLight,
+          C.plateShade,
+          w, h * 1.5,
+          C.plate
+        ),
         stroke: stroke()
       }
     );
@@ -778,22 +1765,33 @@ export function buildChar(
         [-w * 0.17, -h * 0.19, 157, w * 0.08]
       ),
       "#FFF0C9",
-      { opacity: 0.5 }
+      {
+        opacity: 0.5
+      }
     );
   }
 
-  plate("tail-plate", "tail", 12, -14, 21, 18, 20);
+  plate(
+    "tail-plate",
+    "tail",
+    12, -14,
+    21, 18,
+    20
+  );
 
   // ==========================================================
-  // 07. Feet
+  // 09. Feet
   // ==========================================================
 
   function makeFoot(
     parent: string,
     near: boolean
   ): void {
-    const base = near ? C.skin : C.skinMid;
-    const dark = near ? C.skinShade : C.skinDeep;
+    const base =
+      near ? C.skin : C.skinMid;
+
+    const dark =
+      near ? C.skinShade : C.skinDeep;
 
     path(
       `${parent}-outline`, parent,
@@ -812,14 +1810,12 @@ export function buildChar(
       ),
       base,
       {
-        fill: {
-          gradient: gradient(
-            near ? C.skinLight : C.skin,
-            dark,
-            69, 81,
-            base
-          )
-        },
+        fill: shaded(
+          near ? C.skinLight : C.skin,
+          dark,
+          69, 81,
+          base
+        ),
         stroke: stroke()
       }
     );
@@ -836,7 +1832,9 @@ export function buildChar(
         [-29, -5, -145, 5]
       ),
       C.skinDeep,
-      { opacity: 0.23 }
+      {
+        opacity: 0.23
+      }
     );
 
     oval(
@@ -844,6 +1842,15 @@ export function buildChar(
       -1, -43, 25, 13, C.light,
       {
         opacity: near ? 0.31 : 0.15,
+        rotation: -24
+      }
+    );
+
+    oval(
+      `${parent}-haunch-pin-light`, parent,
+      -8, -46, 9, 4, C.white,
+      {
+        opacity: near ? 0.20 : 0.08,
         rotation: -24
       }
     );
@@ -864,13 +1871,11 @@ export function buildChar(
         ),
         C.ivory,
         {
-          fill: {
-            gradient: gradient(
-              C.ivory,
-              C.ivoryShade,
-              12, 16
-            )
-          },
+          fill: shaded(
+            C.ivory,
+            C.ivoryShade,
+            12, 16
+          ),
           stroke: stroke(DETAIL),
           rotation: -5 + i * 3
         }
@@ -885,8 +1890,11 @@ export function buildChar(
           curve(-1, 0, 75, 0, 3),
           curve(1, 7, 90, 3, 0)
         ],
-        C.skinDeep, DETAIL,
-        { opacity: 0.63 }
+        C.skinDeep,
+        DETAIL,
+        {
+          opacity: 0.63
+        }
       );
     }
   }
@@ -894,7 +1902,7 @@ export function buildChar(
   makeFoot("foot-far", false);
 
   // ==========================================================
-  // 08. Arms
+  // 10. Arms
   // ==========================================================
 
   function makeArm(
@@ -915,14 +1923,12 @@ export function buildChar(
       ),
       C.skin,
       {
-        fill: {
-          gradient: gradient(
-            near ? C.skinLight : C.skinMid,
-            near ? C.skinShade : C.skinDeep,
-            37, 41,
-            C.skin
-          )
-        },
+        fill: shaded(
+          near ? C.skinLight : C.skinMid,
+          near ? C.skinShade : C.skinDeep,
+          37, 41,
+          C.skin
+        ),
         stroke: stroke(INNER)
       }
     );
@@ -939,7 +1945,8 @@ export function buildChar(
     for (let i = 0; i < 2; i++) {
       path(
         `${parent}-claw-${i}`, parent,
-        -12 + i * 7, 17 + i,
+        -12 + i * 7,
+        17 + i,
         points(
           [-3, 0, -83, 2],
           [0, -5, 0, 2],
@@ -948,7 +1955,14 @@ export function buildChar(
           [-3, 5, -100, 2]
         ),
         C.ivory,
-        { stroke: stroke(FINE) }
+        {
+          fill: shaded(
+            C.ivory,
+            C.ivoryShade,
+            7, 11
+          ),
+          stroke: stroke(FINE)
+        }
       );
     }
   }
@@ -956,7 +1970,7 @@ export function buildChar(
   makeArm("arm-far", false);
 
   // ==========================================================
-  // 09. Body plates and torso
+  // 11. Body and back plates
   // ==========================================================
 
   const backPlates: Array<
@@ -968,11 +1982,16 @@ export function buildChar(
     ["back-plate-4", 42, -21, 21, 22, 78]
   ];
 
-  backPlates.forEach(
-    ([name, x, y, w, h, rotation]) => {
-      plate(name, "back-plates", x, y, w, h, rotation);
-    }
-  );
+  for (
+    const [name, x, y, w, h, rotation]
+    of backPlates
+  ) {
+    plate(
+      name,
+      "back-plates",
+      x, y, w, h, rotation
+    );
+  }
 
   path(
     "body-outline", "body",
@@ -990,14 +2009,12 @@ export function buildChar(
     ),
     C.skin,
     {
-      fill: {
-        gradient: gradient(
-          C.skinLight,
-          C.skinShade,
-          105, 125,
-          C.skin
-        )
-      },
+      fill: shaded(
+        C.skinLight,
+        C.skinShade,
+        105, 125,
+        C.skin
+      ),
       stroke: stroke()
     }
   );
@@ -1015,7 +2032,9 @@ export function buildChar(
       [25, -61, -94, 12]
     ),
     C.skinDeep,
-    { opacity: 0.16 }
+    {
+      opacity: 0.16
+    }
   );
 
   path(
@@ -1033,14 +2052,12 @@ export function buildChar(
     ),
     C.belly,
     {
-      fill: {
-        gradient: gradient(
-          C.bellyLight,
-          C.bellyShade,
-          73, 91,
-          C.belly
-        )
-      }
+      fill: shaded(
+        C.bellyLight,
+        C.bellyShade,
+        73, 91,
+        C.belly
+      )
     }
   );
 
@@ -1053,8 +2070,11 @@ export function buildChar(
         smooth(-5, 2, 4, 9),
         curve(15 + i, -2, -22, 8, 0)
       ],
-      C.bellyShade, 1.6,
-      { opacity: 0.62 }
+      C.bellyShade,
+      1.6,
+      {
+        opacity: 0.62
+      }
     );
   }
 
@@ -1069,7 +2089,9 @@ export function buildChar(
       [-35, -43, -90, 8]
     ),
     C.white,
-    { opacity: 0.2 }
+    {
+      opacity: 0.2
+    }
   );
 
   const bodySpots: Array<
@@ -1082,18 +2104,23 @@ export function buildChar(
     [31, -27, 12, 8, -28]
   ];
 
-  bodySpots.forEach(([x, y, w, h, r], i) => {
-    oval(
-      `body-scale-${i}`, "body",
-      x, y, w, h, C.skinDeep,
-      { opacity: 0.24, rotation: r }
-    );
-  });
+  bodySpots.forEach(
+    ([x, y, w, h, r], i) => {
+      oval(
+        `body-scale-${i}`, "body",
+        x, y, w, h, C.skinDeep,
+        {
+          opacity: 0.24,
+          rotation: r
+        }
+      );
+    }
+  );
 
   makeFoot("foot-near", true);
 
   // ==========================================================
-  // 10. Head crest
+  // 12. Head crest
   // ==========================================================
 
   const crestPlates: Array<
@@ -1104,122 +2131,150 @@ export function buildChar(
     ["crest-front", -6, -61, 25, 25, -12]
   ];
 
-  crestPlates.forEach(
-    ([name, x, y, w, h, rotation]) => {
-      plate(name, "crest", x, y, w, h, rotation);
-    }
-  );
+  for (
+    const [name, x, y, w, h, rotation]
+    of crestPlates
+  ) {
+    plate(
+      name,
+      "crest",
+      x, y, w, h, rotation
+    );
+  }
 
   // ==========================================================
-  // 11. Mouth cavity and lower jaw
+  // 13. Mouth geometry
   // ==========================================================
 
-  const cavityPoints = points(
-    [-70, 22, -12, 11],
-    [-43, 19, 0, 14],
-    [-15, 18, -5, 13],
-    [6, 15, 26, 9],
-    [17, 29, 91, 9],
-    [5, 49, 143, 11],
-    [-26, 57, 178, 14],
-    [-54, 48, -150, 11],
-    [-72, 34, -109, 7]
-  );
+  function jawWorld(
+    x: number,
+    y: number,
+    angle: number
+  ): Vec {
+    const q = rotate(x, y, angle);
+
+    return {
+      x: 6 + q.x,
+      y: 24 + q.y
+    };
+  }
+
+  function cavityAt(
+    angle: number
+  ): Point[] {
+    const amount = clamp(
+      -angle / 34,
+      0,
+      1
+    );
+
+    const front = jawWorld(
+      -73, 3, angle
+    );
+
+    const middle = jawWorld(
+      -47, -1, angle
+    );
+
+    const rear = jawWorld(
+      -19, -3, angle
+    );
+
+    return [
+      curve(-72, 22, -9, 5, 10),
+
+      smooth(-50, 20, 0, 10),
+
+      smooth(-23, 20, -5, 11),
+
+      smooth(2, 17, 26, 7),
+
+      smooth(
+        12, 28, 95,
+        5 + 3 * amount
+      ),
+
+      smooth(
+        rear.x,
+        rear.y + 3,
+        146 + angle * 0.35,
+        6 + 2 * amount
+      ),
+
+      smooth(
+        middle.x,
+        middle.y + 4,
+        180 + angle,
+        9
+      ),
+
+      smooth(
+        front.x,
+        front.y + 2,
+        -157 + angle * 0.4,
+        6
+      ),
+
+      smooth(
+        -73 + 3 * amount,
+        lerp(25, 35, amount),
+        -100,
+        4 + 4 * amount
+      )
+    ];
+  }
+
+  const cavityPoints = cavityAt(0);
+  const mouthClipPoints = cavityAt(0);
 
   path(
     "mouth-cavity", "mouth",
     0, 0, cavityPoints, C.mouthDeep,
     {
-      fill: {
-        gradient: gradient(
-          C.mouthDeep,
-          C.mouth,
-          92, 65
-        )
-      },
+      fill: shaded(
+        C.mouthDeep,
+        C.mouth,
+        92, 65,
+        "#4B303F"
+      ),
       stroke: stroke(INNER),
       opacity: 0
     }
   );
 
-  g("mouth-interior", "mouth", 0, 0, {
-    clipBy: id("mouth-cavity"),
-    opacity: 0
-  });
-
-  oval(
-    "throat", "mouth-interior",
-    -7, 33, 29, 25, C.throat,
-    { opacity: 0.27, rotation: 12 }
+  mask(
+    "mouth-clip",
+    "mouth",
+    mouthClipPoints
   );
 
-  g("tongue", "mouth-interior", -29, 39);
-
-  path(
-    "tongue-shape", "tongue",
-    0, 0,
-    points(
-      [-27, 0, -38, 6],
-      [-12, -9, -4, 8],
-      [4, -7, 24, 8],
-      [21, 0, 65, 6],
-      [14, 10, 159, 8],
-      [-5, 13, 180, 10],
-      [-24, 9, -141, 7]
-    ),
-    C.tongue,
-    {
-      fill: {
-        gradient: gradient(
-          C.tongueLight,
-          C.tongue,
-          49, 24
-        )
-      }
-    }
-  );
-
-  oval(
-    "tongue-shine", "tongue",
-    -13, -2, 15, 4, C.tongueLight,
-    { opacity: 0.61, rotation: -8 }
-  );
-
-  line(
-    "tongue-fold", "tongue",
-    0, 0,
-    [
-      curve(0, -6, 85, 0, 3),
-      curve(1, 2, 80, 3, 0)
-    ],
-    "#B96778", FINE,
-    { opacity: 0.7 }
-  );
+  // ==========================================================
+  // 14. Lower jaw
+  // ==========================================================
 
   path(
     "jaw-outline", "jaw",
     0, 0,
-    points(
-      [-77, 1, -12, 12],
-      [-49, -4, -2, 14],
-      [-21, -5, -3, 13],
-      [0, -7, 38, 8],
-      [10, 3, 92, 7],
-      [-2, 16, 149, 9],
-      [-27, 23, 176, 13],
-      [-55, 21, -163, 12],
-      [-75, 11, -115, 7]
-    ),
+    [
+      smooth(-70, -1, -12, 9),
+      smooth(-48, -4, 0, 12),
+      smooth(-22, -5, -2, 12),
+      smooth(0, -7, 35, 8),
+      smooth(10, 3, 92, 7),
+      smooth(-2, 17, 145, 9),
+      smooth(-27, 24, 177, 12),
+      smooth(-52, 22, -166, 11),
+      smooth(-70, 14, -142, 7),
+      smooth(-76, 6, -90, 4)
+    ],
     C.muzzle,
     {
-      fill: {
-        gradient: gradient(
-          C.bellyLight,
-          C.muzzleShade,
-          92, 47,
-          C.muzzleLight
-        )
-      },
+      fill: shaded(
+        C.bellyLight,
+        C.muzzleShade,
+        92, 47,
+        C.muzzleLight
+      ),
       stroke: stroke()
     }
   );
@@ -1228,19 +2283,107 @@ export function buildChar(
     "jaw-light", "jaw",
     0, 0,
     points(
-      [-68, 9, 12, 8],
+      [-67, 9, 12, 8],
       [-46, 13, 0, 11],
       [-20, 8, -18, 9],
       [-13, 12, 137, 5],
       [-34, 19, 176, 11],
-      [-60, 17, -159, 9]
+      [-59, 17, -159, 9]
     ),
     C.bellyLight,
-    { opacity: 0.43 }
+    {
+      opacity: 0.46
+    }
+  );
+
+  path(
+    "jaw-lower-shade", "jaw",
+    0, 0,
+    points(
+      [-62, 18, 10, 9],
+      [-32, 20, -4, 11],
+      [-8, 13, -30, 6],
+      [-12, 18, 151, 5],
+      [-34, 22, 180, 8],
+      [-59, 21, -150, 5]
+    ),
+    C.skinDeep,
+    {
+      opacity: 0.10
+    }
   );
 
   // ==========================================================
-  // 12. Main upper head
+  // 15. Mouth interior
+  // ==========================================================
+
+  oval(
+    "throat", "mouth-interior",
+    -2, 32, 23, 23, C.throat,
+    {
+      opacity: 0.30,
+      rotation: 12
+    }
+  );
+
+  oval(
+    "throat-depth", "mouth-interior",
+    2, 29, 14, 18, C.mouthDeep,
+    {
+      opacity: 0.45,
+      rotation: 15
+    }
+  );
+
+  path(
+    "tongue-shape", "tongue",
+    0, 0,
+    points(
+      [-23, 0, -44, 5],
+      [-13, -7, -9, 7],
+      [-2, -6, 15, 5],
+      [9, -7, 0, 6],
+      [21, -1, 64, 5],
+      [17, 7, 150, 7],
+      [-2, 10, 180, 9],
+      [-20, 7, -139, 6]
+    ),
+    C.tongue,
+    {
+      fill: shaded(
+        C.tongueLight,
+        C.tongueShade,
+        49, 24,
+        C.tongue
+      )
+    }
+  );
+
+  oval(
+    "tongue-shine", "tongue",
+    -11, -1, 13, 4, C.tongueLight,
+    {
+      opacity: 0.75,
+      rotation: -8
+    }
+  );
+
+  line(
+    "tongue-fold", "tongue",
+    0, 0,
+    [
+      curve(-1, -5, 85, 0, 2.7),
+      curve(0, 2, 80, 2.7, 0)
+    ],
+    C.tongueShade,
+    FINE,
+    {
+      opacity: 0.75
+    }
+  );
+
+  // ==========================================================
+  // 16. Main head
   // ==========================================================
 
   path(
@@ -1257,20 +2400,18 @@ export function buildChar(
       smooth(-1, 22, -166, 8),
       smooth(-27, 24, 179, 13),
       smooth(-54, 24, -177, 13),
-      curve(-75, 22, -134, 6, 9),
+      curve(-73, 22, -134, 6, 9),
       smooth(-82, 1, -94, 11),
       smooth(-70, -23, -42, 13)
     ],
     C.skin,
     {
-      fill: {
-        gradient: gradient(
-          C.skinLight,
-          C.skinShade,
-          140, 115,
-          C.skin
-        )
-      },
+      fill: shaded(
+        C.skinLight,
+        C.skinShade,
+        140, 115,
+        C.skin
+      ),
       stroke: stroke()
     }
   );
@@ -1288,7 +2429,9 @@ export function buildChar(
       [29, -17, -96, 12]
     ),
     C.skinDeep,
-    { opacity: 0.17 }
+    {
+      opacity: 0.17
+    }
   );
 
   path(
@@ -1304,13 +2447,18 @@ export function buildChar(
       [-47, -37, -90, 4]
     ),
     C.light,
-    { opacity: 0.40 }
+    {
+      opacity: 0.40
+    }
   );
 
   oval(
     "forehead-pin-light", "head",
     -34, -45, 12, 5, C.white,
-    { opacity: 0.46, rotation: -24 }
+    {
+      opacity: 0.46,
+      rotation: -24
+    }
   );
 
   path(
@@ -1329,39 +2477,46 @@ export function buildChar(
     ),
     C.muzzle,
     {
-      fill: {
-        gradient: gradient(
-          C.muzzleLight,
-          C.muzzleShade,
-          95, 49,
-          C.muzzle
-        )
-      }
+      fill: shaded(
+        C.muzzleLight,
+        C.muzzleShade,
+        95, 49,
+        C.muzzle
+      )
     }
   );
 
   oval(
     "muzzle-highlight", "head",
     -56, -5, 34, 11, C.light,
-    { opacity: 0.38, rotation: -8 }
+    {
+      opacity: 0.38,
+      rotation: -8
+    }
   );
 
   oval(
     "nostril-far", "head",
     -67, 4, 6, 8, C.skinDeep,
-    { rotation: -27 }
+    {
+      rotation: -27
+    }
   );
 
   oval(
     "nostril-near", "head",
     -49, 3, 8, 10, C.ink,
-    { rotation: -23 }
+    {
+      rotation: -23
+    }
   );
 
   oval(
     "nostril-light", "head",
     -50, 0, 2.7, 2.2, C.muzzleLight,
-    { opacity: 0.52 }
+    {
+      opacity: 0.52
+    }
   );
 
   const headSpots: Array<
@@ -1373,16 +2528,21 @@ export function buildChar(
     [39, -13, 6, 5, 18]
   ];
 
-  headSpots.forEach(([x, y, w, h, r], i) => {
-    oval(
-      `head-scale-${i}`, "head",
-      x, y, w, h, C.skinDeep,
-      { opacity: 0.24, rotation: r }
-    );
-  });
+  headSpots.forEach(
+    ([x, y, w, h, r], i) => {
+      oval(
+        `head-scale-${i}`, "head",
+        x, y, w, h, C.skinDeep,
+        {
+          opacity: 0.24,
+          rotation: r
+        }
+      );
+    }
+  );
 
   // ==========================================================
-  // 13. Upper teeth and lip detail
+  // 17. Teeth and lip detail
   // ==========================================================
 
   function tooth(
@@ -1398,22 +2558,45 @@ export function buildChar(
       name, parent,
       x, y,
       points(
-        [-5 * size, -2 * size, -18, 3 * size],
-        [5 * size, -2 * size, 18, 3 * size],
-        [5 * size, 3 * size, 110, 2.5 * size],
-        [0, 9 * size, 180, 2 * size],
-        [-5 * size, 3 * size, -105, 2.5 * size]
+        [
+          -5 * size,
+          -2 * size,
+          -18,
+          3 * size
+        ],
+        [
+          5 * size,
+          -2 * size,
+          18,
+          3 * size
+        ],
+        [
+          5 * size,
+          3 * size,
+          110,
+          2.5 * size
+        ],
+        [
+          0,
+          9 * size,
+          180,
+          2 * size
+        ],
+        [
+          -5 * size,
+          3 * size,
+          -105,
+          2.5 * size
+        ]
       ),
       C.ivory,
       {
-        fill: {
-          gradient: gradient(
-            C.ivory,
-            C.ivoryShade,
-            12 * size,
-            14 * size
-          )
-        },
+        fill: shaded(
+          C.ivory,
+          C.ivoryShade,
+          12 * size,
+          14 * size
+        ),
         stroke: stroke(FINE),
         rotation,
         opacity
@@ -1424,13 +2607,15 @@ export function buildChar(
   tooth(
     "upper-tooth-main",
     "head",
-    -46, 24, 0.96, -6
+    -46, 23,
+    0.96, -6
   );
 
   tooth(
     "upper-tooth-secondary",
     "head",
-    -17, 23, 0.72, 5, 0
+    -17, 23,
+    0.66, 5, 0
   );
 
   line(
@@ -1441,26 +2626,112 @@ export function buildChar(
       smooth(0, -2, 48, 3),
       curve(2, 3, 91, 3, 0)
     ],
-    C.skinDeep, INNER
+    C.skinDeep,
+    INNER
+  );
+
+  line(
+    "satisfied-smile", "head",
+    -29, 23,
+    [
+      curve(-23, 0, 10, 0, 7),
+      smooth(0, 2.5, 0, 9),
+      curve(22, -3, -25, 7, 0)
+    ],
+    C.ink,
+    DETAIL,
+    {
+      opacity: 0
+    }
   );
 
   // ==========================================================
-  // 14. Eyes
+  // 18. Anatomical eye aperture
   // ==========================================================
+  //
+  // Vertex layout:
+  //
+  //   0: upper
+  //   1: right
+  //   2: lower
+  //   3: left
+  //
+  // Vertices 0 and 2 use mirrored handles.
+  // Vertices 1 and 3 require asymmetric handles during closure.
+  //
+  // At full opening, vertices 1 and 3 happen to have equal
+  // handle lengths. animatePath() now correctly establishes
+  // their serialized type as CubicAsymmetricVertex.
 
-  function eyeContour(
-    width: number,
-    height: number
+  function aperture(
+    w: number,
+    h: number,
+    closureAmount: number
   ): Point[] {
-    const rx = width / 2;
-    const ry = height / 2;
-
-    return points(
-      [0, -ry, 0, rx * 0.5523],
-      [rx, 0, 90, ry * 0.5523],
-      [0, ry, 180, rx * 0.5523],
-      [-rx, 0, -90, ry * 0.5523]
+    const c = clamp(
+      closureAmount,
+      0,
+      1
     );
+
+    const rx = w / 2;
+    const ry = h / 2;
+
+    const sideX =
+      rx * (1 - c * 0.13);
+
+    const upperY =
+      lerp(-ry, 3.1, c);
+
+    const lowerY =
+      lerp(ry, 3.8, c);
+
+    const sideY =
+      lerp(0, 1.0, c);
+
+    const upperSideDistance =
+      Math.max(
+        0.12,
+        (sideY - upperY) * 0.55
+      );
+
+    const lowerSideDistance =
+      Math.max(
+        0.12,
+        (lowerY - sideY) * 0.55
+      );
+
+    return [
+      smooth(
+        0,
+        upperY,
+        0,
+        sideX * 0.5523
+      ),
+
+      curve(
+        sideX,
+        sideY,
+        90 - c * 40,
+        upperSideDistance,
+        lowerSideDistance
+      ),
+
+      smooth(
+        0,
+        lowerY,
+        180,
+        sideX * 0.5523
+      ),
+
+      curve(
+        -sideX,
+        sideY,
+        -90 + c * 40,
+        lowerSideDistance,
+        upperSideDistance
+      )
+    ];
   }
 
   function makeEye(
@@ -1470,33 +2741,51 @@ export function buildChar(
     const w = near ? 29 : 23;
     const h = near ? 36 : 30;
 
+    g(`${parent}-open`, parent);
+
     oval(
-      `${parent}-socket`, parent,
-      0, 0, w + 7, h + 6, C.skinDeep,
-      { opacity: 0.17 }
+      `${parent}-socket`,
+      `${parent}-open`,
+      0, 0,
+      w + 6,
+      h + 5,
+      C.skinDeep,
+      {
+        opacity: 0.12
+      }
     );
+
+    const clipPoints =
+      aperture(w, h, 0);
 
     mask(
       `${parent}-clip`,
-      parent,
-      eyeContour(w, h)
+      `${parent}-open`,
+      clipPoints
     );
 
-    g(`${parent}-visible`, parent, 0, 0, {
-      clipBy: id(`${parent}-clip`)
-    });
+    g(
+      `${parent}-visible`,
+      `${parent}-open`,
+      0, 0,
+      {
+        clipBy: id(`${parent}-clip`)
+      }
+    );
 
     oval(
-      `${parent}-sclera`, `${parent}-visible`,
-      0, 0, w, h, C.sclera,
+      `${parent}-sclera`,
+      `${parent}-visible`,
+      0, 0,
+      w + 1,
+      h + 1,
+      C.sclera,
       {
-        fill: {
-          gradient: gradient(
-            C.white,
-            C.scleraShade,
-            w, h
-          )
-        }
+        fill: shaded(
+          C.white,
+          C.scleraShade,
+          w, h
+        )
       }
     );
 
@@ -1508,33 +2797,36 @@ export function buildChar(
     );
 
     oval(
-      `${parent}-iris`, `${parent}-gaze`,
+      `${parent}-iris`,
+      `${parent}-gaze`,
       0, 0,
       near ? 18 : 14.5,
       near ? 25 : 20.5,
       C.iris,
       {
-        fill: {
-          gradient: gradient(
-            C.iris,
-            C.irisLight,
-            18, 25
-          )
-        }
+        fill: shaded(
+          C.iris,
+          C.irisLight,
+          18, 25
+        )
       }
     );
 
     oval(
-      `${parent}-iris-rim`, `${parent}-gaze`,
+      `${parent}-iris-rim`,
+      `${parent}-gaze`,
       0, 1,
       near ? 14 : 11,
       near ? 21 : 17,
       C.irisLight,
-      { opacity: 0.2 }
+      {
+        opacity: 0.20
+      }
     );
 
     oval(
-      `${parent}-pupil`, `${parent}-gaze`,
+      `${parent}-pupil`,
+      `${parent}-gaze`,
       -0.8, -0.7,
       near ? 12.5 : 10,
       near ? 20 : 16.5,
@@ -1542,7 +2834,8 @@ export function buildChar(
     );
 
     oval(
-      `${parent}-shine-large`, `${parent}-gaze`,
+      `${parent}-shine-large`,
+      `${parent}-gaze`,
       -3.6, -6.5,
       near ? 6.4 : 5.2,
       near ? 7.4 : 6,
@@ -1550,118 +2843,338 @@ export function buildChar(
     );
 
     oval(
-      `${parent}-shine-small`, `${parent}-gaze`,
-      3.1, 5.4, 2.6, 2.6, C.white,
-      { opacity: 0.86 }
+      `${parent}-shine-small`,
+      `${parent}-gaze`,
+      3.1, 5.4,
+      2.6, 2.6,
+      C.white,
+      {
+        opacity: 0.86
+      }
     );
 
     line(
-      `${parent}-reflection`, `${parent}-gaze`,
+      `${parent}-reflection`,
+      `${parent}-gaze`,
       0, 0,
       [
         curve(-4.5, 7.2, 32, 0, 2.8),
         smooth(0, 9.1, 0, 2.1),
         curve(4.5, 7, -35, 2.8, 0)
       ],
-      C.irisLight, FINE,
-      { opacity: 0.79 }
+      C.irisLight,
+      FINE,
+      {
+        opacity: 0.79
+      }
     );
 
-    const lidY = -h / 2 - 5;
+    const outlinePoints =
+      aperture(w, h, 0);
 
-    const lidColor = mix(
-      C.skin,
-      C.skinLight,
-      near ? 0.22 : 0.34
-    );
+    registerShape({
+      id: id(`${parent}-outline`),
+      parent: id(`${parent}-open`),
+      type: "polygon",
+      x: 0,
+      y: 0,
+      points: outlinePoints,
+      closed: true,
+      stroke: stroke(INNER)
+    });
 
     g(
-      `${parent}-lid`,
-      `${parent}-visible`,
-      0, lidY
-    );
-
-    path(
-      `${parent}-lid-skin`, `${parent}-lid`,
-      0, 0,
-      points(
-        [-w * 0.9, -h * 1.5, 0, 7],
-        [w * 0.9, -h * 1.5, 90, 7],
-        [w * 0.9, 0, 135, 5],
-        [0, 5, 180, w * 0.33],
-        [-w * 0.9, 0, -90, 5]
-      ),
-      lidColor,
+      `${parent}-lid-fold`,
+      parent,
+      0,
+      -h / 2 - 3,
       {
-        fill: {
-          gradient: gradient(
-            mix(lidColor, C.skinLight, 0.25),
-            lidColor,
-            w, h
-          )
-        }
+        opacity: 0
       }
     );
 
     line(
-      `${parent}-lid-edge`, `${parent}-lid`,
+      `${parent}-lid-fold-line`,
+      `${parent}-lid-fold`,
       0, 0,
       [
-        curve(-w * 0.7, -1, 20, 0, 6),
-        smooth(0, 5, 0, w * 0.30),
-        curve(w * 0.7, -1, -20, 6, 0)
+        curve(
+          -w * 0.36,
+          1.3,
+          -17,
+          0, 3
+        ),
+
+        smooth(
+          0,
+          -0.7,
+          0,
+          w * 0.22
+        ),
+
+        curve(
+          w * 0.36,
+          1.0,
+          17,
+          3, 0
+        )
       ],
-      C.ink, INNER
+      C.skinDeep,
+      FINE,
+      {
+        opacity: 0.58
+      }
     );
 
-    registerShape({
-      id: id(`${parent}-outline`),
-      parent: id(parent),
-      type: "ellipse",
-      x: 0,
-      y: 0,
-      width: w,
-      height: h,
-      stroke: stroke(INNER)
-    });
-
-    g(`${parent}-closed`, parent, 0, 0, {
-      opacity: 0
-    });
-
-    oval(
-      `${parent}-closed-skin`, `${parent}-closed`,
+    g(
+      `${parent}-closed`,
+      parent,
       0, 0,
-      w + 3.8, h + 3.8,
-      lidColor
+      {
+        opacity: 0
+      }
     );
 
     line(
-      `${parent}-closed-line`, `${parent}-closed`,
-      0, 1,
+      `${parent}-closed-line`,
+      `${parent}-closed`,
+      0, 0,
       [
-        curve(-w * 0.43, 0, 23, 0, 4.5),
-        smooth(0, 4, 0, w * 0.24),
-        curve(w * 0.43, -1, -27, 4.5, 0)
+        curve(
+          -w * 0.43,
+          0.7,
+          23,
+          0, 4.5
+        ),
+
+        smooth(
+          0,
+          3.5,
+          0,
+          w * 0.24
+        ),
+
+        curve(
+          w * 0.43,
+          -0.5,
+          -27,
+          4.5, 0
+        )
       ],
-      C.ink, 2.7
+      C.ink,
+      2.5
     );
 
     line(
-      `${parent}-closed-fold`, `${parent}-closed`,
+      `${parent}-closed-fold`,
+      `${parent}-closed`,
       0, -4,
       [
-        curve(-w * 0.3, 0, 15, 0, 3),
-        smooth(0, 2, 0, 4),
-        curve(w * 0.3, -0.5, -20, 3, 0)
+        curve(
+          -w * 0.30,
+          0.7,
+          15,
+          0, 3
+        ),
+
+        smooth(
+          0,
+          2.1,
+          0,
+          4
+        ),
+
+        curve(
+          w * 0.30,
+          0,
+          -20,
+          3, 0
+        )
       ],
-      C.skinDeep, FINE,
-      { opacity: 0.38 }
+      C.skinDeep,
+      FINE,
+      {
+        opacity: 0.42
+      }
     );
+
+    const delay = near ? 0 : 1;
+
+    function closedAt(f: number): number {
+      if (f === END) {
+        return 0;
+      }
+
+      return sampleKeys(
+        closure,
+        Math.max(0, f - delay)
+      );
+    }
+
+    function eyeVisible(f: number): number {
+      const c = closedAt(f);
+
+      return 1 - smoothstep(
+        (c - 0.82) / 0.16
+      );
+    }
+
+    function closedVisible(
+      f: number
+    ): number {
+      return 1 - eyeVisible(f);
+    }
+
+    // Both paths use the same corrected vertex normalizer.
+    //
+    // For vertices #p0_1 and #p0_3, the entire closure
+    // sequence requires asymmetric handle animation.
+    //
+    // Their static geometry is therefore normalized to
+    // CubicAsymmetricVertex before any track is added.
+
+    animatePath(
+      `${parent}-clip`,
+      clipPoints,
+      (_p, index, f) =>
+        aperture(
+          w,
+          h,
+          closedAt(f)
+        )[index],
+      1,
+      true
+    );
+
+    animatePath(
+      `${parent}-outline`,
+      outlinePoints,
+      (_p, index, f) =>
+        aperture(
+          w,
+          h,
+          closedAt(f)
+        )[index],
+      1,
+      true
+    );
+
+    sampledTrack(
+      `${parent}-open`,
+      "opacity",
+      eyeVisible,
+      1
+    );
+
+    sampledTrack(
+      `${parent}-closed`,
+      "opacity",
+      closedVisible,
+      1
+    );
+
+    sampledTrack(
+      `${parent}-socket`,
+      "opacity",
+      f => 0.12 * Math.pow(
+        1 - closedAt(f),
+        1.7
+      ),
+      2
+    );
+
+    sampledTrack(
+      `${parent}-lid-fold`,
+      "y",
+      f => lerp(
+        -h / 2 - 3,
+        -1.5,
+        closedAt(f)
+      ),
+      1
+    );
+
+    sampledTrack(
+      `${parent}-lid-fold`,
+      "opacity",
+      f => {
+        const c = closedAt(f);
+
+        return (
+          smoothstep(c / 0.25) *
+          (
+            1 - smoothstep(
+              (c - 0.7) / 0.3
+            )
+          )
+        );
+      },
+      1
+    );
+
+    sampledTrack(
+      `${parent}-closed`,
+      "scaleX",
+      f => 1 - mouthAmount(f) * 0.08,
+      2
+    );
+
+    sampledTrack(
+      `${parent}-closed`,
+      "rotation",
+      f =>
+        (near ? -1 : 1) *
+        mouthAmount(f) *
+        4,
+      2
+    );
+
+    const gazeX =
+      near ? -3 : -2.5;
+
+    tr(`${parent}-gaze`, "x", [
+      [0, gazeX],
+      [16, gazeX - 1],
+      [35, gazeX],
+      [47, gazeX + 1.9],
+      [64, gazeX + 1.1],
+      [80, gazeX],
+      [93, gazeX + 2],
+      [111, gazeX + 0.8],
+      [128, gazeX],
+      [145, gazeX - 1.2],
+      [165, gazeX - 0.4],
+      [210, gazeX - 0.4],
+      [227, gazeX + 0.6],
+      [244, gazeX - 1.0],
+      [260, gazeX],
+      [END, gazeX]
+    ]);
+
+    tr(`${parent}-gaze`, "y", [
+      [0, 1.5],
+      [35, 1.5],
+      [48, 3.7],
+      [62, 3.5],
+      [80, 1.5],
+      [93, 3.8],
+      [108, 3.2],
+      [125, 1.5],
+      [144, 2.2],
+      [160, 0.5],
+      [210, 0.5],
+      [228, 2.5],
+      [245, 1.5],
+      [END, 1.5]
+    ]);
   }
 
   makeEye("eye-far", false);
   makeEye("eye-near", true);
+
+  // ==========================================================
+  // 19. Eyebrows
+  // ==========================================================
 
   line(
     "brow-far-shape", "brow-far",
@@ -1671,7 +3184,8 @@ export function buildChar(
       smooth(0, -2, 0, 4),
       curve(8, 1, 29, 4, 0)
     ],
-    C.skinDeep, 3.0
+    C.skinDeep,
+    3.0
   );
 
   line(
@@ -1682,35 +3196,48 @@ export function buildChar(
       smooth(0, -3, 0, 5),
       curve(11, 0, 29, 5, 0)
     ],
-    C.skinDeep, 3.2
+    C.skinDeep,
+    3.2
   );
 
   // ==========================================================
-  // 15. Cheeks and freckles
+  // 20. Cheeks and freckles
   // ==========================================================
 
   oval(
     "cheek-near-soft", "head",
-    29, 13, 27, 17, C.blush,
-    { opacity: 0.25, rotation: -15 }
+    29, 13, 27, 17, C.blushWarm,
+    {
+      opacity: 0.27,
+      rotation: -15
+    }
   );
 
   oval(
     "cheek-near-core", "head",
     28, 13, 19, 10, C.blush,
-    { opacity: 0.43, rotation: -15 }
+    {
+      opacity: 0.44,
+      rotation: -15
+    }
   );
 
   oval(
     "cheek-near-light", "head",
     25, 10, 10, 4, C.blushLight,
-    { opacity: 0.49, rotation: -15 }
+    {
+      opacity: 0.54,
+      rotation: -15
+    }
   );
 
   oval(
     "cheek-far", "head",
-    -66, 16, 14, 7, C.blush,
-    { opacity: 0.42, rotation: 13 }
+    -66, 16, 14, 7, C.blushWarm,
+    {
+      opacity: 0.45,
+      rotation: 13
+    }
   );
 
   const freckles: Array<
@@ -1723,107 +3250,195 @@ export function buildChar(
     [-57, 16, 1.8]
   ];
 
-  freckles.forEach(([x, y, size], i) => {
-    oval(
-      `freckle-${i}`, "head",
-      x, y, size, size,
-      mix(C.skinDeep, C.blush, 0.25),
-      { opacity: 0.55 }
-    );
-  });
+  freckles.forEach(
+    ([x, y, size], i) => {
+      oval(
+        `freckle-${i}`, "head",
+        x, y,
+        size, size,
+        mix(
+          C.skinDeep,
+          C.blush,
+          0.18
+        ),
+        {
+          opacity: 0.54
+        }
+      );
+    }
+  );
 
   makeArm("arm-near", true);
 
   // ==========================================================
-  // 16. Main animation timeline
-  // ==========================================================
-  //
-  //   0–30     alert idle
-  //  30–42     weight shift
-  //  42–56     first foot lift
-  //  56–62     first stomp
-  //  62–80     impact recovery
-  //  80–94     second anticipation / lift
-  //  94–105    second stomp
-  // 105–124    recovery
-  // 124–145    sleepy anticipation
-  // 145–182    yawn opening
-  // 182–200    full stretch
-  // 200–228    yawn closing
-  // 228–250    satisfied recovery
-  // 250–288    relaxed idle
-
-  // ==========================================================
-  // 17. Continuous tail deformation
+  // 21. Continuous tail deformation
   // ==========================================================
 
-  function tailOffset(
+  function tailField(
     x: number,
     y: number,
     f: number
-  ): [number, number] {
-    const u = clamp((x + 12) / 94, 0, 1);
-    const phase = TAU * 3 * f / END - u * 1.08;
+  ): Vec {
+    const u = clamp(
+      (x + 12) / 94,
+      0,
+      1
+    );
+
+    const phase =
+      TAU * 3 * f / END - u * 1.08;
+
     const bend = u * u;
 
     const dy =
-      Math.sin(phase) * 12.0 * bend +
-      Math.sin(phase * 2 + 0.3) * 1.2 * bend;
+      Math.sin(phase) * 11.4 * bend +
+      Math.sin(phase * 2 + 0.3) *
+        1.0 * bend;
 
     const dx =
-      -Math.cos(phase) * 3.2 * bend +
-      dy * 0.09 +
-      (y + 12) * Math.sin(phase) * 0.025 * u;
+      -Math.cos(phase) * 2.8 * bend +
+      dy * 0.08 +
+      (y + 12) *
+        Math.sin(phase) *
+        0.020 * u;
 
-    return [dx, dy];
+    return {
+      x: x + dx,
+      y: y + dy
+    };
   }
 
-  function deformTail(
-    name: string,
-    vertices: Point[]
-  ): void {
-    vertices.forEach((p, index) => {
-      const baseX = p.x;
-      const baseY = p.y;
+  function deformTailVertex(
+    p: Point,
+    f: number
+  ): Point {
+    const q = tailField(
+      p.x,
+      p.y,
+      f
+    );
 
-      const xKeys: Key[] = [];
-      const yKeys: Key[] = [];
+    if (!p.cubic) {
+      return {
+        ...p,
+        ...q
+      };
+    }
 
-      for (let f = 0; f <= END; f += 4) {
-        const phaseFrame = f === END ? 0 : f;
+    const angle =
+      p.cubic.rotation * DEG;
 
-        const [dx, dy] = tailOffset(
-          baseX,
-          baseY,
-          phaseFrame
-        );
+    const tx = Math.cos(angle);
+    const ty = Math.sin(angle);
 
-        xKeys.push([
-          f,
-          baseX + dx,
-          "linear"
-        ]);
+    const epsilon = 0.25;
 
-        yKeys.push([
-          f,
-          baseY + dy,
-          "linear"
-        ]);
+    const a = tailField(
+      p.x - tx * epsilon,
+      p.y - ty * epsilon,
+      f
+    );
+
+    const b = tailField(
+      p.x + tx * epsilon,
+      p.y + ty * epsilon,
+      f
+    );
+
+    const vx =
+      (b.x - a.x) / (2 * epsilon);
+
+    const vy =
+      (b.y - a.y) / (2 * epsilon);
+
+    const length =
+      Math.hypot(vx, vy);
+
+    const rotation = unwrapAngle(
+      Math.atan2(vy, vx) / DEG,
+      p.cubic.rotation
+    );
+
+    const scale = clamp(
+      length,
+      0.70,
+      1.35
+    );
+
+    const {
+      inDistance,
+      outDistance
+    } = getDistances(p);
+
+    // Preserve the actual writer classification when possible.
+    //
+    // Equal handle distances are mirrored.
+    // Unequal handle distances are asymmetric.
+
+    if (inDistance === outDistance) {
+      return {
+        x: q.x,
+        y: q.y,
+        cubic: {
+          rotation,
+          distance: inDistance * scale
+        }
+      };
+    }
+
+    return {
+      x: q.x,
+      y: q.y,
+      cubic: {
+        rotation,
+        inDistance:
+          inDistance * scale,
+        outDistance:
+          outDistance * scale
       }
-
-      // FIX:
-      // dino-tail-main#p0_0, #p0_1, #p0_2 ...
-      vertexTrack(name, index, "x", xKeys, 0);
-      vertexTrack(name, index, "y", yKeys, 0);
-
-      p.x = xKeys[0][1];
-      p.y = yKeys[0][1];
-    });
+    };
   }
 
-  deformTail("tail-main", tailPoints);
-  deformTail("tail-form-shadow", tailShadePoints);
-  deformTail("tail-highlight", tailLightPoints);
+  animatePath(
+    "tail-main",
+    tailPoints,
+    (p, _i, f) =>
+      deformTailVertex(p, f),
+    4,
+    true
+  );
+
+  animatePath(
+    "tail-form-shadow",
+    tailShadePoints,
+    (p, _i, f) =>
+      deformTailVertex(p, f),
+    4,
+    true
+  );
+
+  animatePath(
+    "tail-highlight",
+    tailLightPoints,
+    (p, _i, f) =>
+      deformTailVertex(p, f),
+    4,
+    true
+  );
+
+  sampledTrack(
+    "tail-plate",
+    "x",
+    f => tailField(12, -14, f).x,
+    4
+  );
+
+  sampledTrack(
+    "tail-plate",
+    "y",
+    f => tailField(12, -14, f).y,
+    4
+  );
 
   tr("tail", "rotation", [
     [0, 0],
@@ -1842,7 +3457,7 @@ export function buildChar(
     [224, -2],
     [248, 1],
     [270, -2],
-    [288, 0]
+    [END, 0]
   ]);
 
   tr("tail", "y", [
@@ -1858,36 +3473,11 @@ export function buildChar(
     [190, 45],
     [220, 49],
     [241, 48],
-    [288, 48]
+    [END, 48]
   ]);
 
-  const tailPlateX: Key[] = [];
-  const tailPlateY: Key[] = [];
-
-  for (let f = 0; f <= END; f += 4) {
-    const [dx, dy] = tailOffset(
-      12,
-      -14,
-      f === END ? 0 : f
-    );
-
-    tailPlateX.push([f, 12 + dx, "linear"]);
-    tailPlateY.push([f, -14 + dy, "linear"]);
-  }
-
-  tr("tail-plate", "x", tailPlateX);
-  tr("tail-plate", "y", tailPlateY);
-
-  const tailPlateGroup =
-    localGroups.get(id("tail-plate"));
-
-  if (tailPlateGroup) {
-    tailPlateGroup.x = tailPlateX[0][1];
-    tailPlateGroup.y = tailPlateY[0][1];
-  }
-
   // ==========================================================
-  // 18. Grounded foot stomps
+  // 22. Grounded foot stomps
   // ==========================================================
 
   function stomp(
@@ -1903,7 +3493,11 @@ export function buildChar(
       [start, floor],
       [start + 8, floor, LIFT],
       [start + 18, floor - liftHeight],
-      [start + 23, floor - liftHeight * 1.06, FALL],
+      [
+        start + 22,
+        floor - liftHeight * 1.04,
+        FALL
+      ],
       [start + 29, floor, "hold"],
       [start + 42, floor],
       [END, floor]
@@ -1911,9 +3505,9 @@ export function buildChar(
 
     tr(name, "rotation", [
       [0, 0],
-      [start + 8, 0],
-      [start + 16, -9],
-      [start + 22, -12, FALL],
+      [start + 8, 0, LIFT],
+      [start + 16, -8],
+      [start + 22, -11, FALL],
       [start + 28, 0],
       [END, 0]
     ]);
@@ -1924,8 +3518,8 @@ export function buildChar(
       [start + 6, 0.965, LIFT],
       [start + 18, 1.035],
       [start + 23, 1.06, FALL],
-      [start + 29, 0.87, SETTLE],
-      [start + 35, 1.025],
+      [start + 29, 0.88, SETTLE],
+      [start + 35, 1.022],
       [start + 42, 1],
       [END, 1]
     ]);
@@ -1936,7 +3530,7 @@ export function buildChar(
       [start + 6, 1.035],
       [start + 18, 0.98],
       [start + 23, 0.955, FALL],
-      [start + 29, 1.105, SETTLE],
+      [start + 29, 1.095, SETTLE],
       [start + 35, 0.985],
       [start + 42, 1],
       [END, 1]
@@ -1946,7 +3540,7 @@ export function buildChar(
       [0, 1],
       [start + 8, 1],
       [start + 18, 0.35],
-      [start + 23, 0.30, FALL],
+      [start + 22, 0.30, FALL],
       [start + 29, 1, SETTLE],
       [start + 42, 1],
       [END, 1]
@@ -1956,28 +3550,66 @@ export function buildChar(
       [0, 1],
       [start + 8, 1],
       [start + 18, 0.87],
-      [start + 23, 0.82, FALL],
+      [start + 22, 0.82, FALL],
       [start + 29, 1.12, SETTLE],
       [start + 42, 1],
       [END, 1]
     ]);
 
-    tr(`${shadowName}-contact`, "opacity", [
-      [0, 0.21 * shadowOpacity],
-      [start + 8, 0.21 * shadowOpacity],
-      [start + 18, 0.02 * shadowOpacity],
-      [start + 23, 0.01 * shadowOpacity, FALL],
-      [start + 29, 0.29 * shadowOpacity, SETTLE],
-      [start + 42, 0.21 * shadowOpacity],
-      [END, 0.21 * shadowOpacity]
-    ]);
+    tr(
+      `${shadowName}-contact`,
+      "opacity",
+      [
+        [0, 0.21 * shadowOpacity],
+
+        [
+          start + 8,
+          0.21 * shadowOpacity
+        ],
+
+        [
+          start + 18,
+          0.02 * shadowOpacity
+        ],
+
+        [
+          start + 22,
+          0.01 * shadowOpacity,
+          FALL
+        ],
+
+        [
+          start + 29,
+          0.29 * shadowOpacity,
+          SETTLE
+        ],
+
+        [
+          start + 42,
+          0.21 * shadowOpacity
+        ],
+
+        [END, 0.21 * shadowOpacity]
+      ]
+    );
   }
 
-  stomp("foot-near", "ground-near", 33, 19);
-  stomp("foot-far", "ground-far", 76, 17);
+  stomp(
+    "foot-near",
+    "ground-near",
+    33,
+    21
+  );
+
+  stomp(
+    "foot-far",
+    "ground-far",
+    76,
+    18
+  );
 
   // ==========================================================
-  // 19. Weight transfer and upper-body recoil
+  // 23. Upper-body weight transfer
   // ==========================================================
 
   tr("upper", "x", [
@@ -1998,7 +3630,7 @@ export function buildChar(
     [199, 1.8],
     [225, -0.8],
     [245, 0],
-    [288, 0]
+    [END, 0]
   ]);
 
   tr("upper", "y", [
@@ -2025,7 +3657,7 @@ export function buildChar(
     [228, 59, SETTLE],
     [244, 57],
     [264, 56],
-    [288, 57]
+    [END, 57]
   ]);
 
   tr("upper", "rotation", [
@@ -2047,11 +3679,11 @@ export function buildChar(
     [208, 1.4],
     [228, -1.2],
     [246, 0],
-    [288, 0]
+    [END, 0]
   ]);
 
   // ==========================================================
-  // 20. Torso breathing / squash and stretch
+  // 24. Torso squash and stretch
   // ==========================================================
 
   tr("body", "scaleY", [
@@ -2076,7 +3708,7 @@ export function buildChar(
     [228, 0.96, SETTLE],
     [244, 1],
     [266, 1.022],
-    [288, 1]
+    [END, 1]
   ]);
 
   tr("body", "scaleX", [
@@ -2101,11 +3733,11 @@ export function buildChar(
     [228, 1.045, SETTLE],
     [244, 1],
     [266, 1.012],
-    [288, 1]
+    [END, 1]
   ]);
 
   // ==========================================================
-  // 21. Head overlap
+  // 25. Head overlap and yawn posture
   // ==========================================================
 
   tr("head-pivot", "y", [
@@ -2128,7 +3760,7 @@ export function buildChar(
     [229, -62, SETTLE],
     [246, -65],
     [266, -66.1],
-    [288, -65]
+    [END, -65]
   ]);
 
   tr("head-pivot", "rotation", [
@@ -2146,13 +3778,13 @@ export function buildChar(
     [145, -3.8, LIFT],
     [160, 2.5],
     [177, 9.8],
-    [190, 12.0],
-    [199, 12.4],
+    [190, 12.5],
+    [199, 13.0],
     [209, 8.5],
     [228, -3.0, SETTLE],
     [241, 0.8],
     [254, -0.8],
-    [288, 0]
+    [END, 0]
   ]);
 
   tr("head", "scaleX", [
@@ -2169,7 +3801,7 @@ export function buildChar(
     [210, 0.99],
     [229, 1.025, SETTLE],
     [246, 1],
-    [288, 1]
+    [END, 1]
   ]);
 
   tr("head", "scaleY", [
@@ -2186,33 +3818,78 @@ export function buildChar(
     [210, 1.012],
     [229, 0.976, SETTLE],
     [246, 1],
-    [288, 1]
+    [END, 1]
   ]);
 
   // ==========================================================
-  // 22. Dorsal plate overlap
+  // 26. Dorsal plate follow-through
   // ==========================================================
 
   backPlates.forEach(
     ([name, , , , , baseRotation], index) => {
       const lag = index * 2;
-      const amplitude = 3 + index * 0.45;
+
+      const amplitude =
+        3 + index * 0.45;
 
       tr(name, "rotation", [
         [0, baseRotation],
-        [26 + lag, baseRotation - 1.4],
+
+        [
+          26 + lag,
+          baseRotation - 1.4
+        ],
+
         [43 + lag, baseRotation],
-        [59 + lag, baseRotation - amplitude],
-        [68 + lag, baseRotation + amplitude, SETTLE],
+
+        [
+          59 + lag,
+          baseRotation - amplitude
+        ],
+
+        [
+          68 + lag,
+          baseRotation + amplitude,
+          SETTLE
+        ],
+
         [79 + lag, baseRotation],
-        [102 + lag, baseRotation - amplitude],
-        [111 + lag, baseRotation + amplitude, SETTLE],
+
+        [
+          102 + lag,
+          baseRotation - amplitude
+        ],
+
+        [
+          111 + lag,
+          baseRotation + amplitude,
+          SETTLE
+        ],
+
         [126 + lag, baseRotation],
-        [149 + lag, baseRotation - 1.8],
-        [181 + lag, baseRotation + 2.4],
-        [201 + lag, baseRotation + 1.8],
-        [230 + lag, baseRotation - 2.2],
+
+        [
+          149 + lag,
+          baseRotation - 1.8
+        ],
+
+        [
+          181 + lag,
+          baseRotation + 2.4
+        ],
+
+        [
+          201 + lag,
+          baseRotation + 1.8
+        ],
+
+        [
+          230 + lag,
+          baseRotation - 2.2
+        ],
+
         [250 + lag, baseRotation],
+
         [END, baseRotation]
       ]);
     }
@@ -2224,26 +3901,69 @@ export function buildChar(
 
       tr(name, "rotation", [
         [0, baseRotation],
-        [27 + lag, baseRotation + 1.1],
+
+        [
+          27 + lag,
+          baseRotation + 1.1
+        ],
+
         [43 + lag, baseRotation],
-        [62 + lag, baseRotation - 3.0],
-        [70 + lag, baseRotation + 2.6, SETTLE],
+
+        [
+          62 + lag,
+          baseRotation - 3.0
+        ],
+
+        [
+          70 + lag,
+          baseRotation + 2.6,
+          SETTLE
+        ],
+
         [84 + lag, baseRotation],
-        [105 + lag, baseRotation - 3.0],
-        [114 + lag, baseRotation + 2.6, SETTLE],
+
+        [
+          105 + lag,
+          baseRotation - 3.0
+        ],
+
+        [
+          114 + lag,
+          baseRotation + 2.6,
+          SETTLE
+        ],
+
         [132 + lag, baseRotation],
-        [150 + lag, baseRotation - 1.4],
-        [185 + lag, baseRotation + 2.4],
-        [201 + lag, baseRotation + 1.6],
-        [232 + lag, baseRotation - 2.1],
+
+        [
+          150 + lag,
+          baseRotation - 1.4
+        ],
+
+        [
+          185 + lag,
+          baseRotation + 2.4
+        ],
+
+        [
+          201 + lag,
+          baseRotation + 1.6
+        ],
+
+        [
+          232 + lag,
+          baseRotation - 2.1
+        ],
+
         [248 + lag, baseRotation],
+
         [END, baseRotation]
       ]);
     }
   );
 
   // ==========================================================
-  // 23. Arm motion
+  // 27. Arm overlap
   // ==========================================================
 
   tr("arm-near", "rotation", [
@@ -2260,13 +3980,13 @@ export function buildChar(
     [140, 5],
     [154, -4],
     [173, -17],
-    [190, -25],
-    [200, -26],
+    [190, -23],
+    [200, -24],
     [211, -15],
     [232, 7, SETTLE],
     [246, -2],
     [264, 2],
-    [288, 0]
+    [END, 0]
   ]);
 
   tr("arm-far", "rotation", [
@@ -2285,7 +4005,7 @@ export function buildChar(
     [212, 12],
     [232, -5, SETTLE],
     [250, 0],
-    [288, 0]
+    [END, 0]
   ]);
 
   tr("arm-near", "y", [
@@ -2297,175 +4017,28 @@ export function buildChar(
     [111, -36],
     [128, -38],
     [145, -37],
-    [174, -43],
-    [193, -45],
-    [204, -44],
+    [174, -42],
+    [193, -44],
+    [204, -43],
     [218, -39],
     [232, -36],
     [247, -38],
-    [288, -38]
+    [END, -38]
   ]);
 
   // ==========================================================
-  // 24. Anatomical blinking
-  // ==========================================================
-
-  const closure: Key[] = [
-    [0, 0],
-
-    [20, 0, CLOSE],
-    [24, 1, "hold"],
-    [26, 1, OPEN],
-    [34, 0],
-
-    [58, 0, CLOSE],
-    [62, 0.68, OPEN],
-    [69, 0],
-
-    [101, 0, CLOSE],
-    [105, 0.72, OPEN],
-    [114, 0],
-
-    [125, 0],
-    [136, 0.18, SLEEPY],
-    [146, 0.42, SLEEPY],
-    [155, 0.71, CLOSE],
-    [165, 1],
-
-    [180, 1],
-    [199, 1],
-    [207, 1, OPEN],
-    [216, 0.70, SLEEPY],
-    [228, 0.35, OPEN],
-    [242, 0],
-
-    [260, 0, CLOSE],
-    [264, 1, "hold"],
-    [266, 1, OPEN],
-    [274, 0],
-
-    [288, 0]
-  ];
-
-  function animateEye(
-    name: string,
-    near: boolean
-  ): void {
-    const h = near ? 36 : 30;
-    const baseY = -h / 2 - 5;
-    const delay = near ? 0 : 1;
-
-    const delayFrame = (f: number): number =>
-      f === 0 || f === END
-        ? f
-        : Math.min(END - 1, f + delay);
-
-    const lidKeys: Key[] = closure.map(
-      ([f, amount, easing]): Key => [
-        delayFrame(f),
-        baseY + amount * (h + 5),
-        easing
-      ]
-    );
-
-    tr(`${name}-lid`, "y", lidKeys);
-
-    const closedKeys: Key[] = [
-      [0, 0],
-
-      [23, 0],
-      [24, 1, "hold"],
-      [26, 1],
-      [29, 0],
-
-      [160, 0],
-      [165, 1],
-
-      [207, 1],
-      [213, 0],
-
-      [263, 0],
-      [264, 1, "hold"],
-      [266, 1],
-      [270, 0],
-
-      [288, 0]
-    ];
-
-    tr(
-      `${name}-closed`,
-      "opacity",
-      closedKeys.map(
-        ([f, value, easing]): Key => [
-          delayFrame(f),
-          value,
-          easing
-        ]
-      )
-    );
-
-    tr(
-      `${name}-outline`,
-      "opacity",
-      closedKeys.map(
-        ([f, value, easing]): Key => [
-          delayFrame(f),
-          1 - value,
-          easing
-        ]
-      )
-    );
-
-    const gazeX = near ? -3 : -2.5;
-
-    tr(`${name}-gaze`, "x", [
-      [0, gazeX],
-      [16, gazeX - 1],
-      [35, gazeX],
-      [47, gazeX + 1.9],
-      [64, gazeX + 1.1],
-      [80, gazeX],
-      [93, gazeX + 2],
-      [111, gazeX + 0.8],
-      [128, gazeX],
-      [145, gazeX - 1.2],
-      [165, gazeX - 0.4],
-      [210, gazeX - 0.4],
-      [227, gazeX + 0.6],
-      [244, gazeX - 1.0],
-      [260, gazeX],
-      [288, gazeX]
-    ]);
-
-    tr(`${name}-gaze`, "y", [
-      [0, 1.5],
-      [35, 1.5],
-      [48, 3.7],
-      [62, 3.5],
-      [80, 1.5],
-      [93, 3.8],
-      [108, 3.2],
-      [125, 1.5],
-      [144, 2.2],
-      [160, 0.5],
-      [210, 0.5],
-      [228, 2.5],
-      [245, 1.5],
-      [288, 1.5]
-    ]);
-  }
-
-  animateEye("eye-near", true);
-  animateEye("eye-far", false);
-
-  // ==========================================================
-  // 25. Eyebrow performance
+  // 28. Eyebrow performance
   // ==========================================================
 
   for (const near of [false, true]) {
-    const name = near ? "brow-near" : "brow-far";
-    const baseY = near ? -43 : -40;
-    const side = near ? 1 : -1;
+    const name =
+      near ? "brow-near" : "brow-far";
+
+    const baseY =
+      near ? -43 : -40;
+
+    const side =
+      near ? 1 : -1;
 
     tr(name, "y", [
       [0, baseY],
@@ -2478,9 +4051,9 @@ export function buildChar(
       [125, baseY],
       [140, baseY + 2.4],
       [155, baseY + 1.2],
-      [174, baseY - 4.2],
-      [191, baseY - 5.5],
-      [200, baseY - 4.6],
+      [174, baseY - 2.8],
+      [191, baseY - 3.7],
+      [200, baseY - 3.3],
       [213, baseY - 1.5],
       [229, baseY + 2.0],
       [245, baseY],
@@ -2498,9 +4071,9 @@ export function buildChar(
       [128, 0],
       [143, 9 * side],
       [158, 4 * side],
-      [176, -9 * side],
-      [191, -12 * side],
-      [201, -10 * side],
+      [176, -6 * side],
+      [191, -9 * side],
+      [201, -7 * side],
       [215, -3 * side],
       [230, 5 * side],
       [246, 0],
@@ -2509,285 +4082,215 @@ export function buildChar(
   }
 
   // ==========================================================
-  // 26. Full yawn
+  // 29. Synchronized mouth animation
   // ==========================================================
 
-  const jawAngle: Key[] = [
-    [0, 0],
-    [133, 0],
-    [143, 1.6, LIFT],
-    [150, -4],
-    [160, -13],
-    [173, -23],
-    [185, -30],
-    [193, -32],
-    [200, -31],
-    [209, -25],
-    [218, -13],
-    [227, -2, SETTLE],
-    [233, 1.2],
-    [243, 0],
-    [288, 0]
-  ];
+  sampledTrack(
+    "jaw",
+    "rotation",
+    jawAt,
+    1
+  );
 
-  tr("jaw", "rotation", jawAngle);
+  // Both paths use the same geometry and the same vertex-type
+  // normalization. Their serialized types remain identical.
 
-  tr("jaw", "scaleX", [
-    [0, 1],
-    [143, 1],
-    [166, 0.995],
-    [193, 0.98],
-    [208, 0.985],
-    [227, 1.015],
-    [243, 1],
-    [288, 1]
-  ]);
+  animatePath(
+    "mouth-cavity",
+    cavityPoints,
+    (_p, index, f) =>
+      cavityAt(
+        jawAt(f)
+      )[index],
+    1,
+    true
+  );
 
-  const mouthOpen: Key[] = [
-    [0, 0],
-    [143, 0],
-    [150, 0.10],
-    [160, 0.36],
-    [173, 0.72],
-    [185, 0.94],
-    [193, 1],
-    [200, 0.97],
-    [209, 0.75],
-    [218, 0.38],
-    [227, 0.06],
-    [233, 0],
-    [288, 0]
-  ];
+  animatePath(
+    "mouth-clip",
+    mouthClipPoints,
+    (_p, index, f) =>
+      cavityAt(
+        jawAt(f)
+      )[index],
+    1,
+    true
+  );
 
-  const closedCavityY = [
-    23, 23, 22, 17, 24, 27, 29, 28, 26
-  ];
-
-  const openCavityY = [
-    22, 19, 18, 15, 29, 43, 61, 65, 48
-  ];
-
-  const closedCavityX = [
-    -70, -43, -15, 6, 12, 5, -26, -54, -71
-  ];
-
-  const openCavityX = [
-    -70, -43, -15, 6, 14, 8, -16, -48, -65
-  ];
-
-  if (
-    closedCavityX.length !== cavityPoints.length ||
-    closedCavityY.length !== cavityPoints.length ||
-    openCavityX.length !== cavityPoints.length ||
-    openCavityY.length !== cavityPoints.length
-  ) {
-    throw new Error(
-      "dino: mouth cavity vertex count mismatch"
+  function mouthVisibility(
+    f: number
+  ): number {
+    return smoothstep(
+      mouthAmount(f) / 0.12
     );
   }
 
-  cavityPoints.forEach((p, index) => {
-    const xKeys: Key[] = mouthOpen.map(
-      ([f, amount, easing]): Key => [
-        f,
-        closedCavityX[index] +
-          (
-            openCavityX[index] -
-            closedCavityX[index]
-          ) * amount,
-        easing
-      ]
-    );
-
-    const yKeys: Key[] = mouthOpen.map(
-      ([f, amount, easing]): Key => [
-        f,
-        closedCavityY[index] +
-          (
-            openCavityY[index] -
-            closedCavityY[index]
-          ) * amount,
-        easing
-      ]
-    );
-
-    // FIX:
-    // mouth-cavity uses the same single-subpath convention.
-    //
-    // dino-mouth-cavity#p0_0
-    // dino-mouth-cavity#p0_1
-    // ...
-    // dino-mouth-cavity#p0_8
-
-    vertexTrack(
-      "mouth-cavity",
-      index,
-      "x",
-      xKeys,
-      0
-    );
-
-    vertexTrack(
-      "mouth-cavity",
-      index,
-      "y",
-      yKeys,
-      0
-    );
-
-    p.x = closedCavityX[index];
-    p.y = closedCavityY[index];
-  });
-
-  const mouthVisibility: Key[] = [
-    [0, 0],
-    [145, 0],
-    [152, 0.65],
-    [158, 1],
-    [218, 1],
-    [226, 0.62],
-    [233, 0],
-    [288, 0]
-  ];
-
-  tr(
+  sampledTrack(
     "mouth-cavity",
     "opacity",
-    mouthVisibility
+    mouthVisibility,
+    1
   );
 
-  tr(
+  sampledTrack(
     "mouth-interior",
     "opacity",
-    mouthVisibility
+    mouthVisibility,
+    1
   );
 
-  tr("tongue", "y", [
-    [0, 39],
-    [149, 27],
-    [160, 33],
-    [173, 42],
-    [185, 49],
-    [193, 52],
-    [200, 51],
-    [209, 45],
-    [218, 35],
-    [229, 28],
-    [243, 39],
-    [288, 39]
-  ]);
+  function tonguePosition(
+    f: number
+  ): Vec {
+    const amount =
+      mouthAmount(f);
 
-  tr("tongue", "x", [
-    [0, -29],
-    [149, -29],
-    [173, -26],
-    [193, -23],
-    [200, -23],
-    [218, -27],
-    [243, -29],
-    [288, -29]
-  ]);
+    const angle =
+      jawAt(f);
 
-  tr("tongue", "rotation", [
+    const center =
+      jawWorld(-45, -3, angle);
+
+    return {
+      x: center.x + 1.5 * amount,
+      y: center.y -
+        lerp(1, 7.5, amount)
+    };
+  }
+
+  sampledTrack(
+    "tongue",
+    "x",
+    f => tonguePosition(f).x,
+    1
+  );
+
+  sampledTrack(
+    "tongue",
+    "y",
+    f => tonguePosition(f).y,
+    1
+  );
+
+  sampledTrack(
+    "tongue",
+    "rotation",
+    f => jawAt(f) * 0.40,
+    1
+  );
+
+  sampledTrack(
+    "tongue",
+    "scaleY",
+    f => lerp(
+      0.30,
+      1.0,
+      smoothstep(mouthAmount(f))
+    ),
+    1
+  );
+
+  sampledTrack(
+    "tongue",
+    "scaleX",
+    f => lerp(
+      0.80,
+      1.0,
+      smoothstep(mouthAmount(f))
+    ),
+    1
+  );
+
+  sampledTrack(
+    "tongue",
+    "opacity",
+    f => smoothstep(
+      (mouthAmount(f) - 0.12) /
+      0.30
+    ),
+    1
+  );
+
+  sampledTrack(
+    "upper-tooth-secondary",
+    "opacity",
+    f => smoothstep(
+      (mouthAmount(f) - 0.08) /
+      0.30
+    ) * 0.95,
+    1
+  );
+
+  sampledTrack(
+    "smile-dimple",
+    "opacity",
+    f => 1 - 0.75 * mouthAmount(f),
+    2
+  );
+
+  tr("satisfied-smile", "opacity", [
     [0, 0],
-    [150, 0],
-    [174, -8],
-    [193, -12],
-    [200, -11],
-    [216, -5],
-    [234, 0],
-    [288, 0]
-  ]);
-
-  tr("tongue", "scaleY", [
-    [0, 1],
-    [149, 0.65],
-    [164, 0.86],
-    [185, 1],
-    [193, 1.04],
-    [200, 1.02],
-    [218, 0.85],
-    [232, 0.65],
-    [243, 1],
-    [288, 1]
-  ]);
-
-  tr("upper-tooth-secondary", "opacity", [
-    [0, 0],
-    [149, 0],
-    [158, 0.8],
-    [169, 1],
-    [214, 1],
-    [224, 0.6],
-    [231, 0],
-    [288, 0]
-  ]);
-
-  tr("smile-dimple", "opacity", [
-    [0, 1],
-    [145, 1],
-    [160, 0.3],
-    [182, 0.12],
-    [200, 0.12],
-    [218, 0.4],
-    [232, 1],
-    [288, 1]
+    [221, 0],
+    [235, 0.85],
+    [247, 0.65],
+    [261, 0],
+    [END, 0]
   ]);
 
   // ==========================================================
-  // 27. Cheek expression
+  // 30. Cheek expression
   // ==========================================================
 
   tr("cheek-near-core", "opacity", [
-    [0, 0.43],
-    [135, 0.43],
+    [0, 0.44],
+    [135, 0.44],
     [151, 0.48],
-    [174, 0.55],
-    [193, 0.65],
+    [174, 0.56],
+    [193, 0.64],
     [201, 0.63],
     [220, 0.53],
-    [239, 0.45],
-    [253, 0.43],
-    [288, 0.43]
+    [239, 0.48],
+    [253, 0.44],
+    [END, 0.44]
   ]);
 
   tr("cheek-far", "opacity", [
-    [0, 0.42],
-    [135, 0.42],
-    [153, 0.46],
+    [0, 0.45],
+    [135, 0.45],
+    [153, 0.48],
     [175, 0.52],
     [194, 0.58],
     [202, 0.56],
-    [221, 0.48],
-    [240, 0.43],
-    [254, 0.42],
-    [288, 0.42]
+    [221, 0.50],
+    [240, 0.47],
+    [254, 0.45],
+    [END, 0.45]
   ]);
 
   tr("cheek-near-soft", "scaleX", [
     [0, 1],
     [144, 1],
     [174, 1.035],
-    [193, 1.095],
-    [201, 1.08],
+    [193, 1.08],
+    [201, 1.07],
     [224, 1.02],
     [244, 1],
-    [288, 1]
+    [END, 1]
   ]);
 
   tr("cheek-near-soft", "scaleY", [
     [0, 1],
     [144, 1],
     [174, 1.025],
-    [193, 1.075],
-    [201, 1.065],
+    [193, 1.06],
+    [201, 1.05],
     [224, 1.015],
     [244, 1],
-    [288, 1]
+    [END, 1]
   ]);
 
   // ==========================================================
-  // 28. Shared body shadow
+  // 31. Ground shadow response
   // ==========================================================
 
   tr("shadow-middle", "scaleX", [
@@ -2806,201 +4309,225 @@ export function buildChar(
     [200, 0.975],
     [228, 1.035],
     [245, 1],
-    [288, 1]
+    [END, 1]
   ]);
 
   tr("shadow-middle", "opacity", [
     [0, 0.09 * shadowOpacity],
     [41, 0.09 * shadowOpacity],
-    [55, 0.075 * shadowOpacity, FALL],
-    [62, 0.13 * shadowOpacity, SETTLE],
+    [
+      55,
+      0.075 * shadowOpacity,
+      FALL
+    ],
+    [
+      62,
+      0.13 * shadowOpacity,
+      SETTLE
+    ],
     [78, 0.09 * shadowOpacity],
-    [98, 0.075 * shadowOpacity, FALL],
-    [105, 0.13 * shadowOpacity, SETTLE],
+    [
+      98,
+      0.075 * shadowOpacity,
+      FALL
+    ],
+    [
+      105,
+      0.13 * shadowOpacity,
+      SETTLE
+    ],
     [124, 0.09 * shadowOpacity],
     [190, 0.08 * shadowOpacity],
     [228, 0.105 * shadowOpacity],
     [245, 0.09 * shadowOpacity],
-    [288, 0.09 * shadowOpacity]
+    [END, 0.09 * shadowOpacity]
   ]);
 
-  const shadowTailKeys: Key[] = [];
+  sampledTrack(
+    "shadow-tail",
+    "x",
+    f => {
+      const phase =
+        TAU * 3 * f / END - 1.08;
 
-  for (let f = 0; f <= END; f += 4) {
-    const t = f === END ? 0 : f;
-    const phase = TAU * 3 * t / END - 1.08;
+      return (
+        61 +
+        Math.sin(phase) * 4.5
+      );
+    },
+    4
+  );
 
-    shadowTailKeys.push([
-      f,
-      61 + Math.sin(phase) * 4.5,
-      "linear"
-    ]);
+  // ==========================================================
+  // 32. Validate hierarchy and clipping sources
+  // ==========================================================
+
+  for (const node of localGroups.values()) {
+    if (
+      node.parent &&
+      node.parent !== "root" &&
+      !localGroups.has(node.parent)
+    ) {
+      throw new Error(
+        `dino: missing parent '${node.parent}'`
+      );
+    }
+
+    if (
+      node.clipBy &&
+      !localShapes.has(node.clipBy)
+    ) {
+      throw new Error(
+        `dino: missing clip '${node.clipBy}'`
+      );
+    }
   }
-
-  tr("shadow-tail", "x", shadowTailKeys);
-
-  // ==========================================================
-  // 29. Validate actual vertex IDs and track references
-  // ==========================================================
-  //
-  // Generate the same vertex key set used by rivWriter.ts.
-  //
-  // This catches:
-  //   incorrect suffix
-  //   incorrect shape ID
-  //   incorrect subpath index
-  //   incorrect point index
-  //   accidental duplicate animation tracks
-
-  const registeredVertexIds = new Set<string>();
 
   for (const shape of localShapes.values()) {
-    if (shape.type !== "polygon") {
-      continue;
-    }
-
-    const subpaths = shape.subpaths ?? (
-      shape.points
-        ? [{
-            closed: shape.closed,
-            points: shape.points
-          }]
-        : []
-    );
-
     if (
-      subpaths.length === 0 ||
-      subpaths.some(sp => sp.points.length < 2)
+      shape.parent &&
+      !localGroups.has(shape.parent)
     ) {
       throw new Error(
-        `dino: invalid polygon '${shape.id}'`
+        `dino: missing shape parent '${shape.parent}'`
       );
     }
 
-    subpaths.forEach((sp, subpathIndex) => {
-      sp.points.forEach((p, pointIndex) => {
-        const vertexKey =
-          `${shape.id}#p${subpathIndex}_${pointIndex}`;
-
-        if (
-          !Number.isFinite(p.x) ||
-          !Number.isFinite(p.y)
-        ) {
-          throw new Error(
-            `dino: invalid coordinates at '${vertexKey}'`
-          );
-        }
-
-        registeredVertexIds.add(vertexKey);
-      });
-    });
-  }
-
-  const trackKeys = new Set<string>();
-
-  for (const track of tracks) {
-    const target = track.target;
-
-    if (target.includes("#p")) {
-      // Require the writer's exact path vertex syntax.
-      const match = /^(.+)#p(\d+)_(\d+)$/.exec(target);
-
-      if (!match) {
-        throw new Error(
-          `dino: invalid path vertex ID '${target}' ` +
-          "(expected: <shapeId>#p<subpathIndex>_<pointIndex>)"
-        );
-      }
-
-      if (!registeredVertexIds.has(target)) {
-        throw new Error(
-          `dino: unregistered path vertex '${target}'`
-        );
-      }
-
-      const shapeId = match[1];
-      const subpathIndex = Number(match[2]);
-      const pointIndex = Number(match[3]);
-
-      resolvePathVertex(
-        shapeId,
-        subpathIndex,
-        pointIndex
-      );
-
-      if (
-        track.property !== "x" &&
-        track.property !== "y"
-      ) {
-        throw new Error(
-          `dino: unexpected vertex property ` +
-          `'${track.property}' for '${target}'`
-        );
-      }
-    } else {
-      if (
-        !localGroups.has(target) &&
-        !localShapes.has(target)
-      ) {
-        throw new Error(
-          `dino: animation target '${target}' not found`
-        );
-      }
-    }
-
-    const trackKey =
-      `${target}/${track.property}`;
-
-    if (trackKeys.has(trackKey)) {
+    if (
+      shape.clipBy &&
+      !localShapes.has(shape.clipBy)
+    ) {
       throw new Error(
-        `dino: duplicate animation track '${trackKey}'`
+        `dino: missing clip '${shape.clipBy}'`
       );
     }
-
-    trackKeys.add(trackKey);
   }
 
   // ==========================================================
-  // 30. Normalize static pose
+  // 33. Validate timeline and synchronize static pose
   // ==========================================================
   //
-  // Ensure that static artboard rendering and frame zero
-  // use identical transform and vertex values.
+  // Complete all static updates before the final classification.
+  //
+  // Do not validate the final vertex type between individual
+  // inDistance/outDistance assignments. During those assignments
+  // the handle lengths might temporarily become equal.
+  //
+  // Only the completed ShapeSpec is passed to the writer.
+
+  const vertexPattern =
+    /^(.+)#p(\d+)_(\d+)$/;
 
   for (const track of tracks) {
-    const first = track.keyframes[0];
+    const keys = track.keyframes;
+
+    if (keys.length < 2) {
+      throw new Error(
+        `dino: insufficient keys '${track.target}'`
+      );
+    }
+
+    const first = keys[0];
+    const last = keys[keys.length - 1];
 
     if (
-      !first ||
       first.frame !== 0 ||
-      typeof first.value !== "number"
+      last.frame !== duration
     ) {
-      continue;
+      throw new Error(
+        `dino: invalid frame range ` +
+        `'${track.target}/${track.property}'`
+      );
+    }
+
+    if (
+      typeof first.value !== "number" ||
+      typeof last.value !== "number" ||
+      Math.abs(
+        first.value - last.value
+      ) > 1e-6
+    ) {
+      throw new Error(
+        `dino: discontinuous loop ` +
+        `'${track.target}/${track.property}'`
+      );
+    }
+
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+
+      if (
+        typeof key.value !== "number" ||
+        !Number.isFinite(key.value)
+      ) {
+        throw new Error(
+          `dino: non-finite value '${track.target}'`
+        );
+      }
+
+      if (
+        !Number.isInteger(key.frame) ||
+        key.frame < 0 ||
+        key.frame > duration
+      ) {
+        throw new Error(
+          `dino: invalid frame '${track.target}'`
+        );
+      }
+
+      if (
+        i > 0 &&
+        key.frame <= keys[i - 1].frame
+      ) {
+        throw new Error(
+          `dino: unordered keys '${track.target}'`
+        );
+      }
     }
 
     const value = first.value;
 
     if (track.target.includes("#p")) {
       const match =
-        /^(.+)#p(\d+)_(\d+)$/.exec(track.target);
+        vertexPattern.exec(track.target);
 
       if (!match) {
         throw new Error(
-          `dino: invalid vertex target '${track.target}'`
+          `dino: invalid vertex ID '${track.target}'`
         );
       }
 
-      const point = resolvePathVertex(
+      const p = resolveVertex(
         match[1],
         Number(match[2]),
         Number(match[3])
       );
 
-      if (track.property === "x") {
-        point.x = value;
-      } else if (track.property === "y") {
-        point.y = value;
+      const expectedType =
+        animatedVertexTypes.get(track.target);
+
+      if (!expectedType) {
+        throw new Error(
+          `dino: missing expected vertex type ` +
+          `'${track.target}'`
+        );
       }
+
+      const allowed: readonly string[] =
+        VERTEX_TYPE_PROPS[expectedType];
+
+      if (!allowed.includes(track.property)) {
+        throw new Error(
+          `dino: invalid vertex property ` +
+          `'${track.property}' for '${expectedType}'`
+        );
+      }
+
+      setVertexValue(
+        p,
+        track.property as VertexProperty,
+        value
+      );
 
       continue;
     }
@@ -3010,7 +4537,9 @@ export function buildChar(
       localShapes.get(track.target);
 
     if (!node) {
-      continue;
+      throw new Error(
+        `dino: missing node '${track.target}'`
+      );
     }
 
     switch (track.property) {
@@ -3037,105 +4566,443 @@ export function buildChar(
       case "opacity":
         node.opacity = value;
         break;
+
+      default:
+        throw new Error(
+          `dino: unexpected transform property ` +
+          `'${track.property}'`
+        );
     }
   }
 
   // ==========================================================
-  // 31. Loop invariants
-  // ==========================================================
-
-  for (const track of tracks) {
-    const keys = track.keyframes;
-
-    if (keys.length === 0) {
-      throw new Error(
-        `dino: empty animation track '${track.target}'`
-      );
-    }
-
-    const first = keys[0];
-    const last = keys[keys.length - 1];
-
-    if (first.frame !== 0) {
-      throw new Error(
-        `dino: missing first frame: ` +
-        `${track.target}/${track.property}`
-      );
-    }
-
-    if (last.frame !== duration) {
-      throw new Error(
-        `dino: missing final frame: ` +
-        `${track.target}/${track.property}`
-      );
-    }
-
-    if (
-      typeof first.value !== "number" ||
-      typeof last.value !== "number" ||
-      Math.abs(first.value - last.value) > 1e-6
-    ) {
-      throw new Error(
-        `dino: discontinuous loop: ` +
-        `${track.target}/${track.property}`
-      );
-    }
-
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-
-      if (
-        typeof key.value !== "number" ||
-        !Number.isFinite(key.value)
-      ) {
-        throw new Error(
-          `dino: non-finite keyframe: ` +
-          `${track.target}/${track.property}`
-        );
-      }
-
-      if (
-        !Number.isInteger(key.frame) ||
-        key.frame < 0 ||
-        key.frame > duration
-      ) {
-        throw new Error(
-          `dino: invalid keyframe index: ` +
-          `${track.target}/${track.property}`
-        );
-      }
-
-      if (
-        i > 0 &&
-        key.frame <= keys[i - 1].frame
-      ) {
-        throw new Error(
-          `dino: invalid keyframe order: ` +
-          `${track.target}/${track.property}`
-        );
-      }
-    }
-  }
-
-  // ==========================================================
-  // 32. Register animation
+  // 34. Reproduce the writer's actual vertex registration
   // ==========================================================
   //
-  // All path vertex targets now use:
+  // This validation runs AFTER all initial keyframe values
+  // have been written back into the shape definitions.
+  //
+  // The resulting map uses exactly the same target convention
+  // and vertex classification as rivWriter.ts.
+
+  const actualVertexTypes =
+    new Map<string, VertexType>();
+
+  for (const shape of localShapes.values()) {
+    if (shape.type !== "polygon") {
+      continue;
+    }
+
+    const subpaths = shape.subpaths ?? (
+      shape.points
+        ? [{
+            closed: shape.closed,
+            points: shape.points
+          }]
+        : []
+    );
+
+    if (
+      subpaths.length === 0 ||
+      subpaths.some(
+        sp => sp.points.length < 2
+      )
+    ) {
+      throw new Error(
+        `dino: invalid polygon '${shape.id}'`
+      );
+    }
+
+    subpaths.forEach(
+      (subpath, subpathIndex) => {
+        subpath.points.forEach(
+          (p, pointIndex) => {
+            const target =
+              `${shape.id}#p` +
+              `${subpathIndex}_${pointIndex}`;
+
+            if (
+              !Number.isFinite(p.x) ||
+              !Number.isFinite(p.y)
+            ) {
+              throw new Error(
+                `dino: invalid point '${target}'`
+              );
+            }
+
+            if (p.cubic) {
+              const d =
+                getDistances(p);
+
+              if (
+                !Number.isFinite(
+                  p.cubic.rotation
+                ) ||
+                !Number.isFinite(
+                  d.inDistance
+                ) ||
+                !Number.isFinite(
+                  d.outDistance
+                ) ||
+                d.inDistance < 0 ||
+                d.outDistance < 0 ||
+                (
+                  p.cubic.inRotation !== undefined &&
+                  !Number.isFinite(
+                    p.cubic.inRotation
+                  )
+                )
+              ) {
+                throw new Error(
+                  `dino: invalid handles '${target}'`
+                );
+              }
+            }
+
+            const actual =
+              classifyVertex(p);
+
+            actualVertexTypes.set(
+              target,
+              actual
+            );
+
+            const expected =
+              animatedVertexTypes.get(target);
+
+            if (
+              expected &&
+              actual !== expected
+            ) {
+              throw new Error(
+                `dino: final vertex type changed ` +
+                `'${target}': expected ${expected}, ` +
+                `actual ${actual}`
+              );
+            }
+          }
+        );
+      }
+    );
+  }
+
+  // ==========================================================
+  // 35. Final writer-compatible property validation
+  // ==========================================================
+  //
+  // Every vertex track is checked against the actual vertex
+  // type which will be emitted by the current rivWriter.ts.
+  //
+  // This is the critical preflight missing from v3.
+
+  const finalTrackRegistry =
+    new Set<string>();
+
+  for (const track of tracks) {
+    const registryKey =
+      `${track.target}/${track.property}`;
+
+    if (
+      finalTrackRegistry.has(registryKey)
+    ) {
+      throw new Error(
+        `dino: duplicate final track '${registryKey}'`
+      );
+    }
+
+    finalTrackRegistry.add(registryKey);
+
+    if (!track.target.includes("#p")) {
+      if (
+        !localGroups.has(track.target) &&
+        !localShapes.has(track.target)
+      ) {
+        throw new Error(
+          `dino: missing target '${track.target}'`
+        );
+      }
+
+      continue;
+    }
+
+    if (!vertexPattern.test(track.target)) {
+      throw new Error(
+        `dino: malformed path target '${track.target}'`
+      );
+    }
+
+    const vType =
+      actualVertexTypes.get(track.target);
+
+    if (!vType) {
+      throw new Error(
+        `dino: path vertex '${track.target}' not found ` +
+        `(format: <shapeId>#p<subpathIndex>_<pointIndex>)`
+      );
+    }
+
+    const allowed: readonly string[] =
+      VERTEX_TYPE_PROPS[vType];
+
+    if (!allowed.includes(track.property)) {
+      throw new Error(
+        `dino: Path vertex '${track.target}' ` +
+        `(${vType}) does not support property ` +
+        `'${track.property}'. ` +
+        `Allowed: ${allowed.join(", ")}`
+      );
+    }
+
+    const match =
+      vertexPattern.exec(track.target);
+
+    if (!match) {
+      throw new Error(
+        `dino: invalid target '${track.target}'`
+      );
+    }
+
+    const p = resolveVertex(
+      match[1],
+      Number(match[2]),
+      Number(match[3])
+    );
+
+    const actualValue =
+      getVertexValue(
+        p,
+        track.property as VertexProperty
+      );
+
+    const initialValue =
+      track.keyframes[0].value;
+
+    if (
+      typeof initialValue !== "number" ||
+      Math.abs(
+        actualValue - initialValue
+      ) > 1e-6
+    ) {
+      throw new Error(
+        `dino: static pose differs from frame zero ` +
+        `'${registryKey}'`
+      );
+    }
+  }
+
+  // ==========================================================
+  // 36. Explicit aperture regression checks
+  // ==========================================================
+  //
+  // All four dynamic eye paths must have this vertex layout:
+  //
+  //   #p0_0: CubicMirroredVertex
+  //   #p0_1: CubicAsymmetricVertex
+  //   #p0_2: CubicMirroredVertex
+  //   #p0_3: CubicAsymmetricVertex
+  //
+  // This directly guards against the reported v3 regression.
+
+  const expectedEyeTypes: VertexType[] = [
+    "CubicMirroredVertex",
+    "CubicAsymmetricVertex",
+    "CubicMirroredVertex",
+    "CubicAsymmetricVertex"
+  ];
+
+  for (const eye of [
+    "eye-far",
+    "eye-near"
+  ]) {
+    for (const kind of [
+      "clip",
+      "outline"
+    ]) {
+      const shapeId =
+        id(`${eye}-${kind}`);
+
+      expectedEyeTypes.forEach(
+        (expected, pointIndex) => {
+          const target =
+            `${shapeId}#p0_${pointIndex}`;
+
+          const actual =
+            actualVertexTypes.get(target);
+
+          if (actual !== expected) {
+            throw new Error(
+              `dino: eye aperture regression ` +
+              `'${target}': expected ${expected}, ` +
+              `got ${actual ?? "missing"}`
+            );
+          }
+
+          const requiredProperties =
+            VERTEX_TYPE_PROPS[expected];
+
+          for (
+            const property of requiredProperties
+          ) {
+            const key =
+              `${target}/${property}`;
+
+            if (
+              !finalTrackRegistry.has(key)
+            ) {
+              throw new Error(
+                `dino: missing eye vertex track '${key}'`
+              );
+            }
+          }
+
+          // Explicitly reject the incompatible distance
+          // properties which caused the v3 runtime error.
+          if (
+            expected === "CubicMirroredVertex"
+          ) {
+            for (const property of [
+              "inDistance",
+              "outDistance"
+            ]) {
+              if (
+                finalTrackRegistry.has(
+                  `${target}/${property}`
+                )
+              ) {
+                throw new Error(
+                  `dino: mirrored vertex '${target}' ` +
+                  `has incompatible '${property}' track`
+                );
+              }
+            }
+          }
+
+          if (
+            expected === "CubicAsymmetricVertex" &&
+            finalTrackRegistry.has(
+              `${target}/distance`
+            )
+          ) {
+            throw new Error(
+              `dino: asymmetric vertex '${target}' ` +
+              `has incompatible distance track`
+            );
+          }
+        }
+      );
+    }
+  }
+
+  // ==========================================================
+  // 37. Verify synchronized clip/outline vertex types
+  // ==========================================================
+
+  function assertMatchingPathTypes(
+    firstName: string,
+    secondName: string
+  ): void {
+    const first =
+      localShapes.get(id(firstName));
+
+    const second =
+      localShapes.get(id(secondName));
+
+    if (
+      !first?.points ||
+      !second?.points ||
+      first.points.length !== second.points.length
+    ) {
+      throw new Error(
+        `dino: paired path mismatch ` +
+        `'${firstName}' / '${secondName}'`
+      );
+    }
+
+    first.points.forEach(
+      (p, i) => {
+        const q = second.points![i];
+
+        const firstType =
+          classifyVertex(p);
+
+        const secondType =
+          classifyVertex(q);
+
+        if (firstType !== secondType) {
+          throw new Error(
+            `dino: paired vertex type mismatch ` +
+            `'${firstName}#p0_${i}' / ` +
+            `'${secondName}#p0_${i}'`
+          );
+        }
+
+        for (
+          const property of
+          VERTEX_TYPE_PROPS[firstType]
+        ) {
+          const a =
+            getVertexValue(p, property);
+
+          const b =
+            getVertexValue(q, property);
+
+          if (Math.abs(a - b) > 1e-6) {
+            throw new Error(
+              `dino: paired path geometry mismatch ` +
+              `'${firstName}#p0_${i}/${property}'`
+            );
+          }
+        }
+      }
+    );
+  }
+
+  assertMatchingPathTypes(
+    "eye-far-clip",
+    "eye-far-outline"
+  );
+
+  assertMatchingPathTypes(
+    "eye-near-clip",
+    "eye-near-outline"
+  );
+
+  assertMatchingPathTypes(
+    "mouth-cavity",
+    "mouth-clip"
+  );
+
+  // ==========================================================
+  // 38. Final animation registration
+  // ==========================================================
+  //
+  // All path vertices:
   //
   //   <shapeId>#p<subpathIndex>_<pointIndex>
   //
-  // Expected animated path vertices:
+  // All vertex properties:
   //
-  //   tail-main:        13 vertices / 26 tracks
-  //   tail-form-shadow: 10 vertices / 20 tracks
-  //   tail-highlight:    4 vertices /  8 tracks
-  //   mouth-cavity:      9 vertices / 18 tracks
+  //   Straight:
+  //     x / y / radius
   //
-  // Total: 36 vertices / 72 vertex tracks.
+  //   Mirrored:
+  //     x / y / rotation / distance
   //
-  // Every vertex target is validated against the same
-  // registration convention as rivWriter.ts.
+  //   Asymmetric:
+  //     x / y / rotation / inDistance / outDistance
+  //
+  //   Detached:
+  //     x / y / inRotation / inDistance /
+  //     outRotation / outDistance
+  //
+  // No distance track is emitted for asymmetric vertices.
+  // No inDistance/outDistance track is emitted for mirrored
+  // vertices.
+  //
+  // Vertex type is determined from the final geometry, using
+  // the same equality test as rivWriter.ts.
+  //
+  // The original v3 character design and performance are kept.
 
   animations.push({
     name: "idle",
