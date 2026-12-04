@@ -1,35 +1,29 @@
 // rive-mcp by ODU33104.
-// Original vector character: bee.
+// Original vector character: bee — Revision 5.
 //
-// Revision 5
+// Source: ODU33104/rive-mcp, chars-wip, src/chars/bee.ts
+// GitHub blob: 419674e697c5626b44fb0232a5b79992f5956f1b
 //
-// Changes:
-// - Thicker, organic limbs with continuous cubic silhouettes.
-// - Broader limb roots embedded into the abdomen.
-// - Rounded distal tips without separate spherical joints.
-// - Clipped contact shadows on the abdomen.
-// - Soft surface highlights instead of thin metallic-looking stripes.
+// The repository already contains the revision 5 limb redesign.
+// This is a compact, self-contained implementation of that revision.
 //
-// Preserved from revision 4:
-// - Head and abdomen geometry.
-// - Character-specific palette.
-// - Four wing silhouettes and wing animation.
-// - Hover trajectory and body squash/stretch.
-// - Antenna geometry and delayed motion.
-// - Happy, curious, blinking and relaxed facial expressions.
-// - Expression timing at frames 18, 72, 144 and 216.
+// - Thick continuous cubic limb silhouettes.
+// - Embedded limb roots and rounded toes.
+// - Abdomen-clipped contact shadows.
+// - Broad surface highlights.
+// - Preserved wing, hover, antenna and expression animation.
 //
-// Runtime rendering and repository type checking are not yet verified.
-// Visual occupancy is evaluated perceptually.
-// Default duration: 288 frames at 60fps.
-// speed is constrained to maintain 240–300 output frames.
+// Occupancy criterion:
+// Character bounding-box height / artboard height >= 0.55.
+// Ground shadow is excluded from character occupancy.
+//
+// Runtime rendering and repository type checking remain unverified.
+// GitHub repository contents have not been modified.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
-type Gradient = NonNullable<
-  NonNullable<ShapeSpec["fill"]>["gradient"]
->;
+type Gradient = NonNullable<NonNullable<ShapeSpec["fill"]>["gradient"]>;
 type Stroke = NonNullable<ShapeSpec["stroke"]>;
 type Group = NonNullable<SceneSpec["groups"]>[number];
 type Keyframe = TrackSpec["keyframes"][number];
@@ -63,15 +57,7 @@ const SIDES = [
   ["R", 1],
 ] as const;
 
-// -----------------------------------------------------------------------------
-// Geometry and color helpers
-// -----------------------------------------------------------------------------
-
-function clamp(
-  n: number,
-  min: number,
-  max: number
-): number {
+function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
@@ -79,41 +65,24 @@ function round(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
 
-function lerp(
-  a: number,
-  b: number,
-  t: number
-): number {
+function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function mix(
-  a: string,
-  b: string,
-  t: number
-): string {
+function mix(a: string, b: string, t: number): string {
   const parse = (color: string): number[] =>
-    [1, 3, 5].map((i) =>
-      parseInt(color.slice(i, i + 2), 16)
-    );
+    [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 
   const aa = parse(a);
   const bb = parse(b);
   const k = clamp(t, 0, 1);
 
-  return (
-    "#" +
-    aa
-      .map((v, i) =>
-        Math.round(lerp(v, bb[i], k))
-          .toString(16)
-          .padStart(2, "0")
-      )
-      .join("")
-  );
+  return "#" + aa.map((v, i) =>
+    Math.round(lerp(v, bb[i], k))
+      .toString(16)
+      .padStart(2, "0")
+  ).join("");
 }
-
-// Continuous-tangent cubic vertex.
 
 function c(
   x: number,
@@ -133,16 +102,11 @@ function c(
   };
 }
 
-// Intentional sharp corners only.
-
 function p(x: number, y: number): Point {
   return { x, y };
 }
 
-function mirrorX(
-  points: Point[],
-  side: number
-): Point[] {
+function mirrorX(points: Point[], side: number): Point[] {
   return points.map((v) => {
     const result: Point = {
       ...v,
@@ -152,17 +116,15 @@ function mirrorX(
     if (v.cubic) {
       result.cubic = {
         ...v.cubic,
-        rotation:
-          side === 1
-            ? v.cubic.rotation
-            : 180 - v.cubic.rotation,
+        rotation: side === 1
+          ? v.cubic.rotation
+          : 180 - v.cubic.rotation,
       };
 
       if (v.cubic.inRotation !== undefined) {
-        result.cubic.inRotation =
-          side === 1
-            ? v.cubic.inRotation
-            : 180 - v.cubic.inRotation;
+        result.cubic.inRotation = side === 1
+          ? v.cubic.inRotation
+          : 180 - v.cubic.inRotation;
       }
     }
 
@@ -213,11 +175,7 @@ function softGradient(
 
 function smootherstep(t: number): number {
   const v = clamp(t, 0, 1);
-
-  return (
-    v * v * v *
-    (v * (v * 6 - 15) + 10)
-  );
+  return v * v * v * (v * (v * 6 - 15) + 10);
 }
 
 function rotate(v: Vec, degrees: number): Vec {
@@ -231,64 +189,36 @@ function rotate(v: Vec, degrees: number): Vec {
   };
 }
 
-// Conservative cubic control-point hull.
-
 function controlHull(points: Point[]): Vec[] {
   const result: Vec[] = [];
 
   for (const point of points) {
-    result.push({
-      x: point.x,
-      y: point.y,
-    });
+    result.push({ x: point.x, y: point.y });
 
     const cubic = point.cubic;
-
     if (!cubic) continue;
 
-    const outDistance =
-      cubic.outDistance ??
-      cubic.distance ??
-      0;
+    const outDistance = cubic.outDistance ?? cubic.distance ?? 0;
+    const inDistance = cubic.inDistance ?? cubic.distance ?? 0;
+    const outAngle = cubic.rotation * DEG;
 
-    const inDistance =
-      cubic.inDistance ??
-      cubic.distance ??
-      0;
-
-    const outAngle =
-      cubic.rotation * DEG;
-
-    const inAngle =
-      cubic.inRotation !== undefined
-        ? cubic.inRotation * DEG
-        : outAngle + Math.PI;
+    const inAngle = cubic.inRotation !== undefined
+      ? cubic.inRotation * DEG
+      : outAngle + Math.PI;
 
     result.push({
-      x:
-        point.x +
-        Math.cos(outAngle) * outDistance,
-      y:
-        point.y +
-        Math.sin(outAngle) * outDistance,
+      x: point.x + Math.cos(outAngle) * outDistance,
+      y: point.y + Math.sin(outAngle) * outDistance,
     });
 
     result.push({
-      x:
-        point.x +
-        Math.cos(inAngle) * inDistance,
-      y:
-        point.y +
-        Math.sin(inAngle) * inDistance,
+      x: point.x + Math.cos(inAngle) * inDistance,
+      y: point.y + Math.sin(inAngle) * inDistance,
     });
   }
 
   return result;
 }
-
-// -----------------------------------------------------------------------------
-// Character builder
-// -----------------------------------------------------------------------------
 
 export function buildChar(
   scene: SceneSpec,
@@ -296,7 +226,6 @@ export function buildChar(
   speed: number,
   theme: "light" | "dark"
 ): void {
-  // Preserve the established character-specific palette.
   void pal;
 
   const groups = (scene.groups ??= []);
@@ -305,12 +234,11 @@ export function buildChar(
 
   const tracks: TrackSpec[] = [];
 
-  // ---------------------------------------------------------------------------
-  // Art direction
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Palette
+  // ------------------------------------------------------------------
 
-  const ink =
-    theme === "dark" ? "#292333" : "#382638";
+  const ink = theme === "dark" ? "#292333" : "#382638";
 
   const honeyLight = "#FFF3AE";
   const honey = "#FFD05A";
@@ -329,23 +257,12 @@ export function buildChar(
   const blush = "#EE826D";
   const blushLight = "#FFC0A0";
 
-  const wingLight =
-    theme === "dark" ? "#F1FFFF" : "#FFFFFF";
+  const wingLight = theme === "dark" ? "#F1FFFF" : "#FFFFFF";
+  const wingMid = theme === "dark" ? "#C5E9F0" : "#D8F5FC";
+  const wingShade = theme === "dark" ? "#78B2CF" : "#94CADD";
+  const wingVein = theme === "dark" ? "#78A7BE" : "#91B9CC";
 
-  const wingMid =
-    theme === "dark" ? "#C5E9F0" : "#D8F5FC";
-
-  const wingShade =
-    theme === "dark" ? "#78B2CF" : "#94CADD";
-
-  const wingVein =
-    theme === "dark" ? "#78A7BE" : "#91B9CC";
-
-  const shadowColor =
-    theme === "dark" ? "#03050E" : "#5B4352";
-
-  // Established caramel limb palette.
-  // Revision 5 uses broader gradients and surface highlights.
+  const shadowColor = theme === "dark" ? "#03050E" : "#5B4352";
 
   const limbLight = "#D5A16D";
   const limbMid = "#AA744F";
@@ -378,8 +295,7 @@ export function buildChar(
 
   const outline = stroke();
 
-  const id = (name: string): string =>
-    `bee-${name}`;
+  const id = (name: string): string => `bee-${name}`;
 
   const parentId = (name: string): string =>
     name === "root" ? "root" : id(name);
@@ -502,9 +418,9 @@ export function buildChar(
     });
   };
 
-  // ---------------------------------------------------------------------------
-  // Ground shadow — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Ground shadow
+  // ------------------------------------------------------------------
 
   g("shadow", "root", 0, 105);
 
@@ -529,16 +445,16 @@ export function buildChar(
     { opacity: 0.14 }
   );
 
-  // ---------------------------------------------------------------------------
-  // Main rig
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Main flight rig
+  // ------------------------------------------------------------------
 
   g("hover", "root", 0, -4);
   g("tilt", "hover", 0, 0);
 
-  // ---------------------------------------------------------------------------
-  // Wings — unchanged from revision 4
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Wings — preserved geometry
+  // ------------------------------------------------------------------
 
   const hindOutline: Point[] = [
     p(0, 0),
@@ -565,19 +481,12 @@ export function buildChar(
     });
 
     path(
-      `hind-membrane-${suffix}`,
-      hind,
-      0, 0,
+      `hind-membrane-${suffix}`, hind, 0, 0,
       mirrorX(hindOutline, side),
       wingMid,
       {
         fill: {
-          gradient: gradient(
-            wingLight,
-            wingMid,
-            wingShade,
-            70, 46
-          ),
+          gradient: gradient(wingLight, wingMid, wingShade, 70, 46),
         },
         stroke: outline,
         opacity: 0.94,
@@ -585,9 +494,7 @@ export function buildChar(
     );
 
     path(
-      `hind-rim-light-${suffix}`,
-      hind,
-      0, 0,
+      `hind-rim-light-${suffix}`, hind, 0, 0,
       mirrorX([
         p(8, 2),
         c(35, 0, 11, 9, 12),
@@ -600,9 +507,7 @@ export function buildChar(
     );
 
     line(
-      `hind-vein-${suffix}`,
-      hind,
-      0, 0,
+      `hind-vein-${suffix}`, hind, 0, 0,
       mirrorX([
         c(5, 2, 18, 0, 12),
         c(32, 14, 24, 11, 10),
@@ -622,28 +527,19 @@ export function buildChar(
     });
 
     path(
-      `fore-membrane-${suffix}`,
-      fore,
-      0, 0,
+      `fore-membrane-${suffix}`, fore, 0, 0,
       mirrorX(foreOutline, side),
       wingMid,
       {
         fill: {
-          gradient: gradient(
-            wingLight,
-            wingMid,
-            wingShade,
-            85, 78
-          ),
+          gradient: gradient(wingLight, wingMid, wingShade, 85, 78),
         },
         stroke: outline,
       }
     );
 
     path(
-      `fore-bottom-shade-${suffix}`,
-      fore,
-      0, 0,
+      `fore-bottom-shade-${suffix}`, fore, 0, 0,
       mirrorX([
         p(4, -1),
         c(32, -7, -22, 13, 13),
@@ -657,9 +553,7 @@ export function buildChar(
     );
 
     path(
-      `fore-light-${suffix}`,
-      fore,
-      0, 0,
+      `fore-light-${suffix}`, fore, 0, 0,
       mirrorX([
         c(18, -30, -56, 0, 13),
         c(46, -55, -20, 15, 12),
@@ -672,9 +566,7 @@ export function buildChar(
     );
 
     line(
-      `fore-main-vein-${suffix}`,
-      fore,
-      0, 0,
+      `fore-main-vein-${suffix}`, fore, 0, 0,
       mirrorX([
         c(5, -3, -42, 0, 12),
         c(33, -25, -32, 12, 12),
@@ -686,9 +578,7 @@ export function buildChar(
     );
 
     line(
-      `fore-vein-upper-${suffix}`,
-      fore,
-      0, 0,
+      `fore-vein-upper-${suffix}`, fore, 0, 0,
       mirrorX([
         c(30, -23, -82, 0, 10),
         c(36, -41, -60, 8, 8),
@@ -700,9 +590,7 @@ export function buildChar(
     );
 
     line(
-      `fore-vein-lower-${suffix}`,
-      fore,
-      0, 0,
+      `fore-vein-lower-${suffix}`, fore, 0, 0,
       mirrorX([
         c(38, -29, 7, 0, 8),
         c(51, -27, -4, 7, 7),
@@ -714,9 +602,7 @@ export function buildChar(
     );
 
     line(
-      `fore-specular-${suffix}`,
-      fore,
-      0, 0,
+      `fore-specular-${suffix}`, fore, 0, 0,
       mirrorX([
         c(29, -43, -45, 0, 7),
         c(42, -53, -28, 7, 0),
@@ -727,10 +613,8 @@ export function buildChar(
     );
 
     oval(
-      `fore-small-glint-${suffix}`,
-      fore,
-      side * 53, -57,
-      6.2, 3.2,
+      `fore-small-glint-${suffix}`, fore,
+      side * 53, -57, 6.2, 3.2,
       "#FFFFFF",
       {
         rotation: side * 12,
@@ -739,23 +623,16 @@ export function buildChar(
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Body rig
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Abdomen and stinger
+  // ------------------------------------------------------------------
 
   g("body", "tilt", 0, 21);
   g("abdomen", "body", 0, 0);
-
-  // ---------------------------------------------------------------------------
-  // Stinger — unchanged
-  // ---------------------------------------------------------------------------
-
   g("stinger", "abdomen", 0, 52);
 
   path(
-    "stinger-shell",
-    "stinger",
-    0, 0,
+    "stinger-shell", "stinger", 0, 0,
     [
       c(-13, -5, -48, 4, 5),
       c(0, -13, 0, 7, 7),
@@ -767,21 +644,14 @@ export function buildChar(
     stripeDark,
     {
       fill: {
-        gradient: gradient(
-          stripeLight,
-          stripeMid,
-          stripeDark,
-          26, 40
-        ),
+        gradient: gradient(stripeLight, stripeMid, stripeDark, 26, 40),
       },
       stroke: outline,
     }
   );
 
   line(
-    "stinger-highlight",
-    "stinger",
-    0, 0,
+    "stinger-highlight", "stinger", 0, 0,
     [
       c(-5, 2, 72, 0, 4),
       c(-2, 12, 69, 4, 0),
@@ -790,10 +660,6 @@ export function buildChar(
     WIDTH.fine,
     { opacity: 0.66 }
   );
-
-  // ---------------------------------------------------------------------------
-  // Abdomen — unchanged geometry and paint
-  // ---------------------------------------------------------------------------
 
   const abdomenPoints: Point[] = [
     c(0, -43, 0, 27, 27),
@@ -809,19 +675,12 @@ export function buildChar(
   mask("abdomen-mask", "abdomen", abdomenPoints);
 
   path(
-    "abdomen-base",
-    "abdomen",
-    0, 0,
+    "abdomen-base", "abdomen", 0, 0,
     abdomenPoints,
     honey,
     {
       fill: {
-        gradient: gradient(
-          honeyLight,
-          honey,
-          honeyShade,
-          110, 105
-        ),
+        gradient: gradient(honeyLight, honey, honeyShade, 110, 105),
       },
     }
   );
@@ -831,9 +690,7 @@ export function buildChar(
   });
 
   path(
-    "stripe-upper",
-    "abdomen-paint",
-    0, 0,
+    "stripe-upper", "abdomen-paint", 0, 0,
     [
       c(-70, -23, 27, 0, 19),
       c(-34, -9, 13, 15, 15),
@@ -849,20 +706,13 @@ export function buildChar(
     stripeMid,
     {
       fill: {
-        gradient: gradient(
-          stripeLight,
-          stripeMid,
-          stripeDark,
-          140, 48
-        ),
+        gradient: gradient(stripeLight, stripeMid, stripeDark, 140, 48),
       },
     }
   );
 
   path(
-    "stripe-lower",
-    "abdomen-paint",
-    0, 0,
+    "stripe-lower", "abdomen-paint", 0, 0,
     [
       c(-65, 25, 30, 0, 18),
       c(-31, 39, 14, 15, 14),
@@ -878,20 +728,13 @@ export function buildChar(
     stripeMid,
     {
       fill: {
-        gradient: gradient(
-          stripeLight,
-          stripeMid,
-          stripeDark,
-          130, 50
-        ),
+        gradient: gradient(stripeLight, stripeMid, stripeDark, 130, 50),
       },
     }
   );
 
   path(
-    "abdomen-form-shadow",
-    "abdomen-paint",
-    0, 0,
+    "abdomen-form-shadow", "abdomen-paint", 0, 0,
     [
       c(29, -43, 15, 8, 16),
       c(57, -12, 77, 19, 24),
@@ -907,26 +750,19 @@ export function buildChar(
   );
 
   oval(
-    "abdomen-neck-shadow",
-    "abdomen-paint",
+    "abdomen-neck-shadow", "abdomen-paint",
     0, -13, 96, 22,
     "#603829",
     {
       opacity: 0.18,
       fill: {
-        gradient: softGradient(
-          "#B0603829",
-          "#00603829",
-          48
-        ),
+        gradient: softGradient("#B0603829", "#00603829", 48),
       },
     }
   );
 
   line(
-    "stripe-upper-gloss",
-    "abdomen-paint",
-    0, 0,
+    "stripe-upper-gloss", "abdomen-paint", 0, 0,
     [
       c(-43, -8, 18, 0, 9),
       c(-22, -2, 8, 9, 10),
@@ -938,9 +774,7 @@ export function buildChar(
   );
 
   line(
-    "stripe-lower-gloss",
-    "abdomen-paint",
-    0, 0,
+    "stripe-lower-gloss", "abdomen-paint", 0, 0,
     [
       c(-35, 40, 17, 0, 8),
       c(-17, 45, 6, 8, 9),
@@ -952,27 +786,20 @@ export function buildChar(
   );
 
   oval(
-    "abdomen-glow",
-    "abdomen-paint",
+    "abdomen-glow", "abdomen-paint",
     -23, 28, 35, 15,
     cream,
     {
       rotation: 16,
       opacity: 0.42,
       fill: {
-        gradient: softGradient(
-          "#C0FFF8D4",
-          "#00FFF8D4",
-          17
-        ),
+        gradient: softGradient("#C0FFF8D4", "#00FFF8D4", 17),
       },
     }
   );
 
   line(
-    "abdomen-rim-light",
-    "abdomen-paint",
-    0, 0,
+    "abdomen-rim-light", "abdomen-paint", 0, 0,
     [
       c(-47, 8, 82, 0, 8),
       c(-42, 26, 62, 9, 8),
@@ -983,51 +810,29 @@ export function buildChar(
     { opacity: 0.43 }
   );
 
-  // ===========================================================================
-  // Revision 5: organic limb artwork
+  // ------------------------------------------------------------------
+  // Revision 5: organic limb geometry
   //
-  // All six limbs have a single continuous cubic silhouette.
-  //
-  // The primary changes are:
-  // - Increase the narrowest part of each limb.
-  // - Broaden the root without introducing spherical sockets.
-  // - Reduce abrupt width changes near the distal tip.
-  // - Use broad surface highlights rather than long thin strokes.
-  // - Integrate the hand and foot into the main silhouette.
-  //
-  // The limb pivots remain within the abdomen.
-  // ===========================================================================
+  // All six limbs use continuous closed cubic contours.
+  // Broad embedded roots, thick middle sections, rounded toes.
+  // No separate spherical shoulders, knees or ankles.
+  // ------------------------------------------------------------------
 
   type LimbArtwork = {
     outline: Point[];
     shade: Point[];
     lightPatch: Point[];
     contact: Point[];
-
     width: number;
     height: number;
-
     contactRadius: number;
-
     tipX: number;
     tipY: number;
     tipW: number;
     tipH: number;
     tipRotation: number;
-
     front?: boolean;
   };
-
-  // ---------------------------------------------------------------------------
-  // Rear legs
-  //
-  // Revision 4 had a narrow shank and a separately readable bulbous foot.
-  // Revision 5 increases the minimum width of the shank while preserving
-  // approximately the same length and overall external footprint.
-  //
-  // The root extends behind the pivot into the abdomen.
-  // The toe is formed by the final rounded cubic arcs.
-  // ---------------------------------------------------------------------------
 
   const rearLegArt: LimbArtwork = {
     outline: [
@@ -1058,9 +863,6 @@ export function buildChar(
       c(4, 0, -112, 4.5, 4),
     ],
 
-    // A broad, softly tapered patch.
-    // No thin pipe-like highlight running down the center.
-
     lightPatch: [
       c(-6, -3, -61, 2.5, 3.2),
       c(-0.5, -7, 3, 3, 3.2),
@@ -1073,8 +875,6 @@ export function buildChar(
       c(-4, 1, -117, 3.2, 2.5),
     ],
 
-    // Contact shadow follows the abdomen-facing side of the root.
-
     contact: [
       c(-13, -7, -48, 5, 6),
       c(-3, -13, 0, 6, 6),
@@ -1086,22 +886,13 @@ export function buildChar(
 
     width: 28,
     height: 42,
-
     contactRadius: 17,
-
     tipX: 4,
     tipY: 25,
     tipW: 13,
     tipH: 6.5,
     tipRotation: -12,
   };
-
-  // ---------------------------------------------------------------------------
-  // Middle legs
-  //
-  // The leg has a thick curved body and a softly rounded tip.
-  // It no longer narrows abruptly immediately before the foot.
-  // ---------------------------------------------------------------------------
 
   const middleLegArt: LimbArtwork = {
     outline: [
@@ -1155,26 +946,13 @@ export function buildChar(
 
     width: 33,
     height: 37,
-
     contactRadius: 18,
-
     tipX: 13.5,
     tipY: 20.5,
     tipW: 11,
     tipH: 6,
     tipRotation: -16,
   };
-
-  // ---------------------------------------------------------------------------
-  // Front arms
-  //
-  // Keep the friendly inward-curving hand pose.
-  // Increase the thickness around the shoulder and elbow.
-  // Merge the golden distal region into the same continuous contour.
-  //
-  // The interior curve is intentionally shallow so the arm does not
-  // resemble a narrow bent tube.
-  // ---------------------------------------------------------------------------
 
   const frontArmArt: LimbArtwork = {
     outline: [
@@ -1233,24 +1011,14 @@ export function buildChar(
 
     width: 43,
     height: 44,
-
     contactRadius: 21,
-
     tipX: -12,
     tipY: 18,
     tipW: 12.5,
     tipH: 6.5,
     tipRotation: -19,
-
     front: true,
   };
-
-  // ---------------------------------------------------------------------------
-  // Limb placements
-  //
-  // Move the roots slightly farther inside the abdomen.
-  // The external tips remain close to revision 4 positions.
-  // ---------------------------------------------------------------------------
 
   const limbPlacements = [
     {
@@ -1273,26 +1041,15 @@ export function buildChar(
     },
   ];
 
-  // ===========================================================================
-  // Revision 5: abdomen-side contact shadows
-  //
-  // The contact shadows are part of the abdomen paint layer.
-  // They do not rotate with the limb.
-  //
-  // All shadows are clipped by the abdomen silhouette:
-  // - no dark floating shapes outside the body
-  // - no independent circular socket appearance
-  // - no shadow extending onto the wings
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Contact shadows, fixed to the abdomen.
+  // They are clipped to the abdomen silhouette rather than the limbs.
+  // ------------------------------------------------------------------
 
   for (const placement of limbPlacements) {
     for (const [suffix, side] of SIDES) {
-      const name =
-        `${placement.prefix}-${suffix}`;
-
+      const name = `${placement.prefix}-${suffix}`;
       const art = placement.art;
-
-      // Broad ambient occlusion around the embedded root.
 
       oval(
         `${name}-contact-ambient`,
@@ -1315,10 +1072,6 @@ export function buildChar(
         }
       );
 
-      // A concentrated organic contact shadow.
-      // The limb covers the center of this shadow, leaving a subtle
-      // crescent along the abdomen-facing edge.
-
       path(
         `${name}-contact-core`,
         "abdomen-paint",
@@ -1340,24 +1093,11 @@ export function buildChar(
     }
   }
 
-  // Restore the single continuous abdomen outline after all body paint.
+  contour("abdomen-outline", "abdomen", abdomenPoints);
 
-  contour(
-    "abdomen-outline",
-    "abdomen",
-    abdomenPoints
-  );
-
-  // ===========================================================================
-  // Revision 5: organic limb renderer
-  //
-  // Every limb has:
-  //   one continuous base silhouette
-  //   one clipped paint group
-  //   one final external outline
-  //
-  // No individual shoulder, knee, wrist or ankle geometry.
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Organic limb renderer
+  // ------------------------------------------------------------------
 
   const drawOrganicLimb = (
     name: string,
@@ -1368,33 +1108,19 @@ export function buildChar(
   ): void => {
     g(name, "abdomen", x, y);
 
-    const points = mirrorX(
-      art.outline,
-      side
-    );
+    const points = mirrorX(art.outline, side);
 
-    mask(
-      `${name}-mask`,
-      name,
-      points
-    );
-
-    // Continuous base with warm form shading.
+    mask(`${name}-mask`, name, points);
 
     path(
-      `${name}-base`,
-      name,
-      0, 0,
+      `${name}-base`, name, 0, 0,
       points,
       limbMid,
       {
         fill: {
           gradient: gradient(
-            limbLight,
-            limbMid,
-            limbDark,
-            art.width,
-            art.height
+            limbLight, limbMid, limbDark,
+            art.width, art.height
           ),
         },
       }
@@ -1406,30 +1132,16 @@ export function buildChar(
       clipBy: id(`${name}-mask`),
     });
 
-    // Warm volume shadow along the lower and outer surface.
-    // This is not an additional outlined segment.
-
     path(
-      `${name}-form-shade`,
-      paint,
-      0, 0,
+      `${name}-form-shade`, paint, 0, 0,
       mirrorX(art.shade, side),
       limbDark,
-      {
-        opacity: 0.43,
-      }
+      { opacity: 0.43 }
     );
 
-    // Root shading inside the limb.
-    //
-    // This darkens the embedded end without drawing a ring across it.
-    // The center of the limb remains brighter than the abdomen stripe.
-
     oval(
-      `${name}-root-depth`,
-      paint,
-      side * -7,
-      -5,
+      `${name}-root-depth`, paint,
+      side * -7, -5,
       art.front ? 24 : 20,
       art.front ? 23 : 19,
       limbDark,
@@ -1445,13 +1157,8 @@ export function buildChar(
       }
     );
 
-    // Broad soft illumination.
-    // Replaces the long narrow highlight from revision 4.
-
     path(
-      `${name}-surface-light`,
-      paint,
-      0, 0,
+      `${name}-surface-light`, paint, 0, 0,
       mirrorX(art.lightPatch, side),
       limbLight,
       {
@@ -1468,12 +1175,8 @@ export function buildChar(
       }
     );
 
-    // Broad ambient highlight.
-    // The alpha gradient softens the edge into the surrounding surface.
-
     oval(
-      `${name}-soft-volume`,
-      paint,
+      `${name}-soft-volume`, paint,
       side * -1.5,
       art.front ? 5 : 7,
       art.front ? 24 : 19,
@@ -1492,17 +1195,11 @@ export function buildChar(
       }
     );
 
-    // Integrated honey-colored front hand.
-    // The hand is painted into the same limb silhouette.
-
     if (art.front) {
       oval(
-        `${name}-hand-color`,
-        paint,
-        side * -11,
-        22,
-        30,
-        27,
+        `${name}-hand-color`, paint,
+        side * -11, 22,
+        30, 27,
         honey,
         {
           fill: {
@@ -1517,12 +1214,9 @@ export function buildChar(
       );
 
       oval(
-        `${name}-hand-warmth`,
-        paint,
-        side * -12,
-        27,
-        23,
-        17,
+        `${name}-hand-warmth`, paint,
+        side * -12, 27,
+        23, 17,
         honeyDeep,
         {
           fill: {
@@ -1536,29 +1230,19 @@ export function buildChar(
         }
       );
 
-      // Short surface crease, not a structural joint.
-
       line(
-        `${name}-hand-crease`,
-        paint,
-        0, 0,
+        `${name}-hand-crease`, paint, 0, 0,
         mirrorX([
           c(-13, 22, 71, 0, 1.8),
           c(-12, 25, 78, 1.8, 0),
         ], side),
         limbCrease,
         WIDTH.fine,
-        {
-          opacity: 0.29,
-        }
+        { opacity: 0.29 }
       );
     } else {
-      // Distal foot shading spreads into the main leg instead of
-      // looking like a separate dark shoe.
-
       oval(
-        `${name}-toe-warmth`,
-        paint,
+        `${name}-toe-warmth`, paint,
         side * art.tipX,
         art.tipY + 3.5,
         art.tipW * 1.6,
@@ -1577,12 +1261,8 @@ export function buildChar(
       );
     }
 
-    // Rounded distal volume highlight.
-    // Larger and softer than the previous pin-sized highlight.
-
     oval(
-      `${name}-tip-light`,
-      paint,
+      `${name}-tip-light`, paint,
       side * art.tipX,
       art.tipY,
       art.tipW,
@@ -1593,30 +1273,16 @@ export function buildChar(
         opacity: 0.72,
         fill: {
           gradient: softGradient(
-            art.front
-              ? "#F0FFF9E7"
-              : "#E0F7D5A4",
-            art.front
-              ? "#00FFF9E7"
-              : "#00F7D5A4",
+            art.front ? "#F0FFF9E7" : "#E0F7D5A4",
+            art.front ? "#00FFF9E7" : "#00F7D5A4",
             art.tipW * 0.65
           ),
         },
       }
     );
 
-    // Exactly one external contour.
-
-    contour(
-      `${name}-outline`,
-      name,
-      points,
-      WIDTH.outline
-    );
+    contour(`${name}-outline`, name, points, WIDTH.outline);
   };
-
-  // Rear legs, middle legs, then front arms.
-  // Preserve the intended front-to-back overlap.
 
   for (const placement of limbPlacements) {
     for (const [suffix, side] of SIDES) {
@@ -1630,27 +1296,18 @@ export function buildChar(
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Head rig — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Head and antennae
+  // ------------------------------------------------------------------
 
   g("head", "tilt", 0, -29);
-
-  // ---------------------------------------------------------------------------
-  // Antennae — unchanged from revision 4
-  // ---------------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
     const antenna = `antenna-${suffix}`;
     const distal = `antenna-distal-${suffix}`;
     const tip = `antenna-tip-${suffix}`;
 
-    g(
-      antenna,
-      "head",
-      side * 27,
-      -34
-    );
+    g(antenna, "head", side * 27, -34);
 
     const proximalCurve = mirrorX([
       c(0, 0, -107, 0, 10),
@@ -1659,8 +1316,7 @@ export function buildChar(
     ], side);
 
     line(
-      `antenna-stem-${suffix}`,
-      antenna,
+      `antenna-stem-${suffix}`, antenna,
       0, 0,
       proximalCurve,
       ink,
@@ -1668,20 +1324,14 @@ export function buildChar(
     );
 
     line(
-      `antenna-stem-light-${suffix}`,
-      antenna,
+      `antenna-stem-light-${suffix}`, antenna,
       0, -0.4,
       proximalCurve,
       "#866047",
       WIDTH.inner
     );
 
-    g(
-      distal,
-      antenna,
-      side * 7,
-      -27
-    );
+    g(distal, antenna, side * 7, -27);
 
     const distalCurve = mirrorX([
       c(0, 0, -44, 0, 9),
@@ -1689,8 +1339,7 @@ export function buildChar(
     ], side);
 
     line(
-      `antenna-distal-stem-${suffix}`,
-      distal,
+      `antenna-distal-stem-${suffix}`, distal,
       0, 0,
       distalCurve,
       ink,
@@ -1698,8 +1347,7 @@ export function buildChar(
     );
 
     line(
-      `antenna-distal-light-${suffix}`,
-      distal,
+      `antenna-distal-light-${suffix}`, distal,
       0, -0.4,
       distalCurve,
       "#866047",
@@ -1707,43 +1355,29 @@ export function buildChar(
     );
 
     oval(
-      `antenna-connector-${suffix}`,
-      antenna,
-      side * 7,
-      -27,
+      `antenna-connector-${suffix}`, antenna,
+      side * 7, -27,
       6.1, 6.1,
       ink
     );
 
     oval(
-      `antenna-connector-light-${suffix}`,
-      antenna,
-      side * 7 - 0.3,
-      -27.4,
+      `antenna-connector-light-${suffix}`, antenna,
+      side * 7 - 0.3, -27.4,
       2.2, 2.2,
       "#866047"
     );
 
-    g(
-      tip,
-      distal,
-      side * 11,
-      -4
-    );
+    g(tip, distal, side * 11, -4);
 
     oval(
-      `antenna-tip-shell-${suffix}`,
-      tip,
-      0, 0,
-      17, 17,
+      `antenna-tip-shell-${suffix}`, tip,
+      0, 0, 17, 17,
       honeyDeep,
       {
         fill: {
           gradient: gradient(
-            honeyLight,
-            honey,
-            honeyShade,
-            17, 17
+            honeyLight, honey, honeyShade, 17, 17
           ),
         },
         stroke: outline,
@@ -1751,10 +1385,8 @@ export function buildChar(
     );
 
     oval(
-      `antenna-tip-highlight-${suffix}`,
-      tip,
-      -2.7, -3.1,
-      6.4, 4.4,
+      `antenna-tip-highlight-${suffix}`, tip,
+      -2.7, -3.1, 6.4, 4.4,
       cream,
       {
         rotation: -24,
@@ -1763,18 +1395,12 @@ export function buildChar(
     );
 
     oval(
-      `antenna-tip-glint-${suffix}`,
-      tip,
-      -4, 0.6,
-      2.1, 2.1,
+      `antenna-tip-glint-${suffix}`, tip,
+      -4, 0.6, 2.1, 2.1,
       "#FFFFFF",
       { opacity: 0.62 }
     );
   }
-
-  // ---------------------------------------------------------------------------
-  // Head silhouette — unchanged
-  // ---------------------------------------------------------------------------
 
   const headPoints: Point[] = [
     c(0, -44, 0, 28, 28),
@@ -1788,32 +1414,21 @@ export function buildChar(
   ];
 
   path(
-    "head-base",
-    "head",
-    0, 0,
+    "head-base", "head", 0, 0,
     headPoints,
     honey,
     {
       fill: {
         gradient: gradient(
-          honeyLight,
-          honey,
-          honeyDeep,
-          116, 87
+          honeyLight, honey, honeyDeep, 116, 87
         ),
       },
       stroke: outline,
     }
   );
 
-  // ---------------------------------------------------------------------------
-  // Face panel — unchanged
-  // ---------------------------------------------------------------------------
-
   path(
-    "face-panel",
-    "head",
-    0, 0,
+    "face-panel", "head", 0, 0,
     [
       c(0, -7, 0, 19, 19),
       c(35, -12, -3, 13, 12),
@@ -1828,19 +1443,14 @@ export function buildChar(
     {
       fill: {
         gradient: gradient(
-          faceLight,
-          faceMid,
-          faceShade,
-          105, 50
+          faceLight, faceMid, faceShade, 105, 50
         ),
       },
     }
   );
 
   path(
-    "chin-shade",
-    "head",
-    0, 0,
+    "chin-shade", "head", 0, 0,
     [
       c(-40, 26, 22, 0, 12),
       c(0, 34, 0, 20, 20),
@@ -1853,33 +1463,23 @@ export function buildChar(
     { opacity: 0.19 }
   );
 
-  // ---------------------------------------------------------------------------
-  // Forehead highlights — unchanged
-  // ---------------------------------------------------------------------------
-
   oval(
-    "forehead-ambient-glow",
-    "head",
-    -17, -27,
-    67, 24,
+    "forehead-ambient-glow", "head",
+    -17, -27, 67, 24,
     honeyLight,
     {
       rotation: -13,
       opacity: 0.45,
       fill: {
         gradient: softGradient(
-          "#C8FFFBE6",
-          "#00FFFBE6",
-          35
+          "#C8FFFBE6", "#00FFFBE6", 35
         ),
       },
     }
   );
 
   path(
-    "forehead-specular",
-    "head",
-    0, 0,
+    "forehead-specular", "head", 0, 0,
     [
       c(-39, -24, -39, 0, 9),
       c(-22, -34, -15, 10, 12),
@@ -1893,10 +1493,8 @@ export function buildChar(
   );
 
   oval(
-    "forehead-small-glint",
-    "head",
-    -43, -17,
-    7.5, 3.7,
+    "forehead-small-glint", "head",
+    -43, -17, 7.5, 3.7,
     cream,
     {
       rotation: -56,
@@ -1905,9 +1503,7 @@ export function buildChar(
   );
 
   line(
-    "head-rim-light",
-    "head",
-    0, 0,
+    "head-rim-light", "head", 0, 0,
     [
       c(-53, -4, -87, 0, 7),
       c(-49, -18, -58, 7, 7),
@@ -1918,24 +1514,17 @@ export function buildChar(
     { opacity: 0.52 }
   );
 
-  // ---------------------------------------------------------------------------
-  // Eyebrows — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Eyebrows
+  // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
     const brow = `brow-${suffix}`;
 
-    g(
-      brow,
-      "head",
-      side * 21,
-      -19
-    );
+    g(brow, "head", side * 21, -19);
 
     line(
-      `brow-stroke-${suffix}`,
-      brow,
-      0, 0,
+      `brow-stroke-${suffix}`, brow, 0, 0,
       mirrorX([
         c(-8, 2, -25, 0, 4),
         c(0, -1, 0, 4, 4),
@@ -1946,15 +1535,21 @@ export function buildChar(
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Eyes — unchanged from revision 4
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Eyes and synchronized eyelids
+  // ------------------------------------------------------------------
 
   const eyeMask: Point[] = [
     c(0, -14, 0, 5.8, 5.8),
     c(10.5, 0, 90, 7.73, 7.73),
     c(0, 14, 180, 5.8, 5.8),
     c(-10.5, 0, -90, 7.73, 7.73),
+  ];
+
+  const lidCurve: Point[] = [
+    c(-10.5, 1.4, -28, 0, 4),
+    c(0, -2.8, 0, 4.8, 4.8),
+    c(10.5, 1.4, 28, 4, 0),
   ];
 
   for (const [suffix, side] of SIDES) {
@@ -1964,46 +1559,30 @@ export function buildChar(
     const glints = `eye-glints-${suffix}`;
     const eyelid = `eyelid-${suffix}`;
 
-    g(
-      eye,
-      "head",
-      side * 21,
-      -1
-    );
+    g(eye, "head", side * 21, -1);
 
     oval(
-      `eye-rim-${suffix}`,
-      eye,
-      0, 0,
-      24, 31,
+      `eye-rim-${suffix}`, eye,
+      0, 0, 24, 31,
       "#BD762B",
       { opacity: 0.21 }
     );
 
     oval(
-      `eye-shell-${suffix}`,
-      eye,
-      0, 0,
-      21, 28,
+      `eye-shell-${suffix}`, eye,
+      0, 0, 21, 28,
       ink,
       {
         fill: {
           gradient: gradient(
-            "#513946",
-            "#352633",
-            "#201D2B",
-            21, 28
+            "#513946", "#352633", "#201D2B", 21, 28
           ),
         },
         stroke: stroke(1.6),
       }
     );
 
-    mask(
-      `eye-mask-${suffix}`,
-      eye,
-      eyeMask
-    );
+    mask(`eye-mask-${suffix}`, eye, eyeMask);
 
     g(eyePaint, eye, 0, 0, {
       clipBy: id(`eye-mask-${suffix}`),
@@ -2012,46 +1591,36 @@ export function buildChar(
     g(pupil, eyePaint, 0, 0);
 
     oval(
-      `eye-iris-reflection-${suffix}`,
-      pupil,
-      1.8, 6.5,
-      12.4, 8.8,
+      `eye-iris-reflection-${suffix}`, pupil,
+      1.8, 6.5, 12.4, 8.8,
       "#9B654B",
       { opacity: 0.46 }
     );
 
     oval(
-      `eye-pupil-${suffix}`,
-      pupil,
-      0, -1,
-      14, 19,
+      `eye-pupil-${suffix}`, pupil,
+      0, -1, 14, 19,
       "#211E2B"
     );
 
     g(glints, pupil, 0, 0);
 
     oval(
-      `eye-primary-glint-${suffix}`,
-      glints,
-      -3.7, -6.4,
-      7.6, 9.2,
+      `eye-primary-glint-${suffix}`, glints,
+      -3.7, -6.4, 7.6, 9.2,
       "#FFFFFF",
       { rotation: 24 }
     );
 
     oval(
-      `eye-secondary-glint-${suffix}`,
-      glints,
-      4.1, 3.8,
-      3.6, 3.8,
+      `eye-secondary-glint-${suffix}`, glints,
+      4.1, 3.8, 3.6, 3.8,
       "#FFF6E2",
       { opacity: 0.94 }
     );
 
     line(
-      `eye-bottom-gloss-${suffix}`,
-      glints,
-      0, 0,
+      `eye-bottom-gloss-${suffix}`, glints, 0, 0,
       [
         c(-3.5, 10, 15, 0, 2.5),
         c(1.5, 10.6, -4, 2.5, 0),
@@ -2061,24 +1630,12 @@ export function buildChar(
       { opacity: 0.57 }
     );
 
-    g(
-      eyelid,
-      "head",
-      side * 21,
-      0.5,
-      { opacity: 0 }
-    );
-
-    const lidCurve: Point[] = [
-      c(-10.5, 1.4, -28, 0, 4),
-      c(0, -2.8, 0, 4.8, 4.8),
-      c(10.5, 1.4, 28, 4, 0),
-    ];
+    g(eyelid, "head", side * 21, 0.5, {
+      opacity: 0,
+    });
 
     line(
-      `eyelid-shadow-${suffix}`,
-      eyelid,
-      0, 1,
+      `eyelid-shadow-${suffix}`, eyelid, 0, 1,
       lidCurve,
       honeyShade,
       3.5,
@@ -2086,53 +1643,40 @@ export function buildChar(
     );
 
     line(
-      `eyelid-stroke-${suffix}`,
-      eyelid,
-      0, 0,
+      `eyelid-stroke-${suffix}`, eyelid, 0, 0,
       lidCurve,
       ink,
       2.8
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Cheeks — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Cheeks
+  // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
     const cheek = `cheek-rig-${suffix}`;
 
-    g(
-      cheek,
-      "head",
-      side * 38,
-      14
-    );
+    g(cheek, "head", side * 38, 14);
 
     oval(
-      `cheek-glow-${suffix}`,
-      cheek,
-      0, 0,
-      29, 20,
+      `cheek-glow-${suffix}`, cheek,
+      0, 0, 29, 20,
       blush,
       {
         rotation: side * -13,
         opacity: 0.72,
         fill: {
           gradient: softGradient(
-            "#C0EE826D",
-            "#00EE826D",
-            15
+            "#C0EE826D", "#00EE826D", 15
           ),
         },
       }
     );
 
     oval(
-      `cheek-core-${suffix}`,
-      cheek,
-      0, 1,
-      21, 10,
+      `cheek-core-${suffix}`, cheek,
+      0, 1, 21, 10,
       blushLight,
       {
         rotation: side * -12,
@@ -2141,11 +1685,8 @@ export function buildChar(
     );
 
     oval(
-      `cheek-inner-${suffix}`,
-      cheek,
-      side,
-      1.5,
-      15, 6.5,
+      `cheek-inner-${suffix}`, cheek,
+      side, 1.5, 15, 6.5,
       blush,
       {
         rotation: side * -12,
@@ -2155,8 +1696,7 @@ export function buildChar(
 
     for (let i = 0; i < 3; i++) {
       oval(
-        `cheek-freckle-${suffix}-${i}`,
-        cheek,
+        `cheek-freckle-${suffix}-${i}`, cheek,
         side * (-5 + i * 4.7),
         -2.2 + (i === 1 ? -1.4 : 0),
         2.1, 2.1,
@@ -2166,9 +1706,7 @@ export function buildChar(
     }
 
     line(
-      `cheek-highlight-${suffix}`,
-      cheek,
-      0, 0,
+      `cheek-highlight-${suffix}`, cheek, 0, 0,
       mirrorX([
         c(-5, -1, -16, 0, 2),
         c(-1, -2, -7, 2, 0),
@@ -2179,9 +1717,9 @@ export function buildChar(
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Mouth — unchanged from revision 4
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Mouth poses
+  // ------------------------------------------------------------------
 
   g("mouth", "head", 0, 18);
   g("smile-open", "mouth", 0, 0);
@@ -2195,16 +1733,10 @@ export function buildChar(
     c(-8, 7, -129, 5, 4),
   ];
 
-  mask(
-    "mouth-mask",
-    "smile-open",
-    mouthPoints
-  );
+  mask("mouth-mask", "smile-open", mouthPoints);
 
   path(
-    "mouth-interior",
-    "smile-open",
-    0, 0,
+    "mouth-interior", "smile-open", 0, 0,
     mouthPoints,
     "#4C2935"
   );
@@ -2214,27 +1746,20 @@ export function buildChar(
   });
 
   oval(
-    "mouth-tongue",
-    "mouth-paint",
-    1, 9.5,
-    15, 9,
+    "mouth-tongue", "mouth-paint",
+    1, 9.5, 15, 9,
     "#EF9B91",
     {
       fill: {
         gradient: gradient(
-          "#FFD0BC",
-          "#EF9B91",
-          "#D97877",
-          15, 9
+          "#FFD0BC", "#EF9B91", "#D97877", 15, 9
         ),
       },
     }
   );
 
   line(
-    "mouth-upper-rim",
-    "mouth-paint",
-    0, 0,
+    "mouth-upper-rim", "mouth-paint", 0, 0,
     [
       c(-7, 0, 9, 0, 3),
       c(0, 1, 0, 3, 3),
@@ -2253,9 +1778,7 @@ export function buildChar(
   );
 
   line(
-    "mouth-dimple-L",
-    "smile-open",
-    0, 0,
+    "mouth-dimple-L", "smile-open", 0, 0,
     [
       c(-13, -3, 64, 0, 2),
       c(-11, 0, 24, 2, 0),
@@ -2265,9 +1788,7 @@ export function buildChar(
   );
 
   line(
-    "mouth-dimple-R",
-    "smile-open",
-    0, 0,
+    "mouth-dimple-R", "smile-open", 0, 0,
     [
       c(13, -3, 116, 0, 2),
       c(11, 0, 156, 2, 0),
@@ -2275,8 +1796,6 @@ export function buildChar(
     ink,
     WIDTH.fine
   );
-
-  // Curious rounded mouth.
 
   g("mouth-curious", "mouth", 0, 1.5, {
     opacity: 0,
@@ -2292,9 +1811,7 @@ export function buildChar(
   ];
 
   path(
-    "curious-mouth-shadow",
-    "mouth-curious",
-    0, 0.8,
+    "curious-mouth-shadow", "mouth-curious", 0, 0.8,
     curiousMouthPoints,
     honeyShade,
     { opacity: 0.23 }
@@ -2307,37 +1824,26 @@ export function buildChar(
   );
 
   path(
-    "curious-mouth-base",
-    "mouth-curious",
-    0, 0,
+    "curious-mouth-base", "mouth-curious", 0, 0,
     curiousMouthPoints,
     "#4C2935",
     {
       fill: {
         gradient: gradient(
-          "#653743",
-          "#4C2935",
-          "#302633",
-          14, 14
+          "#653743", "#4C2935", "#302633", 14, 14
         ),
       },
     }
   );
 
-  g(
-    "curious-mouth-paint",
-    "mouth-curious",
-    0, 0,
-    {
-      clipBy: id("curious-mouth-mask"),
-    }
-  );
+  g("curious-mouth-paint", "mouth-curious", 0, 0, {
+    clipBy: id("curious-mouth-mask"),
+  });
 
   oval(
     "curious-mouth-inner-light",
     "curious-mouth-paint",
-    0.2, 6.7,
-    8.2, 5,
+    0.2, 6.7, 8.2, 5,
     "#EFA295",
     { opacity: 0.87 }
   );
@@ -2348,8 +1854,6 @@ export function buildChar(
     curiousMouthPoints,
     WIDTH.inner
   );
-
-  // Relaxed soft smile.
 
   g("smile-soft", "mouth", 0, 0, {
     opacity: 0,
@@ -2362,9 +1866,7 @@ export function buildChar(
   ];
 
   line(
-    "soft-smile-shadow",
-    "smile-soft",
-    0, 1.3,
+    "soft-smile-shadow", "smile-soft", 0, 1.3,
     softSmileCurve,
     honeyShade,
     3.4,
@@ -2372,9 +1874,7 @@ export function buildChar(
   );
 
   line(
-    "soft-smile-curve",
-    "smile-soft",
-    0, 0,
+    "soft-smile-curve", "smile-soft", 0, 0,
     softSmileCurve,
     ink,
     2.5
@@ -2382,10 +1882,8 @@ export function buildChar(
 
   for (const [suffix, side] of SIDES) {
     line(
-      `soft-smile-dimple-${suffix}`,
-      "smile-soft",
-      side * 11,
-      -1,
+      `soft-smile-dimple-${suffix}`, "smile-soft",
+      side * 11, -1,
       mirrorX([
         c(0, 1.5, -76, 0, 2),
         c(0.8, -2, -100, 2, 0),
@@ -2395,29 +1893,20 @@ export function buildChar(
     );
   }
 
-  // ===========================================================================
-  // Animation
-  //
-  // Revision 4 timing and flight motion are preserved.
-  // Only limb transforms receive additional geometric safety constraints.
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Animation helpers
+  // ------------------------------------------------------------------
 
   const BASE = 288;
 
   const safeSpeed =
-    Number.isFinite(speed) && speed > 0
-      ? speed
-      : 1;
+    Number.isFinite(speed) && speed > 0 ? speed : 1;
 
   const duration = clamp(
     Math.round(BASE / safeSpeed),
     240,
     300
   );
-
-  // ---------------------------------------------------------------------------
-  // Periodic track builder
-  // ---------------------------------------------------------------------------
 
   const periodic = (
     target: string,
@@ -2432,12 +1921,8 @@ export function buildChar(
     );
 
     for (let i = 0; i < segments; i++) {
-      const f = Math.round(
-        (i / segments) * duration
-      );
-
-      const baseFrame =
-        (f / duration) * BASE;
+      const f = Math.round((i / segments) * duration);
+      const baseFrame = (f / duration) * BASE;
 
       keyframes.push({
         frame: f,
@@ -2463,9 +1948,7 @@ export function buildChar(
     cycles: number,
     phase = 0
   ): number =>
-    Math.sin(
-      (f / BASE) * TAU * cycles + phase
-    );
+    Math.sin((f / BASE) * TAU * cycles + phase);
 
   const wrapFrame = (f: number): number =>
     ((f % BASE) + BASE) % BASE;
@@ -2475,11 +1958,7 @@ export function buildChar(
     f: number
   ): number => {
     const epsilon = 0.25;
-
-    return (
-      fn(f + epsilon) -
-      fn(f - epsilon)
-    ) / (2 * epsilon);
+    return (fn(f + epsilon) - fn(f - epsilon)) / (2 * epsilon);
   };
 
   const acceleration = (
@@ -2503,24 +1982,13 @@ export function buildChar(
   ): number => {
     const f = wrapFrame(inputFrame);
 
-    if (f <= start || f >= end) {
-      return 0;
-    }
+    if (f <= start || f >= end) return 0;
 
     if (f <= peak) {
-      return smootherstep(
-        (f - start) /
-        (peak - start)
-      );
+      return smootherstep((f - start) / (peak - start));
     }
 
-    return (
-      1 -
-      smootherstep(
-        (f - peak) /
-        (end - peak)
-      )
-    );
+    return 1 - smootherstep((f - peak) / (end - peak));
   };
 
   const expressionEnvelope = (
@@ -2532,27 +2000,16 @@ export function buildChar(
   ): number => {
     const f = wrapFrame(inputFrame);
 
-    if (f <= start || f >= end) {
-      return 0;
-    }
+    if (f <= start || f >= end) return 0;
 
     if (f < arrive) {
-      return smootherstep(
-        (f - start) /
-        (arrive - start)
-      );
+      return smootherstep((f - start) / (arrive - start));
     }
 
-    if (f <= holdUntil) {
-      return 1;
-    }
+    if (f <= holdUntil) return 1;
 
-    return (
-      1 -
-      smootherstep(
-        (f - holdUntil) /
-        (end - holdUntil)
-      )
+    return 1 - smootherstep(
+      (f - holdUntil) / (end - holdUntil)
     );
   };
 
@@ -2565,21 +2022,13 @@ export function buildChar(
   ): number => {
     const f = wrapFrame(inputFrame);
 
-    if (f <= start || f >= end) {
-      return 0;
-    }
+    if (f <= start || f >= end) return 0;
 
-    const t =
-      (f - start) / (end - start);
-
-    const attack =
-      smootherstep(t / 0.13);
+    const t = (f - start) / (end - start);
+    const attack = smootherstep(t / 0.13);
 
     const release =
-      1 -
-      smootherstep(
-        (t - 0.73) / 0.27
-      );
+      1 - smootherstep((t - 0.73) / 0.27);
 
     return (
       amplitude *
@@ -2590,9 +2039,9 @@ export function buildChar(
     );
   };
 
-  // ---------------------------------------------------------------------------
-  // Hover — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Hover and body movement — preserved
+  // ------------------------------------------------------------------
 
   const hoverPhase = (f: number): number =>
     (f / BASE) * TAU * 2 +
@@ -2610,32 +2059,16 @@ export function buildChar(
     1.3 * gesture(f, 97, 113, 139);
 
   const verticalSpeed = (f: number): number =>
-    clamp(
-      velocity(hoverY, f) / 0.56,
-      -1,
-      1
-    );
+    clamp(velocity(hoverY, f) / 0.56, -1, 1);
 
   const verticalAcceleration = (f: number): number =>
-    clamp(
-      acceleration(hoverY, f) / 0.038,
-      -1,
-      1
-    );
+    clamp(acceleration(hoverY, f) / 0.038, -1, 1);
 
   const horizontalSpeed = (f: number): number =>
-    clamp(
-      velocity(hoverX, f) / 0.25,
-      -1,
-      1
-    );
+    clamp(velocity(hoverX, f) / 0.25, -1, 1);
 
   periodic("hover", "x", hoverX, 2);
   periodic("hover", "y", hoverY, 2);
-
-  // ---------------------------------------------------------------------------
-  // Body tilt — unchanged
-  // ---------------------------------------------------------------------------
 
   const bodyTilt = (f: number): number =>
     clamp(
@@ -2645,20 +2078,10 @@ export function buildChar(
       4.5
     );
 
-  periodic(
-    "tilt",
-    "rotation",
-    bodyTilt,
-    2
-  );
-
-  // ---------------------------------------------------------------------------
-  // Squash and stretch — unchanged
-  // ---------------------------------------------------------------------------
+  periodic("tilt", "rotation", bodyTilt, 2);
 
   const stretch = (f: number): number =>
-    1 +
-    clamp(
+    1 + clamp(
       -0.046 * verticalSpeed(f - 3) +
       0.016 * verticalAcceleration(f - 2) +
       0.007 * wave(f, 3, -0.4),
@@ -2666,112 +2089,71 @@ export function buildChar(
       0.06
     );
 
-  periodic(
-    "body",
-    "scaleY",
-    stretch,
-    2
-  );
+  periodic("body", "scaleY", stretch, 2);
+  periodic("body", "scaleX", (f) => 1 / stretch(f), 2);
 
   periodic(
-    "body",
-    "scaleX",
-    (f) => 1 / stretch(f),
-    2
-  );
-
-  periodic(
-    "abdomen",
-    "rotation",
-    (f) =>
-      clamp(
-        -0.85 * bodyTilt(f - 7) +
-        1.1 * wave(f, 2, -0.95),
-        -4.5,
-        4.5
-      ),
+    "abdomen", "rotation",
+    (f) => clamp(
+      -0.85 * bodyTilt(f - 7) +
+      1.1 * wave(f, 2, -0.95),
+      -4.5,
+      4.5
+    ),
     3
   );
 
   periodic(
-    "abdomen",
-    "y",
-    (f) =>
-      1.45 * verticalSpeed(f - 7),
+    "abdomen", "y",
+    (f) => 1.45 * verticalSpeed(f - 7),
     3
   );
 
   periodic(
-    "stinger",
-    "rotation",
-    (f) =>
-      clamp(
-        -1.65 * bodyTilt(f - 11) +
-        1.5 * wave(f, 2, -1.3),
-        -7,
-        7
-      ),
+    "stinger", "rotation",
+    (f) => clamp(
+      -1.65 * bodyTilt(f - 11) +
+      1.5 * wave(f, 2, -1.3),
+      -7,
+      7
+    ),
     3
   );
 
-  // ---------------------------------------------------------------------------
-  // Facial acting schedule — unchanged
-  //
-  // frame 18  : happy open smile
-  // frame 72  : curiosity
-  // frame 144 : synchronized blink
-  // frame 216 : relaxed closed smile
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Expression timing — preserved
+  // ------------------------------------------------------------------
 
   const happy = (f: number): number =>
-    expressionEnvelope(
-      f, 4, 13, 23, 40
-    );
+    expressionEnvelope(f, 4, 13, 23, 40);
 
   const curiosity = (f: number): number =>
-    expressionEnvelope(
-      f, 43, 64, 80, 105
-    );
+    expressionEnvelope(f, 43, 64, 80, 105);
 
   const delight = (f: number): number =>
-    expressionEnvelope(
-      f, 108, 128, 153, 176
-    );
+    expressionEnvelope(f, 108, 128, 153, 176);
 
   const pleased = (f: number): number =>
-    expressionEnvelope(
-      f, 181, 203, 230, 262
-    );
+    expressionEnvelope(f, 181, 203, 230, 262);
 
-  const originalCuriosity = (
-    f: number
-  ): number =>
+  const originalCuriosity = (f: number): number =>
     gesture(f, 84, 123, 166);
 
-  // ---------------------------------------------------------------------------
-  // Head motion — unchanged
-  // ---------------------------------------------------------------------------
-
   periodic(
-    "head",
-    "rotation",
-    (f) =>
-      clamp(
-        -0.55 * bodyTilt(f - 4) +
-        3.2 * curiosity(f) -
-        1.7 * pleased(f),
-        -4.8,
-        4.8
-      ),
+    "head", "rotation",
+    (f) => clamp(
+      -0.55 * bodyTilt(f - 4) +
+      3.2 * curiosity(f) -
+      1.7 * pleased(f),
+      -4.8,
+      4.8
+    ),
     2
   );
 
   periodic(
-    "head",
-    "y",
-    (f) =>
-      -29 +
-      1.8 * verticalSpeed(f - 6),
+    "head", "y",
+    (f) => -29 + 1.8 * verticalSpeed(f - 6),
     2
   );
 
@@ -2780,23 +2162,12 @@ export function buildChar(
     0.016 * verticalSpeed(f - 7) +
     0.013 * originalCuriosity(f);
 
-  periodic(
-    "head",
-    "scaleY",
-    headStretch,
-    2
-  );
+  periodic("head", "scaleY", headStretch, 2);
+  periodic("head", "scaleX", (f) => 1 / headStretch(f), 2);
 
-  periodic(
-    "head",
-    "scaleX",
-    (f) => 1 / headStretch(f),
-    2
-  );
-
-  // ===========================================================================
-  // Wing flutter — unchanged from revision 4
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Wing flutter — preserved 35-cycle animation
+  // ------------------------------------------------------------------
 
   const wingPhase = (f: number): number =>
     (f / BASE) * TAU * 35 +
@@ -2825,16 +2196,12 @@ export function buildChar(
   for (const [, side] of SIDES) {
     wingHulls.set(
       `fore:${side}`,
-      controlHull(
-        mirrorX(foreOutline, side)
-      )
+      controlHull(mirrorX(foreOutline, side))
     );
 
     wingHulls.set(
       `hind:${side}`,
-      controlHull(
-        mirrorX(hindOutline, side)
-      )
+      controlHull(mirrorX(hindOutline, side))
     );
   }
 
@@ -2850,9 +2217,7 @@ export function buildChar(
     };
 
     const tilt = bodyTilt(f);
-
-    const rotatedPivot =
-      rotate(pivot, tilt);
+    const rotatedPivot = rotate(pivot, tilt);
 
     const worldPivot = {
       x: rotatedPivot.x + hoverX(f),
@@ -2864,7 +2229,6 @@ export function buildChar(
     )!;
 
     const limit = 121.5;
-
     let fit = 1;
 
     for (const point of points) {
@@ -2881,32 +2245,28 @@ export function buildChar(
       if (rotated.x > 0.0001) {
         fit = Math.min(
           fit,
-          (limit - worldPivot.x) /
-            rotated.x
+          (limit - worldPivot.x) / rotated.x
         );
       }
 
       if (rotated.x < -0.0001) {
         fit = Math.min(
           fit,
-          (-limit - worldPivot.x) /
-            rotated.x
+          (-limit - worldPivot.x) / rotated.x
         );
       }
 
       if (rotated.y > 0.0001) {
         fit = Math.min(
           fit,
-          (limit - worldPivot.y) /
-            rotated.y
+          (limit - worldPivot.y) / rotated.y
         );
       }
 
       if (rotated.y < -0.0001) {
         fit = Math.min(
           fit,
-          (-limit - worldPivot.y) /
-            rotated.y
+          (-limit - worldPivot.y) / rotated.y
         );
       }
     }
@@ -2926,8 +2286,7 @@ export function buildChar(
     side: number,
     fore: boolean
   ): WingPose => {
-    const asymmetry =
-      side === -1 ? 0 : 0.08;
+    const asymmetry = side === -1 ? 0 : 0.08;
 
     const phase =
       wingPhase(f) +
@@ -2935,155 +2294,66 @@ export function buildChar(
       (fore ? 0 : 0.52);
 
     if (fore) {
-      return fitWing(
-        f,
-        side,
-        true,
-        {
-          rotation:
-            side *
-            (
-              -7 +
-              30 *
-                thrust(f) *
-                wingStroke(phase) +
-              wingAttitude(f)
-            ),
-
-          scaleX:
-            0.96 +
-            0.04 *
-              Math.cos(phase + 0.1),
-
-          scaleY:
-            0.80 +
-            0.17 *
-              Math.cos(phase - 0.55),
-
-          opacity:
-            0.98 +
-            0.02 *
-              Math.cos(phase - 0.4),
-        }
-      );
+      return fitWing(f, side, true, {
+        rotation: side * (
+          -7 +
+          30 * thrust(f) * wingStroke(phase) +
+          wingAttitude(f)
+        ),
+        scaleX: 0.96 + 0.04 * Math.cos(phase + 0.1),
+        scaleY: 0.80 + 0.17 * Math.cos(phase - 0.55),
+        opacity: 0.98 + 0.02 * Math.cos(phase - 0.4),
+      });
     }
 
-    return fitWing(
-      f,
-      side,
-      false,
-      {
-        rotation:
-          side *
-          (
-            5 +
-            21 *
-              thrust(f - 1) *
-              wingStroke(phase) +
-            0.58 *
-              wingAttitude(f - 3)
-          ),
-
-        scaleX:
-          0.97 +
-          0.03 *
-            Math.cos(phase + 0.08),
-
-        scaleY:
-          0.84 +
-          0.14 *
-            Math.cos(phase - 0.35),
-
-        opacity:
-          0.97 +
-          0.02 *
-            Math.cos(phase - 0.3),
-      }
-    );
+    return fitWing(f, side, false, {
+      rotation: side * (
+        5 +
+        21 * thrust(f - 1) * wingStroke(phase) +
+        0.58 * wingAttitude(f - 3)
+      ),
+      scaleX: 0.97 + 0.03 * Math.cos(phase + 0.08),
+      scaleY: 0.84 + 0.14 * Math.cos(phase - 0.35),
+      opacity: 0.97 + 0.02 * Math.cos(phase - 0.3),
+    });
   };
 
   for (const [suffix, side] of SIDES) {
     for (const fore of [true, false]) {
-      const target =
-        `wing-${fore ? "fore" : "hind"}-${suffix}`;
+      const target = `wing-${fore ? "fore" : "hind"}-${suffix}`;
+      const poses = new Map<number, WingPose>();
 
-      const poses =
-        new Map<number, WingPose>();
-
-      const getPose = (
-        f: number
-      ): WingPose => {
+      const getPose = (f: number): WingPose => {
         const previous = poses.get(f);
+        if (previous) return previous;
 
-        if (previous) {
-          return previous;
-        }
-
-        const pose =
-          wingPose(f, side, fore);
-
+        const pose = wingPose(f, side, fore);
         poses.set(f, pose);
-
         return pose;
       };
 
-      periodic(
-        target,
-        "rotation",
-        (f) => getPose(f).rotation,
-        1
-      );
-
-      periodic(
-        target,
-        "scaleX",
-        (f) => getPose(f).scaleX,
-        1
-      );
-
-      periodic(
-        target,
-        "scaleY",
-        (f) => getPose(f).scaleY,
-        1
-      );
-
-      periodic(
-        target,
-        "opacity",
-        (f) => getPose(f).opacity,
-        1
-      );
+      periodic(target, "rotation", (f) => getPose(f).rotation, 1);
+      periodic(target, "scaleX", (f) => getPose(f).scaleX, 1);
+      periodic(target, "scaleY", (f) => getPose(f).scaleY, 1);
+      periodic(target, "opacity", (f) => getPose(f).opacity, 1);
     }
   }
 
-  // ===========================================================================
-  // Antenna follow-through — unchanged
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Antenna follow-through — preserved
+  // ------------------------------------------------------------------
 
   for (const [suffix, side] of SIDES) {
-    const delay =
-      side === -1 ? 0 : 6;
+    const delay = side === -1 ? 0 : 6;
 
-    const antennaBaseMotion = (
-      f: number
-    ): number => {
+    const antennaBaseMotion = (f: number): number => {
       const inertial =
-        4.4 *
-          verticalSpeed(f - 6 - delay) +
-        2.5 *
-          verticalAcceleration(
-            f - 7 - delay
-          );
+        4.4 * verticalSpeed(f - 6 - delay) +
+        2.5 * verticalAcceleration(f - 7 - delay);
 
       const sway =
-        3.7 *
-          wave(
-            f, 2,
-            -0.9 - delay * 0.03
-          ) +
-        1.5 *
-          wave(f, 3, -1.1);
+        3.7 * wave(f, 2, -0.9 - delay * 0.03) +
+        1.5 * wave(f, 3, -1.1);
 
       const reaction =
         dampedPulse(
@@ -3101,13 +2371,10 @@ export function buildChar(
           12
         );
 
-      return (
-        side *
-        clamp(
-          inertial + sway + reaction,
-          -12,
-          12
-        )
+      return side * clamp(
+        inertial + sway + reaction,
+        -12,
+        12
       );
     };
 
@@ -3121,37 +2388,26 @@ export function buildChar(
     periodic(
       `antenna-${suffix}`,
       "scaleY",
-      (f) =>
-        1 +
-        clamp(
-          -0.012 *
-            verticalSpeed(
-              f - 8 - delay
-            ) +
-          0.006 *
-            wave(f, 2, -1.1),
-          -0.02,
-          0.02
-        ),
+      (f) => 1 + clamp(
+        -0.012 * verticalSpeed(f - 8 - delay) +
+        0.006 * wave(f, 2, -1.1),
+        -0.02,
+        0.02
+      ),
       3
     );
 
-    const distalMotion = (
-      f: number
-    ): number =>
+    const distalMotion = (f: number): number =>
       clamp(
-        1.25 *
-          antennaBaseMotion(f - 7) -
-        0.52 *
-          antennaBaseMotion(f) +
-        side *
-          dampedPulse(
-            f,
-            95 + delay,
-            163 + delay,
-            2.35,
-            13.5
-          ),
+        1.25 * antennaBaseMotion(f - 7) -
+        0.52 * antennaBaseMotion(f) +
+        side * dampedPulse(
+          f,
+          95 + delay,
+          163 + delay,
+          2.35,
+          13.5
+        ),
         -16,
         16
       );
@@ -3166,26 +2422,17 @@ export function buildChar(
     periodic(
       `antenna-tip-${suffix}`,
       "rotation",
-      (f) =>
-        clamp(
-          0.65 *
-            distalMotion(f - 5) -
-          0.35 *
-            distalMotion(f),
-          -10,
-          10
-        ),
+      (f) => clamp(
+        0.65 * distalMotion(f - 5) -
+        0.35 * distalMotion(f),
+        -10,
+        10
+      ),
       2
     );
 
-    const tipStretch = (
-      f: number
-    ): number =>
-      1 +
-      0.028 *
-        verticalAcceleration(
-          f - 13 - delay
-        );
+    const tipStretch = (f: number): number =>
+      1 + 0.028 * verticalAcceleration(f - 13 - delay);
 
     periodic(
       `antenna-tip-${suffix}`,
@@ -3202,99 +2449,50 @@ export function buildChar(
     );
   }
 
-  // ===========================================================================
-  // Organic limb animation — revision 5
+  // ------------------------------------------------------------------
+  // Revision 5 limb motion
   //
-  // Preserve the established motion timing.
-  //
-  // Because the limbs are now thicker, slightly constrain their maximum
-  // rotation and scale variation to avoid excessive overlap.
-  //
-  // The contact shadows remain fixed to the abdomen.
-  // Limb roots are never translated.
-  // ===========================================================================
+  // Fixed embedded roots.
+  // Reduced stretch prevents wire-like thinning.
+  // ------------------------------------------------------------------
 
   const greeting = (f: number): number =>
-    gesture(
-      f, 88, 124, 169
-    );
+    gesture(f, 88, 124, 169);
 
-  const greetingBounce = (
-    f: number
-  ): number =>
-    dampedPulse(
-      f, 116, 165, 1.85, 7.5
-    );
+  const greetingBounce = (f: number): number =>
+    dampedPulse(f, 116, 165, 1.85, 7.5);
 
   for (const [suffix, side] of SIDES) {
-    const phase =
-      side === -1 ? 0 : 0.18;
+    const phase = side === -1 ? 0 : 0.18;
 
-    // Front arms.
-    // Keep the original greeting gesture.
-    // The wider root remains embedded in the abdomen.
-
-    const armMotion = (
-      f: number
-    ): number =>
+    const armMotion = (f: number): number =>
       clamp(
-        side *
-        (
-          4.6 *
-            verticalSpeed(f - 5) +
-          2.2 *
-            wave(f, 2, -0.6 - phase) +
-          1.1 *
-            wave(f, 3, -0.9 - phase) +
+        side * (
+          4.6 * verticalSpeed(f - 5) +
+          2.2 * wave(f, 2, -0.6 - phase) +
+          1.1 * wave(f, 3, -0.9 - phase) +
           (
             side === 1
-              ? 17.5 *
-                  greeting(f) +
-                0.82 *
-                  greetingBounce(f)
-              : -4.5 *
-                  greeting(f - 5)
+              ? 17.5 * greeting(f) + 0.82 * greetingBounce(f)
+              : -4.5 * greeting(f - 5)
           )
         ),
         -23,
         23
       );
 
-    periodic(
-      `arm-${suffix}`,
-      "rotation",
-      armMotion,
-      2
-    );
+    periodic(`arm-${suffix}`, "rotation", armMotion, 2);
 
-    // Reduced elastic range keeps the limb visibly fleshy
-    // instead of stretching it into a thin shape.
-
-    const armElasticity = (
-      f: number
-    ): number =>
-      1 +
-      clamp(
-        0.018 *
-          verticalAcceleration(f - 8) +
-        0.014 *
-          wave(f, 2, -1.1 - phase) +
-        (
-          side === 1
-            ? 0.026 *
-                greeting(f - 4)
-            : 0
-        ),
+    const armElasticity = (f: number): number =>
+      1 + clamp(
+        0.018 * verticalAcceleration(f - 8) +
+        0.014 * wave(f, 2, -1.1 - phase) +
+        (side === 1 ? 0.026 * greeting(f - 4) : 0),
         -0.035,
         0.04
       );
 
-    periodic(
-      `arm-${suffix}`,
-      "scaleY",
-      armElasticity,
-      2
-    );
+    periodic(`arm-${suffix}`, "scaleY", armElasticity, 2);
 
     periodic(
       `arm-${suffix}`,
@@ -3303,20 +2501,12 @@ export function buildChar(
       2
     );
 
-    // Middle legs.
-
-    const middleMotion = (
-      f: number
-    ): number =>
+    const middleMotion = (f: number): number =>
       clamp(
-        side *
-        (
-          6.0 *
-            verticalSpeed(f - 8) +
-          2.8 *
-            wave(f, 2, -1.05 - phase) +
-          1.3 *
-            wave(f, 3, -0.7 - phase)
+        side * (
+          6.0 * verticalSpeed(f - 8) +
+          2.8 * wave(f, 2, -1.05 - phase) +
+          1.3 * wave(f, 3, -0.7 - phase)
         ),
         -10,
         10
@@ -3329,14 +2519,10 @@ export function buildChar(
       2
     );
 
-    const middleElasticity = (
-      f: number
-    ): number =>
+    const middleElasticity = (f: number): number =>
       1 +
-      0.025 *
-        verticalSpeed(f - 10) +
-      0.009 *
-        wave(f, 3, -0.8 - phase);
+      0.025 * verticalSpeed(f - 10) +
+      0.009 * wave(f, 3, -0.8 - phase);
 
     periodic(
       `middle-leg-${suffix}`,
@@ -3352,20 +2538,12 @@ export function buildChar(
       3
     );
 
-    // Rear legs.
-
-    const rearMotion = (
-      f: number
-    ): number =>
+    const rearMotion = (f: number): number =>
       clamp(
-        side *
-        (
-          8.0 *
-            verticalSpeed(f - 12) +
-          3.2 *
-            wave(f, 2, -1.4 - phase) +
-          1.6 *
-            wave(f, 3, -1.0 - phase)
+        side * (
+          8.0 * verticalSpeed(f - 12) +
+          3.2 * wave(f, 2, -1.4 - phase) +
+          1.6 * wave(f, 3, -1.0 - phase)
         ),
         -12,
         12
@@ -3378,14 +2556,10 @@ export function buildChar(
       2
     );
 
-    const rearElasticity = (
-      f: number
-    ): number =>
+    const rearElasticity = (f: number): number =>
       1 +
-      0.028 *
-        verticalSpeed(f - 14) +
-      0.009 *
-        wave(f, 2, -1.5 - phase);
+      0.028 * verticalSpeed(f - 14) +
+      0.009 * wave(f, 2, -1.5 - phase);
 
     periodic(
       `rear-leg-${suffix}`,
@@ -3402,9 +2576,9 @@ export function buildChar(
     );
   }
 
-  // ===========================================================================
-  // Facial animation — preserved from revision 4
-  // ===========================================================================
+  // ------------------------------------------------------------------
+  // Synchronized blinking — preserved
+  // ------------------------------------------------------------------
 
   interface Blink {
     start: number;
@@ -3414,38 +2588,16 @@ export function buildChar(
   }
 
   const blinks: Blink[] = [
-    {
-      start: 32,
-      closed: 36,
-      release: 37,
-      end: 44,
-    },
-    {
-      start: 138,
-      closed: 142,
-      release: 145,
-      end: 153,
-    },
-    {
-      start: 251,
-      closed: 255,
-      release: 256,
-      end: 264,
-    },
+    { start: 32, closed: 36, release: 37, end: 44 },
+    { start: 138, closed: 142, release: 145, end: 153 },
+    { start: 251, closed: 255, release: 256, end: 264 },
   ];
 
-  const blinkOpenness = (
-    inputFrame: number
-  ): number => {
+  const blinkOpenness = (inputFrame: number): number => {
     const f = wrapFrame(inputFrame);
 
     for (const blink of blinks) {
-      if (
-        f < blink.start ||
-        f > blink.end
-      ) {
-        continue;
-      }
+      if (f < blink.start || f > blink.end) continue;
 
       if (f < blink.closed) {
         const t = clamp(
@@ -3455,15 +2607,10 @@ export function buildChar(
           1
         );
 
-        return (
-          1 -
-          t * t * (3 - 2 * t)
-        );
+        return 1 - t * t * (3 - 2 * t);
       }
 
-      if (f <= blink.release) {
-        return 0;
-      }
+      if (f <= blink.release) return 0;
 
       const t = clamp(
         (f - blink.release) /
@@ -3472,81 +2619,49 @@ export function buildChar(
         1
       );
 
-      return (
-        1 -
-        Math.pow(1 - t, 2.8)
-      );
+      return 1 - Math.pow(1 - t, 2.8);
     }
 
     return 1;
   };
 
-  const blinkAmount = (
-    f: number
-  ): number =>
+  const blinkAmount = (f: number): number =>
     1 - blinkOpenness(f);
 
-  const eyeOpacity = (
-    f: number
-  ): number =>
-    smootherstep(
-      (blinkOpenness(f) - 0.15) /
-      0.36
-    );
+  const eyeOpacity = (f: number): number =>
+    smootherstep((blinkOpenness(f) - 0.15) / 0.36);
 
-  const lidOpacity = (
-    f: number
-  ): number =>
+  const lidOpacity = (f: number): number =>
     1 - eyeOpacity(f);
 
-  const glintOpacity = (
-    f: number
-  ): number =>
-    smootherstep(
-      (blinkOpenness(f) - 0.42) /
-      0.43
-    );
+  const glintOpacity = (f: number): number =>
+    smootherstep((blinkOpenness(f) - 0.42) / 0.43);
 
-  // ---------------------------------------------------------------------------
-  // Curious gaze — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Gaze and eye acting
+  // ------------------------------------------------------------------
 
-  const gazeInterest = (
-    f: number
-  ): number =>
-    expressionEnvelope(
-      f, 39, 61, 79, 101
-    );
+  const gazeInterest = (f: number): number =>
+    expressionEnvelope(f, 39, 61, 79, 101);
 
-  const gazeX = (
-    f: number
-  ): number =>
+  const gazeX = (f: number): number =>
     clamp(
-      2.8 *
-        gazeInterest(f) -
-      0.65 *
-        pleased(f) +
-      0.20 *
-        wave(f, 1, 0.1),
+      2.8 * gazeInterest(f) -
+      0.65 * pleased(f) +
+      0.20 * wave(f, 1, 0.1),
       -2.8,
       2.8
     );
 
-  const gazeY = (
-    f: number
-  ): number =>
+  const gazeY = (f: number): number =>
     clamp(
-      -2.8 *
-        gazeInterest(f) +
-      0.75 *
-        pleased(f),
+      -2.8 * gazeInterest(f) +
+      0.75 * pleased(f),
       -2.8,
       0.75
     );
 
-  const eyeExpression = (
-    f: number
-  ): number =>
+  const eyeExpression = (f: number): number =>
     1 +
     0.035 * happy(f) +
     0.12 * curiosity(f) +
@@ -3568,12 +2683,11 @@ export function buildChar(
     periodic(
       `eye-${suffix}`,
       "scaleY",
-      (f) =>
-        lerp(
-          0.16,
-          eyeExpression(f),
-          blinkOpenness(f)
-        ),
+      (f) => lerp(
+        0.16,
+        eyeExpression(f),
+        blinkOpenness(f)
+      ),
       1
     );
 
@@ -3605,18 +2719,14 @@ export function buildChar(
     periodic(
       `pupil-${suffix}`,
       "x",
-      (f) =>
-        gazeX(f) *
-        blinkOpenness(f),
+      (f) => gazeX(f) * blinkOpenness(f),
       2
     );
 
     periodic(
       `pupil-${suffix}`,
       "y",
-      (f) =>
-        gazeY(f) *
-        blinkOpenness(f),
+      (f) => gazeY(f) * blinkOpenness(f),
       2
     );
 
@@ -3630,43 +2740,30 @@ export function buildChar(
     periodic(
       `eyelid-${suffix}`,
       "y",
-      (f) =>
-        0.5 +
-        0.45 * blinkAmount(f),
+      (f) => 0.5 + 0.45 * blinkAmount(f),
       1
     );
 
     periodic(
       `eyelid-${suffix}`,
       "scaleX",
-      (f) =>
-        1 +
-        0.045 * delight(f),
+      (f) => 1 + 0.045 * delight(f),
       1
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Eyebrow animation — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Eyebrow acting
+  // ------------------------------------------------------------------
 
-  const curiosityBrowL = (
-    f: number
-  ): number =>
-    expressionEnvelope(
-      f, 44, 64, 79, 103
-    );
+  const curiosityBrowL = (f: number): number =>
+    expressionEnvelope(f, 44, 64, 79, 103);
 
-  const curiosityBrowR = (
-    f: number
-  ): number =>
-    expressionEnvelope(
-      f, 47, 67, 82, 106
-    );
+  const curiosityBrowR = (f: number): number =>
+    expressionEnvelope(f, 47, 67, 82, 106);
 
   periodic(
-    "brow-L",
-    "y",
+    "brow-L", "y",
     (f) =>
       -19 -
       0.8 * happy(f) -
@@ -3678,8 +2775,7 @@ export function buildChar(
   );
 
   periodic(
-    "brow-R",
-    "y",
+    "brow-R", "y",
     (f) =>
       -19 -
       0.8 * happy(f) -
@@ -3691,8 +2787,7 @@ export function buildChar(
   );
 
   periodic(
-    "brow-L",
-    "rotation",
+    "brow-L", "rotation",
     (f) =>
       -2.0 * happy(f) -
       4.5 * curiosityBrowL(f) -
@@ -3702,8 +2797,7 @@ export function buildChar(
   );
 
   periodic(
-    "brow-R",
-    "rotation",
+    "brow-R", "rotation",
     (f) =>
       2.0 * happy(f) +
       11.0 * curiosityBrowR(f) +
@@ -3713,8 +2807,7 @@ export function buildChar(
   );
 
   periodic(
-    "brow-L",
-    "scaleX",
+    "brow-L", "scaleX",
     (f) =>
       1 +
       0.035 * curiosityBrowL(f) +
@@ -3723,8 +2816,7 @@ export function buildChar(
   );
 
   periodic(
-    "brow-R",
-    "scaleX",
+    "brow-R", "scaleX",
     (f) =>
       1 +
       0.09 * curiosityBrowR(f) +
@@ -3732,40 +2824,25 @@ export function buildChar(
     2
   );
 
-  // ---------------------------------------------------------------------------
-  // Mouth animation — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Mouth animation — preserved
+  // ------------------------------------------------------------------
 
-  const curiousMouthAmount = (
-    f: number
-  ): number =>
-    smootherstep(
-      (curiosity(f) - 0.12) /
-      0.76
-    );
+  const curiousMouthAmount = (f: number): number =>
+    smootherstep((curiosity(f) - 0.12) / 0.76);
 
-  const softSmileAmount = (
-    f: number
-  ): number =>
-    smootherstep(
-      (pleased(f) - 0.12) /
-      0.76
-    );
+  const softSmileAmount = (f: number): number =>
+    smootherstep((pleased(f) - 0.12) / 0.76);
 
-  const openSmileAmount = (
-    f: number
-  ): number =>
+  const openSmileAmount = (f: number): number =>
     clamp(
-      1 -
-      curiousMouthAmount(f) -
-      softSmileAmount(f),
+      1 - curiousMouthAmount(f) - softSmileAmount(f),
       0,
       1
     );
 
   periodic(
-    "mouth",
-    "y",
+    "mouth", "y",
     (f) =>
       18 -
       0.25 * happy(f) -
@@ -3776,8 +2853,7 @@ export function buildChar(
   );
 
   periodic(
-    "mouth",
-    "scaleX",
+    "mouth", "scaleX",
     (f) =>
       1 +
       0.065 * happy(f) +
@@ -3787,8 +2863,7 @@ export function buildChar(
   );
 
   periodic(
-    "mouth",
-    "scaleY",
+    "mouth", "scaleY",
     (f) =>
       1 +
       0.07 * happy(f) +
@@ -3796,16 +2871,10 @@ export function buildChar(
     2
   );
 
-  periodic(
-    "smile-open",
-    "opacity",
-    openSmileAmount,
-    1
-  );
+  periodic("smile-open", "opacity", openSmileAmount, 1);
 
   periodic(
-    "smile-open",
-    "scaleX",
+    "smile-open", "scaleX",
     (f) =>
       1 -
       0.36 * curiousMouthAmount(f) -
@@ -3814,8 +2883,7 @@ export function buildChar(
   );
 
   periodic(
-    "smile-open",
-    "scaleY",
+    "smile-open", "scaleY",
     (f) =>
       1 -
       0.40 * curiousMouthAmount(f) -
@@ -3824,75 +2892,51 @@ export function buildChar(
   );
 
   periodic(
-    "mouth-tongue",
-    "opacity",
-    (f) =>
-      clamp(
-        1 -
-        0.72 * curiousMouthAmount(f) -
-        0.85 * softSmileAmount(f),
-        0,
-        1
-      ),
+    "mouth-tongue", "opacity",
+    (f) => clamp(
+      1 -
+      0.72 * curiousMouthAmount(f) -
+      0.85 * softSmileAmount(f),
+      0,
+      1
+    ),
+    1
+  );
+
+  periodic("mouth-curious", "opacity", curiousMouthAmount, 1);
+
+  periodic(
+    "mouth-curious", "scaleX",
+    (f) => 0.72 + 0.28 * curiousMouthAmount(f),
     1
   );
 
   periodic(
-    "mouth-curious",
-    "opacity",
-    curiousMouthAmount,
-    1
-  );
-
-  periodic(
-    "mouth-curious",
-    "scaleX",
-    (f) =>
-      0.72 +
-      0.28 * curiousMouthAmount(f),
-    1
-  );
-
-  periodic(
-    "mouth-curious",
-    "scaleY",
+    "mouth-curious", "scaleY",
     (f) =>
       0.66 +
       0.34 * curiousMouthAmount(f) +
-      0.035 *
-        curiosity(f) *
-        wave(f, 3, 0.7),
+      0.035 * curiosity(f) * wave(f, 3, 0.7),
+    1
+  );
+
+  periodic("smile-soft", "opacity", softSmileAmount, 1);
+
+  periodic(
+    "smile-soft", "scaleX",
+    (f) => 0.9 + 0.16 * softSmileAmount(f),
     1
   );
 
   periodic(
-    "smile-soft",
-    "opacity",
-    softSmileAmount,
+    "smile-soft", "scaleY",
+    (f) => 0.8 + 0.2 * softSmileAmount(f),
     1
   );
 
-  periodic(
-    "smile-soft",
-    "scaleX",
-    (f) =>
-      0.9 +
-      0.16 * softSmileAmount(f),
-    1
-  );
-
-  periodic(
-    "smile-soft",
-    "scaleY",
-    (f) =>
-      0.8 +
-      0.2 * softSmileAmount(f),
-    1
-  );
-
-  // ---------------------------------------------------------------------------
-  // Cheek animation — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Cheek acting
+  // ------------------------------------------------------------------
 
   for (const [suffix] of SIDES) {
     periodic(
@@ -3936,300 +2980,168 @@ export function buildChar(
     periodic(
       `cheek-core-${suffix}`,
       "opacity",
-      (f) =>
-        clamp(
-          0.71 +
-          0.04 * happy(f) -
-          0.06 * curiosity(f) +
-          0.12 * delight(f) +
-          0.11 * pleased(f) +
-          0.045 * blinkAmount(f),
-          0,
-          1
-        ),
+      (f) => clamp(
+        0.71 +
+        0.04 * happy(f) -
+        0.06 * curiosity(f) +
+        0.12 * delight(f) +
+        0.11 * pleased(f) +
+        0.045 * blinkAmount(f),
+        0,
+        1
+      ),
       2
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Ground shadow response — unchanged
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Ground shadow response
+  // ------------------------------------------------------------------
 
-  const altitude = (
-    f: number
-  ): number =>
-    clamp(
-      (-hoverY(f) + 8) / 24,
-      0,
-      1
-    );
+  const altitude = (f: number): number =>
+    clamp((-hoverY(f) + 8) / 24, 0, 1);
 
   periodic(
-    "shadow",
-    "x",
+    "shadow", "x",
     (f) => hoverX(f) * 0.61,
     3
   );
 
   periodic(
-    "shadow",
-    "scaleX",
-    (f) =>
-      0.84 +
-      altitude(f) * 0.32,
+    "shadow", "scaleX",
+    (f) => 0.84 + altitude(f) * 0.32,
     3
   );
 
   periodic(
-    "shadow",
-    "scaleY",
-    (f) =>
-      0.80 +
-      altitude(f) * 0.28,
+    "shadow", "scaleY",
+    (f) => 0.80 + altitude(f) * 0.28,
     3
   );
 
   periodic(
-    "shadow",
-    "opacity",
-    (f) =>
-      0.96 -
-      altitude(f) * 0.48,
+    "shadow", "opacity",
+    (f) => 0.96 - altitude(f) * 0.48,
     3
   );
 
-  // ===========================================================================
-  // Validation and static pose synchronization
-  // ===========================================================================
-
-  const poseProperties = new Set<string>([
-    "x",
-    "y",
-    "rotation",
-    "scaleX",
-    "scaleY",
-    "opacity",
-  ]);
+  // ------------------------------------------------------------------
+  // Structural validation
+  // ------------------------------------------------------------------
 
   const groupMap = new Map(
-    groups.map((group) => [
-      group.id,
-      group,
-    ])
+    groups.map((group) => [group.id, group])
   );
 
   const shapeMap = new Map(
-    shapes.map((shape) => [
-      shape.id,
-      shape,
-    ])
+    shapes.map((shape) => [shape.id, shape])
   );
-
-  // ---------------------------------------------------------------------------
-  // Hierarchy validation
-  // ---------------------------------------------------------------------------
 
   const characterIds = new Set<string>();
 
-  for (const group of groups) {
-    if (!group.id.startsWith("bee-")) {
-      continue;
+  for (const item of [...groups, ...shapes]) {
+    if (!item.id.startsWith("bee-")) continue;
+
+    if (characterIds.has(item.id)) {
+      throw new Error(`Duplicate bee id: ${item.id}`);
     }
 
-    if (characterIds.has(group.id)) {
-      throw new Error(
-        `Duplicate bee group id: ${group.id}`
-      );
-    }
-
-    characterIds.add(group.id);
+    characterIds.add(item.id);
 
     if (
-      group.parent &&
-      group.parent !== "root" &&
-      !groupMap.has(group.parent)
+      item.parent &&
+      item.parent !== "root" &&
+      !groupMap.has(item.parent)
     ) {
-      throw new Error(
-        `Unknown bee group parent: ${group.parent}`
-      );
+      throw new Error(`Unknown bee parent: ${item.parent}`);
+    }
+
+    if (item.clipBy && !shapeMap.has(item.clipBy)) {
+      throw new Error(`Unknown bee clip source: ${item.clipBy}`);
     }
 
     if (
-      group.clipBy &&
-      !shapeMap.has(group.clipBy)
+      !Number.isFinite(item.x) ||
+      !Number.isFinite(item.y)
     ) {
-      throw new Error(
-        `Unknown bee clip source: ${group.clipBy}`
-      );
-    }
-
-    if (
-      !Number.isFinite(group.x) ||
-      !Number.isFinite(group.y)
-    ) {
-      throw new Error(
-        `Invalid bee group position: ${group.id}`
-      );
+      throw new Error(`Invalid bee position: ${item.id}`);
     }
   }
 
   for (const shape of shapes) {
-    if (!shape.id.startsWith("bee-")) {
-      continue;
-    }
+    if (!shape.id.startsWith("bee-")) continue;
 
-    if (characterIds.has(shape.id)) {
-      throw new Error(
-        `Duplicate bee shape id: ${shape.id}`
-      );
-    }
+    for (const point of shape.points ?? []) {
+      if (
+        !Number.isFinite(point.x) ||
+        !Number.isFinite(point.y)
+      ) {
+        throw new Error(`Invalid bee point: ${shape.id}`);
+      }
 
-    characterIds.add(shape.id);
+      if (point.cubic && point.radius !== undefined) {
+        throw new Error(`Mixed cubic and radius: ${shape.id}`);
+      }
 
-    if (
-      shape.parent &&
-      shape.parent !== "root" &&
-      !groupMap.has(shape.parent)
-    ) {
-      throw new Error(
-        `Unknown bee shape parent: ${shape.parent}`
-      );
-    }
+      if (point.cubic) {
+        const values = [
+          point.cubic.rotation,
+          point.cubic.distance,
+          point.cubic.inDistance,
+          point.cubic.outDistance,
+          point.cubic.inRotation,
+        ];
 
-    if (
-      shape.clipBy &&
-      !shapeMap.has(shape.clipBy)
-    ) {
-      throw new Error(
-        `Unknown bee shape clip source: ${shape.clipBy}`
-      );
-    }
-
-    if (
-      !Number.isFinite(shape.x) ||
-      !Number.isFinite(shape.y)
-    ) {
-      throw new Error(
-        `Invalid bee shape position: ${shape.id}`
-      );
-    }
-
-    if (shape.points) {
-      for (const point of shape.points) {
-        if (
-          !Number.isFinite(point.x) ||
-          !Number.isFinite(point.y)
-        ) {
-          throw new Error(
-            `Invalid bee path point: ${shape.id}`
-          );
-        }
-
-        if (
-          point.cubic &&
-          point.radius !== undefined
-        ) {
-          throw new Error(
-            `Mixed cubic and radius vertex: ${shape.id}`
-          );
-        }
-
-        if (point.cubic) {
-          const values = [
-            point.cubic.rotation,
-            point.cubic.distance,
-            point.cubic.inDistance,
-            point.cubic.outDistance,
-            point.cubic.inRotation,
-          ];
-
-          for (const value of values) {
-            if (
-              value !== undefined &&
-              !Number.isFinite(value)
-            ) {
-              throw new Error(
-                `Invalid bee cubic handle: ${shape.id}`
-              );
-            }
+        for (const value of values) {
+          if (
+            value !== undefined &&
+            !Number.isFinite(value)
+          ) {
+            throw new Error(
+              `Invalid bee cubic handle: ${shape.id}`
+            );
           }
+        }
 
-          const distances = [
-            point.cubic.distance,
-            point.cubic.inDistance,
-            point.cubic.outDistance,
-          ];
+        const distances = [
+          point.cubic.distance,
+          point.cubic.inDistance,
+          point.cubic.outDistance,
+        ];
 
-          for (const distance of distances) {
-            if (
-              distance !== undefined &&
-              distance < 0
-            ) {
-              throw new Error(
-                `Negative bee cubic distance: ${shape.id}`
-              );
-            }
+        for (const distance of distances) {
+          if (distance !== undefined && distance < 0) {
+            throw new Error(
+              `Negative bee cubic distance: ${shape.id}`
+            );
           }
         }
       }
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Organic limb validation
-  //
-  // Verify construction invariants:
-  // - one closed cubic outline
-  // - matching fill and mask
-  // - parent is abdomen
-  // - paint clipped to the limb
-  // - contact shadows belong to the abdomen
-  //
-  // These checks establish structural consistency, not rendered quality.
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Validate limb hierarchy and continuous cubic geometry.
+  // ------------------------------------------------------------------
 
   for (const placement of limbPlacements) {
     for (const [suffix, side] of SIDES) {
-      const name =
-        `${placement.prefix}-${suffix}`;
+      const name = `${placement.prefix}-${suffix}`;
 
-      const limb = groupMap.get(
-        id(name)
-      );
+      const limb = groupMap.get(id(name));
+      const silhouette = shapeMap.get(id(`${name}-outline`));
+      const base = shapeMap.get(id(`${name}-base`));
+      const clip = shapeMap.get(id(`${name}-mask`));
+      const paint = groupMap.get(id(`${name}-paint`));
 
       if (
         !limb ||
-        limb.parent !== id("abdomen")
-      ) {
-        throw new Error(
-          `Invalid organic limb root: ${name}`
-        );
-      }
-
-      if (
+        limb.parent !== id("abdomen") ||
         limb.x !== side * placement.x ||
         limb.y !== placement.y
       ) {
-        throw new Error(
-          `Unexpected organic limb pivot: ${name}`
-        );
+        throw new Error(`Invalid organic limb root: ${name}`);
       }
-
-      const silhouette = shapeMap.get(
-        id(`${name}-outline`)
-      );
-
-      const base = shapeMap.get(
-        id(`${name}-base`)
-      );
-
-      const clip = shapeMap.get(
-        id(`${name}-mask`)
-      );
-
-      const paint = groupMap.get(
-        id(`${name}-paint`)
-      );
 
       if (
         !silhouette ||
@@ -4238,38 +3150,23 @@ export function buildChar(
         !silhouette.points ||
         silhouette.points.length < 6
       ) {
-        throw new Error(
-          `Missing organic limb silhouette: ${name}`
-        );
+        throw new Error(`Invalid organic limb contour: ${name}`);
       }
 
       if (
-        !base ||
-        !base.points ||
-        !clip ||
-        !clip.points
-      ) {
-        throw new Error(
-          `Missing organic limb base or mask: ${name}`
-        );
-      }
-
-      if (
+        !base?.points ||
+        !clip?.points ||
         JSON.stringify(base.points) !==
           JSON.stringify(silhouette.points) ||
         JSON.stringify(clip.points) !==
           JSON.stringify(silhouette.points)
       ) {
-        throw new Error(
-          `Inconsistent limb geometry: ${name}`
-        );
+        throw new Error(`Inconsistent limb geometry: ${name}`);
       }
 
       for (const point of silhouette.points) {
         if (!point.cubic) {
-          throw new Error(
-            `Non-cubic organic limb vertex: ${name}`
-          );
+          throw new Error(`Non-cubic limb vertex: ${name}`);
         }
       }
 
@@ -4277,9 +3174,7 @@ export function buildChar(
         !paint ||
         paint.clipBy !== id(`${name}-mask`)
       ) {
-        throw new Error(
-          `Invalid organic limb paint clip: ${name}`
-        );
+        throw new Error(`Invalid limb paint clip: ${name}`);
       }
 
       for (const shadowSuffix of [
@@ -4294,45 +3189,45 @@ export function buildChar(
           !shadow ||
           shadow.parent !== id("abdomen-paint")
         ) {
-          throw new Error(
-            `Invalid abdomen contact shadow: ${name}`
-          );
+          throw new Error(`Invalid limb contact shadow: ${name}`);
         }
       }
 
-      // No animated translations are allowed on limb roots.
-
-      const hasRootTranslation = tracks.some(
-        (track) =>
-          track.target === id(name) &&
-          (
-            track.property === "x" ||
-            track.property === "y"
-          )
-      );
-
-      if (hasRootTranslation) {
-        throw new Error(
-          `Animated organic limb root: ${name}`
-        );
+      if (
+        tracks.some(
+          (track) =>
+            track.target === id(name) &&
+            (
+              track.property === "x" ||
+              track.property === "y"
+            )
+        )
+      ) {
+        throw new Error(`Animated limb root translation: ${name}`);
       }
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Track validation and initial pose synchronization
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Validate animation and synchronize frame-zero static pose.
+  // ------------------------------------------------------------------
+
+  const poseProperties = new Set<string>([
+    "x",
+    "y",
+    "rotation",
+    "scaleX",
+    "scaleY",
+    "opacity",
+  ]);
 
   const registeredTracks = new Set<string>();
 
   for (const track of tracks) {
-    const trackId =
-      `${track.target}:${track.property}`;
+    const trackId = `${track.target}:${track.property}`;
 
     if (registeredTracks.has(trackId)) {
-      throw new Error(
-        `Duplicate bee animation track: ${trackId}`
-      );
+      throw new Error(`Duplicate bee track: ${trackId}`);
     }
 
     registeredTracks.add(trackId);
@@ -4342,37 +3237,24 @@ export function buildChar(
       shapeMap.get(track.target);
 
     if (!target) {
-      throw new Error(
-        `Unknown bee animation target: ${track.target}`
-      );
+      throw new Error(`Unknown bee target: ${track.target}`);
     }
 
     const keyframes = track.keyframes;
 
     if (keyframes.length < 2) {
-      throw new Error(
-        `Insufficient bee keyframes: ${trackId}`
-      );
+      throw new Error(`Insufficient bee keyframes: ${trackId}`);
     }
 
     const first = keyframes[0];
-
-    const last =
-      keyframes[keyframes.length - 1];
+    const last = keyframes[keyframes.length - 1];
 
     if (
       first.frame !== 0 ||
-      last.frame !== duration
+      last.frame !== duration ||
+      first.value !== last.value
     ) {
-      throw new Error(
-        `Invalid bee loop boundaries: ${trackId}`
-      );
-    }
-
-    if (first.value !== last.value) {
-      throw new Error(
-        `Discontinuous bee loop: ${trackId}`
-      );
+      throw new Error(`Invalid bee loop boundary: ${trackId}`);
     }
 
     let previous = -1;
@@ -4386,21 +3268,14 @@ export function buildChar(
         keyframe.value === undefined ||
         !Number.isFinite(keyframe.value)
       ) {
-        throw new Error(
-          `Invalid bee keyframe: ${trackId}`
-        );
+        throw new Error(`Invalid bee keyframe: ${trackId}`);
       }
 
       if (
         track.property === "opacity" &&
-        (
-          keyframe.value < 0 ||
-          keyframe.value > 1
-        )
+        (keyframe.value < 0 || keyframe.value > 1)
       ) {
-        throw new Error(
-          `Invalid bee opacity: ${trackId}`
-        );
+        throw new Error(`Invalid bee opacity: ${trackId}`);
       }
 
       if (
@@ -4410,9 +3285,7 @@ export function buildChar(
         ) &&
         keyframe.value <= 0
       ) {
-        throw new Error(
-          `Invalid bee scale: ${trackId}`
-        );
+        throw new Error(`Invalid bee scale: ${trackId}`);
       }
 
       previous = keyframe.frame;
@@ -4422,15 +3295,13 @@ export function buildChar(
       poseProperties.has(track.property) &&
       first.value !== undefined
     ) {
-      target[
-        track.property as keyof Pose
-      ] = first.value;
+      target[track.property as keyof Pose] = first.value;
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Synchronized blink validation
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Verify synchronized blink tracks.
+  // ------------------------------------------------------------------
 
   const validateMatchingTracks = (
     left: string,
@@ -4454,47 +3325,22 @@ export function buildChar(
       !b ||
       a.keyframes.length !== b.keyframes.length
     ) {
-      throw new Error(
-        `Mismatched bee eye tracks: ${property}`
-      );
+      throw new Error(`Mismatched eye tracks: ${property}`);
     }
 
-    for (
-      let i = 0;
-      i < a.keyframes.length;
-      i++
-    ) {
-      const ka = a.keyframes[i];
-      const kb = b.keyframes[i];
-
+    for (let i = 0; i < a.keyframes.length; i++) {
       if (
-        ka.frame !== kb.frame ||
-        ka.value !== kb.value
+        a.keyframes[i].frame !== b.keyframes[i].frame ||
+        a.keyframes[i].value !== b.keyframes[i].value
       ) {
-        throw new Error(
-          `Unsynchronized bee blink: ${property}`
-        );
+        throw new Error(`Unsynchronized blink: ${property}`);
       }
     }
   };
 
-  validateMatchingTracks(
-    "eye-L",
-    "eye-R",
-    "opacity"
-  );
-
-  validateMatchingTracks(
-    "eye-L",
-    "eye-R",
-    "scaleY"
-  );
-
-  validateMatchingTracks(
-    "eyelid-L",
-    "eyelid-R",
-    "opacity"
-  );
+  validateMatchingTracks("eye-L", "eye-R", "opacity");
+  validateMatchingTracks("eye-L", "eye-R", "scaleY");
+  validateMatchingTracks("eyelid-L", "eyelid-R", "opacity");
 
   validateMatchingTracks(
     "eye-glints-L",
@@ -4502,21 +3348,16 @@ export function buildChar(
     "opacity"
   );
 
-  // ---------------------------------------------------------------------------
-  // Preserve all four revision 4 expression states.
-  //
-  // The checks below use the base timeline.
-  // Exact screenshot times depend on playback speed.
-  // ---------------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Verify intended expression states on the base timeline.
+  // ------------------------------------------------------------------
 
   if (
     happy(18) < 0.99 ||
     openSmileAmount(18) < 0.99 ||
     blinkOpenness(18) < 0.99
   ) {
-    throw new Error(
-      "Invalid bee happy expression at frame 18"
-    );
+    throw new Error("Invalid bee happy expression");
   }
 
   if (
@@ -4524,9 +3365,7 @@ export function buildChar(
     curiousMouthAmount(72) < 0.99 ||
     gazeY(72) > -2
   ) {
-    throw new Error(
-      "Invalid bee curious expression at frame 72"
-    );
+    throw new Error("Invalid bee curious expression");
   }
 
   if (
@@ -4534,9 +3373,7 @@ export function buildChar(
     eyeOpacity(144) !== 0 ||
     lidOpacity(144) !== 1
   ) {
-    throw new Error(
-      "Invalid bee closed-eye expression at frame 144"
-    );
+    throw new Error("Invalid bee closed-eye expression");
   }
 
   if (
@@ -4544,15 +3381,8 @@ export function buildChar(
     softSmileAmount(216) < 0.99 ||
     blinkOpenness(216) < 0.99
   ) {
-    throw new Error(
-      "Invalid bee soft smile at frame 216"
-    );
+    throw new Error("Invalid bee soft smile");
   }
-
-  // ---------------------------------------------------------------------------
-  // Verify emitted expression keys at the default playback speed.
-  // These checks prevent accidental retiming of previously approved poses.
-  // ---------------------------------------------------------------------------
 
   if (duration === BASE) {
     const checkKey = (
@@ -4574,80 +3404,269 @@ export function buildChar(
       if (
         !key ||
         key.value === undefined ||
-        Math.abs(key.value - expected) >
-          0.0001
+        Math.abs(key.value - expected) > 0.0001
       ) {
         throw new Error(
-          `Unexpected bee expression key: ` +
-          `${target}:${property}:${frame}`
+          `Unexpected bee expression key: ${target}:${property}:${frame}`
         );
       }
     };
 
-    checkKey(
-      "smile-open",
-      "opacity",
-      18,
+    checkKey("smile-open", "opacity", 18, 1);
+    checkKey("mouth-curious", "opacity", 72, 1);
+    checkKey("eye-L", "opacity", 144, 0);
+    checkKey("eye-R", "opacity", 144, 0);
+    checkKey("eyelid-L", "opacity", 144, 1);
+    checkKey("eyelid-R", "opacity", 144, 1);
+    checkKey("smile-soft", "opacity", 216, 1);
+  }
+
+  // ------------------------------------------------------------------
+  // Bounding-box height validation.
+  //
+  // The required occupancy is vertical bounding-box height, not
+  // filled-pixel area and not bounding-box area.
+  //
+  // Use two guaranteed visible character components:
+  // - the antenna tip centers
+  // - the stinger tip
+  //
+  // Their transformed vertical separation provides a conservative
+  // lower bound on the character's actual bounding-box height.
+  //
+  // This excludes the ground shadow and does not count invisible masks.
+  // It does not require estimating Bezier extrema.
+  //
+  // Verify all integer animation frames, including the loop boundary.
+  // Actual runtime rendering and subframe interpolation remain unverified.
+  // ------------------------------------------------------------------
+
+  const trackMap = new Map<string, TrackSpec>(
+    tracks.map((track) => [
+      `${track.target}:${track.property}`,
+      track,
+    ])
+  );
+
+  const sampleTrack = (
+    target: string,
+    property: keyof Pose,
+    frame: number,
+    fallback: number
+  ): number => {
+    const track = trackMap.get(`${target}:${property}`);
+
+    if (!track) return fallback;
+
+    const keys = track.keyframes;
+
+    if (frame <= keys[0].frame) {
+      return keys[0].value ?? fallback;
+    }
+
+    const last = keys[keys.length - 1];
+
+    if (frame >= last.frame) {
+      return last.value ?? fallback;
+    }
+
+    let low = 0;
+    let high = keys.length - 1;
+
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+
+      if (keys[mid].frame <= frame) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+
+    const a = keys[low];
+    const b = keys[high];
+
+    const t = clamp(
+      (frame - a.frame) / (b.frame - a.frame),
+      0,
       1
     );
 
-    checkKey(
-      "mouth-curious",
-      "opacity",
-      72,
-      1
+    return lerp(
+      a.value ?? fallback,
+      b.value ?? fallback,
+      t
+    );
+  };
+
+  const transformToRoot = (
+    groupId: string,
+    point: Vec,
+    frame: number
+  ): Vec => {
+    let current = groupId;
+    let position = { ...point };
+
+    const visited = new Set<string>();
+
+    while (current !== "root") {
+      if (visited.has(current)) {
+        throw new Error(`Cyclic bee hierarchy: ${current}`);
+      }
+
+      visited.add(current);
+
+      const group = groupMap.get(current);
+
+      if (!group) {
+        throw new Error(`Missing bee group: ${current}`);
+      }
+
+      const pose: Pose = group;
+
+      const x = sampleTrack(current, "x", frame, pose.x ?? 0);
+      const y = sampleTrack(current, "y", frame, pose.y ?? 0);
+
+      const sx = sampleTrack(
+        current,
+        "scaleX",
+        frame,
+        pose.scaleX ?? 1
+      );
+
+      const sy = sampleTrack(
+        current,
+        "scaleY",
+        frame,
+        pose.scaleY ?? 1
+      );
+
+      const rotation = sampleTrack(
+        current,
+        "rotation",
+        frame,
+        pose.rotation ?? 0
+      );
+
+      const rotated = rotate(
+        {
+          x: position.x * sx,
+          y: position.y * sy,
+        },
+        rotation
+      );
+
+      position = {
+        x: rotated.x + x,
+        y: rotated.y + y,
+      };
+
+      current = group.parent ?? "root";
+    }
+
+    return position;
+  };
+
+  // The character contract uses a 256-unit root coordinate system.
+  // Use the declared single-artboard height when available.
+  // Otherwise use the contract's 256-unit height.
+  //
+  // If an external template scales the root group, the final rendered
+  // occupancy must additionally be checked in artboard coordinates.
+
+  const artboardHeight =
+    scene.artboard &&
+    Number.isFinite(scene.artboard.height) &&
+    scene.artboard.height > 0
+      ? scene.artboard.height
+      : 256;
+
+  const rootGroup = groupMap.get("root");
+  const rootPose: Pose | undefined = rootGroup;
+
+  const toArtboard = (point: Vec): Vec => {
+    if (!rootPose) return point;
+
+    const rotated = rotate(
+      {
+        x: point.x * (rootPose.scaleX ?? 1),
+        y: point.y * (rootPose.scaleY ?? 1),
+      },
+      rootPose.rotation ?? 0
     );
 
-    checkKey(
-      "eye-L",
-      "opacity",
-      144,
-      0
+    return {
+      x: rotated.x + (rootPose.x ?? 0),
+      y: rotated.y + (rootPose.y ?? 0),
+    };
+  };
+
+  let minimumHeightRatio = Infinity;
+
+  for (let frame = 0; frame <= duration; frame++) {
+    const antennaL = toArtboard(
+      transformToRoot(
+        id("antenna-tip-L"),
+        { x: 0, y: 0 },
+        frame
+      )
     );
 
-    checkKey(
-      "eye-R",
-      "opacity",
-      144,
-      0
+    const antennaR = toArtboard(
+      transformToRoot(
+        id("antenna-tip-R"),
+        { x: 0, y: 0 },
+        frame
+      )
     );
 
-    checkKey(
-      "eyelid-L",
-      "opacity",
-      144,
-      1
+    const stingerTip = toArtboard(
+      transformToRoot(
+        id("stinger"),
+        { x: 0, y: 26 },
+        frame
+      )
     );
 
-    checkKey(
-      "eyelid-R",
-      "opacity",
-      144,
-      1
+    const minY = Math.min(
+      antennaL.y,
+      antennaR.y,
+      stingerTip.y
     );
 
-    checkKey(
-      "smile-soft",
-      "opacity",
-      216,
-      1
+    const maxY = Math.max(
+      antennaL.y,
+      antennaR.y,
+      stingerTip.y
+    );
+
+    const conservativeHeight = maxY - minY;
+
+    minimumHeightRatio = Math.min(
+      minimumHeightRatio,
+      conservativeHeight / artboardHeight
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Register animation
-  //
-  // Revision 5 preserves the approved flight and facial animation.
-  //
-  // The only intentional visual redesign is the six organic limbs
-  // and their body-side contact shadows.
-  //
-  // The complete runtime rendering still needs inspection for:
-  // - remaining narrow spots in the limb silhouettes
-  // - excessive overlap between front and middle legs
-  // - contact shadow visibility on both light and dark themes
-  // - limb attachment throughout the complete animation
-  // ---------------------------------------------------------------------------
+  // This is intentionally a conservative geometry check.
+  // A failure does not necessarily mean actual visible occupancy is
+  // below 55%, since antenna radii and other extrema are excluded.
+  // Do not resize the approved character automatically.
+
+  if (
+    !Number.isFinite(minimumHeightRatio) ||
+    minimumHeightRatio < 0.55
+  ) {
+    throw new Error(
+      "Bee bounding-box height lower bound is below 55%: " +
+      `${(minimumHeightRatio * 100).toFixed(2)}%. ` +
+      "Check the root scale and actual artboard dimensions."
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Register the complete idle loop.
+  // ------------------------------------------------------------------
 
   animations.push({
     name: "idle",
