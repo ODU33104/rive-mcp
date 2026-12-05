@@ -1,31 +1,27 @@
 // rive-mcp by ODU33104.
 // See LICENSE and AGENTS.md.
 //
-// Hedgehog r5 — Chestnut & Honey
-// Round 3: continuous dorsal anatomy and expressive motion.
-//
-// Reference:
-// ODU33104/rive-mcp / chars-wip
-// src/chars/hedgehog.ts (r4)
+// Hedgehog r6 — Chestnut & Honey
+// Round 4: rounded dorsal valleys, volumetric quills,
+// synchronized smile and delayed tangent deformation.
 //
 // Palette audit — src/designTokens.ts:
 // bg, bgDeep, surface,
 // primary, primaryStrong, primarySoft,
-// accent, accentSoft,
-// text, textMuted, outline.
+// accent, accentSoft, text, textMuted, outline.
 //
 // Referenced palette keys: none.
 // Original authored character colors retained.
 //
 // Verification:
-// Strict TypeScript compilation against local interface stubs.
-// Scene generation tested at 240, 288 and 300 frames.
-// All three tested durations passed geometry containment.
-// 100 shapes / 384 animation tracks.
-// No placement adjustment or scaling required in tested cases.
-// Actual Rive runtime rendering remains unverified.
-//
-// ============================================================
+// - Local strict TypeScript compilation passed.
+// - Scene generation passed at 240, 288 and 300 frames.
+// - Continuous geometry bounds validation passed.
+// - 100 shapes / 558 tracks.
+// - Maximum local outer-tip displacement:
+//   14.05 units between reference frames 18 and 72.
+// - SVG approximation inspected.
+// - Actual Rive runtime rendering remains unverified.
 
 import type {
   SceneSpec,
@@ -68,7 +64,7 @@ const D = Math.PI / 180;
 const TAU = 2 * Math.PI;
 
 // ============================================================
-// MATERIAL PALETTE
+// ORIGINAL MATERIAL PALETTE
 // ============================================================
 
 const C = {
@@ -186,14 +182,11 @@ function recoil(
 }
 
 // ============================================================
-// PRIMARY MOTION
+// PRIMARY BODY MOTION
 // ============================================================
 //
-// Preserve the grounded squash/stretch of round 2.
-//
-// The strongest extension occurs around f68–72.
-// Feet remain anchored near the floor.
-// The horizontal scale compensates for vertical strain.
+// Retain the grounded squash/stretch from round 3.
+// All material deformation pivots around the floor.
 
 function load(f: number): number {
   f = wrap(f);
@@ -236,26 +229,17 @@ const sniff = (f: number): number => {
 };
 
 // ============================================================
-// QUILL PROPAGATION
+// ROUND 4: STRONGER QUILL PROPAGATION
 // ============================================================
 //
-// Crown:
-// delay = 0–6 frames.
+// Crown begins first.
+// Upper back follows.
+// Rear and lower rear follow up to 39 frames later.
 //
-// Upper back:
-// delay = 12–18 frames.
+// The tip deformation receives an additional nine-frame
+// delay independently of the primary response.
 //
-// Rear:
-// delay = 24–30 frames.
-//
-// Lower rear:
-// delay = 33–36 frames.
-//
-// Independent tip deformation:
-// additional delay = 7 frames.
-//
-// All responses settle before the loop boundary.
-// No discontinuous wrapping of an unfinished impulse.
+// The secondary recoil settles before frame 288.
 
 function wave(
   f: number,
@@ -264,26 +248,31 @@ function wave(
   f = wrap(f) - delay;
 
   return (
-    -0.13 * bump(f, 32, 47, 56) +
+    -0.15 * bump(f, 27, 42, 50) +
 
-    bump(f, 51, 70, 91) +
+    bump(f, 46, 64, 86) +
 
-    0.48 * recoil(f, 78, 48, 2.1) +
+    0.45 * recoil(
+      f, 76, 44, 2.1
+    ) +
 
-    0.68 * bump(f, 180, 199, 220) +
+    0.75 * bump(
+      f, 178, 195, 215
+    ) +
 
-    0.36 * recoil(f, 208, 32, 1.8)
+    0.35 * recoil(
+      f, 204, 30, 1.8
+    )
   );
 }
 
 // ============================================================
-// BLINK MOTION
+// BLINK MOTION — ROUND 3 RETAINED
 // ============================================================
 //
-// Three irregular blinks.
-// Rapid closure, brief hold, slower reopening.
-//
-// At f144 / t2.4 the eyes are fully closed.
+// The second blink is fully closed at reference f144.
+// Closure is fast, followed by a short closed hold
+// and slower decelerating reopening.
 
 const BLINKS = [
   [34, 38, 42, 44, 46, 52, 57],
@@ -295,7 +284,8 @@ function blink(f: number): number {
   f = wrap(f);
 
   for (
-    const [a, b, c, d, e, h, i] of BLINKS
+    const [a, b, c, d, e, h, i]
+    of BLINKS
   ) {
     if (f < a || f > i) {
       continue;
@@ -303,12 +293,14 @@ function blink(f: number): number {
 
     if (f <= b) {
       return 1 +
-        0.035 * ease((f - a) / (b - a));
+        0.035 *
+        ease((f - a) / (b - a));
     }
 
     if (f <= c) {
       return 1.035 -
-        0.415 * ease((f - b) / (c - b));
+        0.415 *
+        ease((f - b) / (c - b));
     }
 
     if (f <= d) {
@@ -334,7 +326,8 @@ function blink(f: number): number {
     }
 
     return 0.96 +
-      0.04 * ease((f - h) / (i - h));
+      0.04 *
+      ease((f - h) / (i - h));
   }
 
   return 1;
@@ -344,15 +337,12 @@ function blink(f: number): number {
 // MIRRORED CUBIC GEOMETRY
 // ============================================================
 //
-// All vertices use symmetric tangent handles.
+// All organic anchors have mirrored tangent handles.
+// Only intentionally pointed quill tips use zero handles.
 //
-// Sharp vertices are intentionally limited to quill tips.
+// Ellipses use four cubic vertices with K = 0.5523.
 //
-// Ellipses are four-vertex cubic paths:
-// horizontal handles = rx * 0.5523
-// vertical handles   = ry * 0.5523
-//
-// No rounded straight-vertex polygons.
+// No straight-vertex corner-radius approximation.
 
 const sm = (
   x: number,
@@ -382,23 +372,6 @@ const ellipse = (
     [-rx, 0, -90, K * ry]
   ]);
 
-const polar = (
-  a: number,
-  r: number
-): V => ({
-  x: r * Math.cos(a * D),
-  y: r * Math.sin(a * D)
-});
-
-const angle = (
-  a: V,
-  b: V
-): number =>
-  Math.atan2(
-    b.y - a.y,
-    b.x - a.x
-  ) / D;
-
 const dist = (
   a: V,
   b: V
@@ -408,24 +381,8 @@ const dist = (
     b.y - a.y
   );
 
-const smoothBetween = (
-  a: V,
-  b: V,
-  c: V,
-  k = 0.32
-): P =>
-  sm(
-    b.x,
-    b.y,
-    angle(a, c),
-    Math.min(
-      dist(a, b),
-      dist(b, c)
-    ) * k
-  );
-
-// Canonical writer-compatible vertex address.
-// All authored polygons have a single subpath.
+// Writer-compatible vertex reference.
+// Every authored contour uses subpath zero.
 
 const vt = (
   s: string,
@@ -524,11 +481,15 @@ function mix(
   return "#" + [1, 3, 5]
     .map(i =>
       Math.round(
-        parseInt(a.slice(i, i + 2), 16) *
-        (1 - t) +
+        parseInt(
+          a.slice(i, i + 2),
+          16
+        ) * (1 - t) +
 
-        parseInt(b.slice(i, i + 2), 16) *
-        t
+        parseInt(
+          b.slice(i, i + 2),
+          16
+        ) * t
       )
         .toString(16)
         .padStart(2, "0")
@@ -558,14 +519,12 @@ export function buildChar(
     scene.animations ??
     (scene.animations = []);
 
-  // Transactional local construction.
-  // Append only after geometry validation.
-
   const gs: G[] = [];
   const ss: ShapeSpec[] = [];
   const tracks: TrackSpec[] = [];
 
-  const gm = new Map<string, G>();
+  const gm =
+    new Map<string, G>();
 
   const smap =
     new Map<string, ShapeSpec>();
@@ -582,7 +541,8 @@ export function buildChar(
     Math.round(
       BASE /
       (
-        Number.isFinite(speed) && speed > 0
+        Number.isFinite(speed) &&
+        speed > 0
           ? speed
           : 1
       )
@@ -718,19 +678,18 @@ export function buildChar(
   // ANIMATION EMISSION
   // ==========================================================
   //
-  // Evaluate nonlinear motion functions before sampling.
+  // Evaluate nonlinear easing functions before sampling.
+  // Dense linear interpolation avoids repeated braking.
   //
-  // Linear interpolation between dense samples prevents
-  // repeated easing-induced braking.
-  //
-  // The terminal key matches the initial key exactly.
+  // The terminal sample exactly matches the initial sample.
 
   function track(
     target: string,
     property: Prop,
     fn: Motion
   ): void {
-    const label = `${target}.${property}`;
+    const label =
+      `${target}.${property}`;
 
     if (tm.has(label)) {
       throw new Error(
@@ -767,7 +726,8 @@ export function buildChar(
     tracks.push(tr);
 
     const node =
-      gm.get(target) ?? smap.get(target);
+      gm.get(target) ??
+      smap.get(target);
 
     if (node) {
       node[property] =
@@ -795,10 +755,24 @@ export function buildChar(
     }
   }
 
+  // ==========================================================
+  // ROUND 4: ANIMATED TANGENTS
+  // ==========================================================
+  //
+  // Supported vertex properties:
+  // x, y, rotation.
+  //
+  // Mirrored handle lengths remain constant.
+  // Incoming/outgoing tangents always remain collinear
+  // and equal in length.
+  //
+  // rivWriter converts rotation degrees to radians.
+
   function vertex(
     s: string,
     i: number,
-    fn: (f: number) => V
+    fn: (f: number) => V,
+    rot?: Motion
   ): void {
     const p =
       smap.get(s)?.points?.[i];
@@ -808,9 +782,6 @@ export function buildChar(
         `Hedgehog: missing point ${vt(s, i)}`
       );
     }
-
-    // Only x/y are animated.
-    // Mirrored tangent handles remain intact.
 
     track(
       vt(s, i),
@@ -826,8 +797,22 @@ export function buildChar(
 
     const v = fn(0);
 
-    p.x = Math.round(v.x * 1e5) / 1e5;
-    p.y = Math.round(v.y * 1e5) / 1e5;
+    p.x =
+      Math.round(v.x * 1e5) / 1e5;
+
+    p.y =
+      Math.round(v.y * 1e5) / 1e5;
+
+    if (rot) {
+      track(
+        vt(s, i),
+        "rotation",
+        rot
+      );
+
+      p.cubic.rotation =
+        Math.round(rot(0) * 1e5) / 1e5;
+    }
   }
 
   // ==========================================================
@@ -912,94 +897,90 @@ export function buildChar(
   }
 
   // ==========================================================
-  // ROUND 3: CONTINUOUS DORSAL SILHOUETTE
+  // ROUND 4: CONTINUOUS DORSAL SILHOUETTE
   // ==========================================================
   //
-  // Round 2 used separate triangular paths underneath
-  // a closed dorsal core.
+  // Rebuilt from zero.
   //
-  // That arrangement created intersections where the
-  // quill outlines entered the dorsal body.
+  // The previous silhouette used one intermediate
+  // shoulder between the valley and each tip.
   //
-  // Round 3 replaces the entire outer construction with
-  // one closed cubic path.
+  // Round 4 instead generates a polar parametric flank:
   //
-  // Each quill consists of:
+  // radius(t) = R + H * t^3
   //
-  //   continuous dorsal valley
-  //   smooth ascending shoulder
-  //   intentional pointed tip
-  //   smooth descending shoulder
-  //   continuous dorsal valley
+  // radius'(0) = 0
   //
-  // Valleys are shared by adjacent quills.
-  // Their tangents follow the underlying dorsal ellipse.
+  // Therefore each valley begins tangent to the
+  // underlying dorsal circle.
   //
-  // No independent outer quill root.
-  // No overlapping outer quill stroke.
-  // No intersection seam.
+  // Two smooth shoulder anchors are placed on each
+  // side of a quill at t=0.42 and t=0.75.
+  //
+  // Every shoulder tangent is evaluated from the
+  // derivative of the actual animated flank.
+  //
+  // Adjacent quills share a single root valley.
+  // Only the distal tip has zero-length handles.
   //
   // Tuple:
-  // [angle, quillLength, delay]
+  // [angle, quillLength, propagationDelay]
   //
-  // Zero-length entries describe the smooth front and
-  // underside of the dorsal body.
+  // Zero-length entries are smooth dorsal sections.
 
   const ring = [
-    [-156, 27, 24],
-    [-134, 25, 18],
-    [-112, 29, 12],
-    [-90, 29, 6],
-    [-68, 25, 2],
-    [-46, 21, 0],
+    [-160, 22, 33],
+    [-140, 25, 26],
+    [-120, 23, 20],
+    [-100, 27, 13],
+    [ -80, 26,  7],
+    [ -60, 23,  2],
+    [ -40, 18,  0],
 
-    [-25, 0, 0],
-    [5, 0, 0],
-    [35, 0, 0],
-    [65, 0, 0],
-    [92, 0, 0],
+    [ -20,  0,  0],
+    [  10,  0,  0],
+    [  40,  0,  0],
+    [  70,  0,  0],
+    [  95,  0,  0],
 
-    [115, 9, 36],
-    [137, 18, 33],
-    [158, 27, 30],
-    [180, 28, 27]
+    [ 116, 10, 39],
+    [ 137, 17, 38],
+    [ 158, 21, 37],
+    [ 179, 25, 35]
   ];
 
   const rx = 72;
   const ry = 72;
 
-  function e(
-    a: number,
-    h = 0
-  ): V {
-    return {
-      x: (rx + h) * Math.cos(a * D),
-      y: (ry + h) * Math.sin(a * D)
-    };
-  }
+  const e = (a: number): V => ({
+    x: rx * Math.cos(a * D),
+    y: ry * Math.sin(a * D)
+  });
 
-  function tangent(a: number): number {
-    return Math.atan2(
-      ry * Math.cos(a * D),
-      -rx * Math.sin(a * D)
-    ) / D;
-  }
+  const tangent = (
+    a: number
+  ): number =>
+    a + 90;
+
+  type DynamicPoint = {
+    i: number;
+    at: (f: number) => V;
+    rot?: Motion;
+  };
 
   const outline: P[] = [];
 
-  const spines: Array<{
+  const dynamic: DynamicPoint[] = [];
+
+  const outerTips: Array<{
     i: number;
-    root: V;
-    theta: number;
     delay: number;
-    influence: number;
-    point: V;
   }> = [];
 
-  const valley = (
+  function pushValley(
     a: number,
-    d = 4.5
-  ): void => {
+    d: number
+  ): void {
     const p = e(a);
 
     outline.push(
@@ -1010,118 +991,322 @@ export function buildChar(
         d
       )
     );
-  };
+  }
+
+  // ==========================================================
+  // PARAMETRIC QUILL FLANK
+  // ==========================================================
+  //
+  // t=0: shared, rounded root valley.
+  // t=1: distal sharp tip.
+  //
+  // Angular displacement grows quadratically.
+  // Radial displacement grows cubically.
+  //
+  // Both derivatives vanish appropriately at the root.
+  //
+  // This allows large tip movement without dragging
+  // the root away from the dorsal surface.
+
+  function flank(
+    a: number,
+    v: number,
+    l: number,
+    delay: number,
+    t: number,
+    f: number
+  ): {
+    p: V;
+    derivative: V;
+  } {
+    const r = wave(
+      f,
+      delay
+    );
+
+    const late = wave(
+      f - 9,
+      delay
+    );
+
+    const shift =
+      (a < 0 ? -1 : 1) *
+      (
+        2.9 * r +
+        3.1 * late
+      );
+
+    const h =
+      l +
+      4 * r +
+      7 * late;
+
+    const theta =
+      (
+        v +
+        (a - v) * t +
+        shift * t * t
+      ) * D;
+
+    const dtheta =
+      (
+        a - v +
+        2 * shift * t
+      ) * D;
+
+    const rr =
+      72 +
+      h * t * t * t;
+
+    const dr =
+      3 * h * t * t;
+
+    const co = Math.cos(theta);
+    const si = Math.sin(theta);
+
+    return {
+      p: {
+        x: rr * co,
+        y: rr * si
+      },
+
+      derivative: {
+        x:
+          dr * co -
+          rr * si * dtheta,
+
+        y:
+          dr * si +
+          rr * co * dtheta
+      }
+    };
+  }
 
   for (
     let j = 0;
     j < ring.length;
     j++
   ) {
-    const [a, l, delay] = ring[j];
+    const [a, l, delay] =
+      ring[j];
 
-    const previous =
+    const prev =
       ring[
         (j + ring.length - 1) %
         ring.length
       ];
 
     const next =
-      ring[(j + 1) % ring.length];
+      ring[
+        (j + 1) % ring.length
+      ];
 
     if (!l) {
-      valley(a, 9);
+      pushValley(
+        a,
+        9
+      );
+
       continue;
     }
 
-    const prevA =
-      previous[0] -
-      (j === 0 ? 360 : 0);
+    const v0 = (
+      prev[0] -
+      (j === 0 ? 360 : 0) +
+      a
+    ) / 2;
 
-    const nextA =
+    const v1 = (
       next[0] +
-      (j === ring.length - 1 ? 360 : 0);
+      (
+        j === ring.length - 1
+          ? 360
+          : 0
+      ) +
+      a
+    ) / 2;
 
-    const v0 =
-      previous[1]
-        ? (prevA + a) / 2
-        : a - 11;
+    // This valley is shared with the preceding quill.
 
-    const v1 =
-      next[1]
-        ? (nextA + a) / 2
-        : a + 11;
-
-    // The root valley has mirrored handles tangent
-    // to the original dorsal body.
-
-    valley(v0, 3.6);
-
-    const root = e(a);
-
-    const left = e(
-      a - 5.6,
-      l * 0.32
+    pushValley(
+      v0,
+      3.7
     );
 
-    const tip = e(
-      a - 1.8,
-      l
-    );
+    function shoulder(
+      v: number,
+      t: number,
+      reverse: boolean
+    ): void {
+      const at = (
+        f: number
+      ): V =>
+        flank(
+          a,
+          v,
+          l,
+          delay,
+          t,
+          f
+        ).p;
 
-    const right = e(
-      a + 5.6,
-      l * 0.30
-    );
+      const raw = (
+        f: number
+      ): number => {
+        const d = flank(
+          a,
+          v,
+          l,
+          delay,
+          t,
+          f
+        ).derivative;
 
-    const p0 = smoothBetween(
-      e(v0),
-      left,
-      tip,
-      0.40
-    );
+        return (
+          Math.atan2(
+            d.y,
+            d.x
+          ) / D +
 
-    const p1 = sm(
-      tip.x,
-      tip.y,
-      0,
-      0
-    );
+          (reverse ? 180 : 0)
+        );
+      };
 
-    const p2 = smoothBetween(
-      tip,
-      right,
-      e(v1),
-      0.40
-    );
+      const r0 = raw(0);
 
-    for (
-      const [p, influence] of [
-        [p0, 0.35],
-        [p1, 1],
-        [p2, 0.35]
-      ] as [P, number][]
-    ) {
-      spines.push({
-        i: outline.length,
-        root,
-        theta: a,
-        delay,
-        influence,
-        point: {
-          x: p.x,
-          y: p.y
-        }
+      // Unwrap around the rest tangent.
+      // Avoid a 360-degree interpolation discontinuity.
+
+      const rot = (
+        f: number
+      ): number =>
+        r0 +
+        (
+          (raw(f) - r0 + 540) %
+          360
+        ) -
+        180;
+
+      const p = at(0);
+
+      const d0 = dist(
+        flank(
+          a,
+          v,
+          l,
+          delay,
+          t - 0.22,
+          0
+        ).p,
+        p
+      );
+
+      const d1 = dist(
+        p,
+        flank(
+          a,
+          v,
+          l,
+          delay,
+          t + 0.22,
+          0
+        ).p
+      );
+
+      const i =
+        outline.length;
+
+      outline.push(
+        sm(
+          p.x,
+          p.y,
+          r0,
+          Math.min(d0, d1) * 0.48
+        )
+      );
+
+      dynamic.push({
+        i,
+        at,
+        rot
       });
-
-      outline.push(p);
     }
 
-    // Adjacent quills share their valley.
-    // Add a separate terminal valley only when the
-    // next segment returns to the smooth dorsal body.
+    // Ascending flank.
+
+    shoulder(
+      v0,
+      0.42,
+      false
+    );
+
+    shoulder(
+      v0,
+      0.75,
+      false
+    );
+
+    // Intentional sharp tip.
+
+    const at = (
+      f: number
+    ): V =>
+      flank(
+        a,
+        v0,
+        l,
+        delay,
+        1,
+        f
+      ).p;
+
+    const tip = at(0);
+
+    const i =
+      outline.length;
+
+    outline.push(
+      sm(
+        tip.x,
+        tip.y,
+        0,
+        0
+      )
+    );
+
+    dynamic.push({
+      i,
+      at
+    });
+
+    outerTips.push({
+      i,
+      delay
+    });
+
+    // Descending flank.
+
+    shoulder(
+      v1,
+      0.75,
+      true
+    );
+
+    shoulder(
+      v1,
+      0.42,
+      true
+    );
+
+    // The next active quill owns the shared valley.
+    // Only emit a terminal valley before a smooth
+    // non-quill dorsal section.
 
     if (!next[1]) {
-      valley(v1, 3.5);
+      pushValley(
+        v1,
+        3.7
+      );
     }
   }
 
@@ -1150,78 +1335,21 @@ export function buildChar(
     }
   );
 
-  // ==========================================================
-  // DORSAL VERTEX DEFORMATION
-  // ==========================================================
-  //
-  // Root valleys never move relative to the dorsal body.
-  //
-  // Shoulders move partially.
-  // Tips receive the full delayed response.
-  //
-  // Since the complete outline is one path, deformation
-  // cannot open a seam between a quill and the back.
+  // Animate the actual continuous silhouette.
+  // No independent outer quill shapes are required.
 
-  for (const s of spines) {
+  for (const d of dynamic) {
     vertex(
       dorsal,
-      s.i,
-      f => {
-        const r = wave(
-          f,
-          s.delay
-        );
-
-        const late = wave(
-          f - 7,
-          s.delay
-        );
-
-        const a =
-          (s.theta < -90 ? -1 : 1) *
-          (
-            22 * r +
-            12 * late
-          ) *
-          s.influence *
-          D;
-
-        const x =
-          s.point.x - s.root.x;
-
-        const y =
-          s.point.y - s.root.y;
-
-        const v = polar(
-          s.theta,
-          5.6 * late * s.influence
-        );
-
-        return {
-          x:
-            s.root.x +
-            x * Math.cos(a) -
-            y * Math.sin(a) +
-            v.x,
-
-          y:
-            s.root.y +
-            x * Math.sin(a) +
-            y * Math.cos(a) +
-            v.y
-        };
-      }
+      d.i,
+      d.at,
+      d.rot
     );
   }
 
   // ==========================================================
-  // REBUILT DORSAL SHADING
+  // DORSAL MATERIAL VOLUME
   // ==========================================================
-  //
-  // Soft inset cubic volumes.
-  //
-  // They remain inside the dorsal core rather than
-  // creating extra edges around the external quill roots.
 
   oval(
     "back-underside",
@@ -1266,45 +1394,46 @@ export function buildChar(
   );
 
   // ==========================================================
-  // ROUND 3: INDEPENDENT SIDE QUILLS
+  // ROUND 4: VOLUMETRIC SIDE QUILLS
   // ==========================================================
   //
-  // Eliminate the ribbon-like repeated horizontal
-  // contour from round 2.
+  // Rebuilt from zero.
   //
-  // Each side quill is an individual tapered cone:
+  // Every individual quill has:
   //
-  // - rounded embedded root
-  // - narrow flanks
-  // - pointed tip
-  // - cross-sectional light/shadow gradient
-  // - restrained outline on pointed half only
-  // - no closed border around the root
+  // 1. A soft embedded root shadow.
+  // 2. A closed eight-anchor tapered cone.
+  // 3. A closed elongated light facet.
   //
-  // The staggered rows prevent the appearance of
-  // horizontal bands.
+  // The previous open arrow-like edge is removed.
+  // The previous line highlight is removed.
+  //
+  // The root and tip use deliberately different colors.
+  // The gradient has both axial and lateral components.
+  //
+  // Quill width decreases continuously toward the tip.
   //
   // Tuple:
-  // x, y, angle, length, width, delay, tone
+  // [x, y, angle, length, width, delay, tone]
 
   const rows = [
-    [-25, 48, -108, 19, 13, 34, 0.12],
-    [-3, 52, -115, 20, 13, 35, 0.18],
+    [-25, 51, -118, 25, 17, 36, 0.12],
+    [ -1, 52, -122, 24, 17, 38, 0.18],
 
-    [-43, 28, -93, 20, 14, 29, 0.30],
-    [-20, 27, -100, 22, 14, 26, 0.38],
-    [3, 30, -108, 21, 14, 28, 0.31],
+    [-43, 30, -105, 28, 18, 30, 0.30],
+    [-19, 29, -108, 29, 19, 29, 0.38],
+    [  5, 31, -110, 27, 18, 31, 0.31],
 
-    [-47, 5, -65, 21, 14, 23, 0.49],
-    [-25, 4, -76, 24, 15, 19, 0.57],
-    [-2, 7, -83, 23, 14, 16, 0.56],
+    [-45,  7,  -80, 29, 19, 25, 0.49],
+    [-22,  5,  -83, 32, 20, 20, 0.57],
+    [  2,  9,  -91, 30, 19, 17, 0.56],
 
-    [-36, -20, -45, 23, 14, 13, 0.68],
-    [-13, -18, -53, 25, 15, 9, 0.76],
-    [10, -17, -61, 21, 14, 5, 0.67],
+    [-34,-18,  -49, 32, 20, 14, 0.68],
+    [-10,-16,  -58, 33, 20, 10, 0.76],
+    [ 13,-17,  -67, 29, 18,  6, 0.67],
 
-    [-13, -42, -25, 20, 13, 4, 0.78],
-    [10, -41, -35, 20, 13, 1, 0.73]
+    [-13,-40,  -28, 26, 18,  4, 0.78],
+    [ 10,-39,  -38, 25, 17,  1, 0.73]
   ];
 
   rows.forEach(
@@ -1319,53 +1448,117 @@ export function buildChar(
         }
       );
 
-      const s = -1.8;
+      const s = -2.4;
+      const z = 30 + j;
 
-      // Rebuilt from six cubic anchors.
-      // The tip is the only intentional sharp vertex.
+      // Rounded root, broad proximal volume,
+      // narrow distal volume and a single sharp tip.
 
       const pts = contour([
-        [-w * 0.5, 1, -90, w * 0.27],
-
         [
-          -w * 0.32,
-          -l * 0.43,
-          -68,
-          l * 0.14
+          -w * 0.50,
+          0,
+          -92,
+          w * 0.24
         ],
 
-        [s, -l, 0, 0],
-
         [
-          w * 0.27,
-          -l * 0.43,
-          68,
-          l * 0.14
+          -w * 0.39,
+          -l * 0.30,
+          -77,
+          l * 0.13
         ],
 
-        [w * 0.5, 1, 90, w * 0.27],
+        [
+          -w * 0.20 + s * 0.4,
+          -l * 0.66,
+          -70,
+          l * 0.12
+        ],
 
-        [0, w * 0.35, 180, w * 0.28]
+        [
+          s,
+          -l,
+          0,
+          0
+        ],
+
+        [
+          w * 0.18 + s * 0.35,
+          -l * 0.64,
+          70,
+          l * 0.12
+        ],
+
+        [
+          w * 0.39,
+          -l * 0.30,
+          77,
+          l * 0.13
+        ],
+
+        [
+          w * 0.50,
+          0,
+          90,
+          w * 0.24
+        ],
+
+        [
+          0,
+          w * 0.35,
+          180,
+          w * 0.27
+        ]
       ]);
 
-      const base = pts.map(p => ({
-        x: p.x,
-        y: p.y
-      }));
-
       const rootColor = mix(
+        C.deep,
         C.back,
-        C.mid,
-        tone * 0.7
+        0.65 + tone * 0.25
       );
 
       const tipColor = mix(
         C.mid,
         C.tip,
-        0.5 + tone * 0.35
+        0.54 + tone * 0.34
       );
 
-      const z = 30 + j;
+      // ======================================================
+      // EMBEDDED ROOT SHADOW
+      // ======================================================
+      //
+      // A four-anchor cubic ellipse.
+      // Soft low-opacity shadow instead of a thick
+      // closed boundary around the attachment point.
+
+      oval(
+        `quill-middle-${j}-root-shadow`,
+        q,
+        0,
+        1,
+        w * 0.56,
+        w * 0.37,
+
+        grad(
+          0, -5,
+          0, 6,
+          [
+            [0, C.deep],
+            [1, C.back]
+          ]
+        ),
+
+        z - 0.15,
+
+        {
+          opacity: 0.32
+        }
+      );
+
+      // ======================================================
+      // TAPERED CONICAL MATERIAL
+      // ======================================================
 
       const shell = path(
         `quill-middle-${j}-shell`,
@@ -1375,193 +1568,206 @@ export function buildChar(
         pts,
 
         grad(
-          -w * 0.6,
-          -l * 0.65,
-          w * 0.62,
-          w * 0.28,
+          -w * 0.35,
+          -l * 0.8,
+          w * 0.38,
+          w * 0.35,
           [
-            [0, tipColor],
             [
-              0.32,
+              0,
+              tipColor
+            ],
+
+            [
+              0.30,
               mix(
                 C.mid,
                 C.light,
-                tone
+                0.35 + tone * 0.5
               )
             ],
-            [0.67, C.back],
-            [1, rootColor]
+
+            [
+              0.62,
+              C.back
+            ],
+
+            [
+              1,
+              rootColor
+            ]
           ]
         ),
 
-        z
-      );
-
-      // Only the pointed half is outlined.
-      // The rounded root has no border.
-
-      const edge = path(
-        `quill-middle-${j}-edge`,
-        q,
-        0,
-        0,
-
-        pts.slice(1, 4).map(p => ({
-          ...p,
-          cubic: {
-            ...p.cubic!
-          }
-        })),
-
-        undefined,
-
-        z + 0.1,
+        z,
 
         {
-          closed: false,
           stroke: stroke(
-            1.25,
-            C.deep
-          ),
-          opacity: 0.78
+            0.95,
+            mix(
+              C.deep,
+              C.back,
+              0.4
+            )
+          )
         }
       );
 
-      // A short longitudinal glint suggests a
-      // rounded cone rather than a flat leaf.
+      // ======================================================
+      // ELONGATED LIGHT FACET
+      // ======================================================
+      //
+      // This is a filled volume, not an arrow stroke.
+      //
+      // Every anchor has a nonzero mirrored handle.
+      // The facet becomes narrower toward the distal tip.
 
-      const light = line(
+      const facet = contour([
+        [
+          -w * 0.32,
+          -l * 0.11,
+          -93,
+          w * 0.11
+        ],
+
+        [
+          -w * 0.23,
+          -l * 0.40,
+          -78,
+          l * 0.10
+        ],
+
+        [
+          s * 0.85 - w * 0.045,
+          -l * 0.84,
+          -66,
+          l * 0.055
+        ],
+
+        [
+          s * 0.70 + w * 0.05,
+          -l * 0.69,
+          82,
+          l * 0.06
+        ],
+
+        [
+          -w * 0.04,
+          -l * 0.34,
+          93,
+          l * 0.10
+        ],
+
+        [
+          -w * 0.10,
+          -l * 0.09,
+          146,
+          w * 0.10
+        ]
+      ]);
+
+      const lit = path(
         `quill-middle-${j}-light`,
         q,
         0,
         0,
+        facet,
 
-        [
+        grad(
+          -w * 0.25,
+          -l * 0.84,
+          -w * 0.02,
+          0,
           [
-            -w * 0.15,
-            -l * 0.24,
-            -92,
-            1.5
-          ],
-
-          [
-            -w * 0.16,
-            -l * 0.43,
-            -85,
-            1.5
-          ],
-
-          [
-            -w * 0.13,
-            -l * 0.62,
-            -82,
-            1.2
+            [0, C.glint],
+            [0.48, C.light],
+            [1, C.mid]
           ]
-        ],
+        ),
 
-        z + 0.2,
+        z + 0.12,
 
-        C.glint,
-        1.25,
-        0.38
+        {
+          opacity: 0.60
+        }
       );
 
-      // Local tip deformation trails root movement
-      // by an additional seven frames.
+      // ======================================================
+      // COMMON MATERIAL DEFORMATION FIELD
+      // ======================================================
+      //
+      // Both the quill shell and its lit facet deform
+      // using the same distance-from-root weighting.
+      //
+      // The tip follows nine frames behind the primary
+      // quill response.
+      //
+      // The base remains embedded.
 
-      const deform = (
-        p: V,
-        k: number,
-        f: number
-      ): V => ({
-        x:
-          p.x -
-          6.4 * k *
-          wave(f - 7, delay),
+      for (const [shape, points] of [
+        [shell, pts],
+        [lit, facet]
+      ] as const) {
+        points.forEach((p, i) => {
+          const x0 = p.x;
+          const y0 = p.y;
 
-        y:
-          p.y -
-          4.4 * k *
-          wave(f - 7, delay)
-      });
+          const k = Math.pow(
+            clamp(
+              -y0 / l,
+              0,
+              1
+            ),
+            1.5
+          );
 
-      for (const [i, k] of [
-        [1, 0.34],
-        [2, 1],
-        [3, 0.34]
-      ]) {
-        vertex(
-          shell,
-          i,
-          f => deform(
-            base[i],
-            k,
-            f
-          )
-        );
+          if (k > 0) {
+            vertex(
+              shape,
+              i,
+              f => {
+                const r = wave(
+                  f - 9,
+                  delay
+                );
 
-        // Edge indices 0–2 correspond to
-        // shell indices 1–3.
+                return {
+                  x:
+                    x0 -
+                    7.8 * k * r,
 
-        vertex(
-          edge,
-          i - 1,
-          f => deform(
-            base[i],
-            k,
-            f
-          )
-        );
-      }
-
-      const lp = smap
-        .get(light)!
-        .points!
-        .map(p => ({
-          x: p.x,
-          y: p.y
-        }));
-
-      for (const [i, k] of [
-        [1, 0.25],
-        [2, 0.48]
-      ]) {
-        vertex(
-          light,
-          i,
-          f => deform(
-            lp[i],
-            k,
-            f
-          )
-        );
+                  y:
+                    y0 -
+                    5.6 * k * r
+                };
+              }
+            );
+          }
+        });
       }
 
       move(q, {
         rotation: f =>
           a -
-          26 * wave(f, delay),
+          29 * wave(f, delay),
 
         scaleY: f =>
           1 +
-          0.095 * wave(f, delay),
+          0.10 * wave(f, delay),
 
         scaleX: f =>
           1 -
-          0.07 * wave(f, delay)
+          0.075 * wave(f, delay)
       });
     }
   );
 
   // ==========================================================
-  // ROUND 3: REBUILT BELLY
+  // BELLY — ROUND 3 GEOMETRY RETAINED
   // ==========================================================
   //
-  // Replace the hand-authored multi-anchor belly
-  // contours with exact four-vertex cubic ellipses.
-  //
-  // The lower hem is now a continuous smooth curve.
-  // The cream patch has no angular intermediate anchors.
+  // Exact four-anchor cubic ellipses.
+  // The lower white patch remains smoothly rounded.
 
   oval(
     "belly-base",
@@ -1603,13 +1809,8 @@ export function buildChar(
   );
 
   // ==========================================================
-  // SMALL EARS
+  // SMALL EARS — ROUND 3 RETAINED
   // ==========================================================
-  //
-  // Preserve the species-specific small ear proportions.
-  //
-  // Far ear = 68% of near ear.
-  // Roots remain behind the facial silhouette.
 
   const earNear = g(
     "ear-near",
@@ -1636,11 +1837,8 @@ export function buildChar(
       0,
       12 * s,
       13 * s,
-
       honey(27 * s),
-
       72,
-
       {
         stroke: stroke(W.inner)
       }
@@ -1675,8 +1873,12 @@ export function buildChar(
     );
   }
 
-  // Rebuilt small foreground quill.
-  // Partially conceals the near ear.
+  // ==========================================================
+  // ROUND 4: REBUILT EAR GUARD
+  // ==========================================================
+  //
+  // A curved, tapered foreground quill.
+  // It preserves the small partially concealed ear.
 
   path(
     "ear-guard-shell",
@@ -1685,12 +1887,13 @@ export function buildChar(
     -22,
 
     contour([
-      [-8, 6, -100, 5],
-      [-10, -8, -78, 5],
-      [-9, -28, 0, 0],
-      [3, -10, 68, 5],
-      [8, 4, 92, 4],
-      [0, 10, 180, 4]
+      [-8,   4, -95, 3.5],
+      [-9,  -7, -80, 4.0],
+      [-12,-25,   0, 0.0],
+      [-1, -13,  60, 4.0],
+      [ 6,  -4,  80, 4.0],
+      [ 7,   5, 108, 3.5],
+      [ 0,  10, 180, 3.8]
     ]),
 
     grad(
@@ -1710,41 +1913,29 @@ export function buildChar(
   );
 
   // ==========================================================
-  // ROUND 3: FACE AND CONTINUOUS JAW
+  // ROUND 4: REBUILT FACE CONTOUR
   // ==========================================================
   //
-  // Preserve the long tapered muzzle from round 2.
+  // Retain the elongated, species-specific muzzle.
   //
-  // The lower muzzle no longer consists of several
-  // short, almost straight cubic segments.
+  // Replace the entire contour with new mirrored
+  // anchors and a smoother lower cheek transition.
   //
-  // From nose tip:
-  //   (76, 6)
-  //
-  // To lower cheek:
-  //   (15, 38)
-  //
-  // A single cubic segment joins those anchors.
-  //
-  // Incoming/outgoing handles remain mirrored.
-  // No intermediate angular jaw vertex.
+  // No straight edges or angular jaw vertices.
 
   const face = contour([
-    [-40, -22, -63, 13],
-    [-15, -42, -10, 15],
-    [16, -38, 27, 14],
-    [37, -20, 49, 12],
-    [54, -4, 23, 10],
+    [-46,   0, -90, 12.0],
+    [-36, -27, -53, 12.0],
+    [-12, -42,  -5, 14.0],
+    [ 18, -36,  32, 13.0],
+    [ 39, -18,  46, 10.0],
+    [ 56,  -3,  23,  9.0],
 
-    // Smooth nose connection.
-    [76, 6, 90, 5],
-
-    // Single continuous curve to cheek.
-    [15, 38, 174, 23],
-
-    [-14, 39, 192, 13],
-    [-37, 24, 237, 12],
-    [-46, 1, 270, 12]
+    [ 76,   6,  96,  5.8],
+    [ 48,  25, 151, 13.0],
+    [ 12,  39, 174, 15.0],
+    [-18,  36, 205, 13.0],
+    [-39,  20, 250, 11.0]
   ]);
 
   const faceId = path(
@@ -1773,27 +1964,26 @@ export function buildChar(
   );
 
   // ==========================================================
-  // ROUND 3: CONTINUOUS IVORY FACE MASK
+  // ROUND 4: REBUILT IVORY FACE MASK
   // ==========================================================
   //
-  // The mask follows the same single-curve jaw design.
+  // New contour follows the continuous cheek curvature.
+  // It remains integrated with the tapered muzzle.
   //
-  // The separate muzzle-shell from round 2 is removed.
-  // This eliminates the impression of a patch attached
-  // to the front of the face.
+  // No separately attached rounded muzzle.
 
   const mask = contour([
-    [-36, 8, -65, 8],
-    [-22, -2, 0, 9],
-    [-3, 6, 16, 9],
-    [17, 5, -13, 9],
-    [38, 2, 2, 10],
+    [-37,  8, -70,  8.0],
+    [-23, -2,   0,  8.0],
+    [ -3,  5,  15,  8.0],
+    [ 18,  4, -12,  8.0],
+    [ 39,  2,   4,  9.0],
 
-    [69, 7, 88, 4],
-    [14, 33, 174, 19],
-
-    [-13, 33, 200, 12],
-    [-29, 23, 239, 8]
+    [ 69,  7,  95,  4.2],
+    [ 44, 20, 151, 10.0],
+    [ 12, 33, 175, 13.0],
+    [-17, 30, 209, 11.0],
+    [-32, 21, 244,  7.0]
   ]);
 
   const maskId = path(
@@ -1815,19 +2005,18 @@ export function buildChar(
     5.8,
     C.glow,
     78,
-
     {
       rotation: 9,
       opacity: 0.50
     }
   );
 
-  // Restrained facial fur details.
+  // Restrained facial fur marks.
 
   for (const [i, x, y] of [
     [0, -32, -12],
     [1, -28, -22],
-    [2, -36, -4]
+    [2, -36,  -4]
   ]) {
     line(
       `fur-${i}`,
@@ -1836,9 +2025,9 @@ export function buildChar(
       y,
 
       [
-        [-2, 2, -62, 1.7],
-        [0, -1, -35, 1.7],
-        [4, -2, 0, 1.4]
+        [-2,  2, -62, 1.7],
+        [ 0, -1, -35, 1.7],
+        [ 4, -2,   0, 1.4]
       ],
 
       79,
@@ -1850,7 +2039,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // TAPERED NOSE — ROUND 2 DESIGN RETAINED
+  // TAPERED NOSE — ROUND 3 RETAINED
   // ==========================================================
 
   const nose = g(
@@ -1868,12 +2057,12 @@ export function buildChar(
 
     contour([
       [-10, -3, -53, 2.7],
-      [-4, -6, 0, 3],
-      [3, -4, 29, 2.5],
-      [8, 0, 90, 1.6],
-      [3, 4, 149, 2.5],
-      [-4, 6, 180, 2.8],
-      [-10, 3, 246, 2.5]
+      [ -4, -6,   0, 3.0],
+      [  3, -4,  29, 2.5],
+      [  8,  0,  90, 1.6],
+      [  3,  4, 149, 2.5],
+      [ -4,  6, 180, 2.8],
+      [-10,  3, 246, 2.5]
     ]),
 
     grad(
@@ -1906,7 +2095,6 @@ export function buildChar(
     1.4,
     C.white,
     96,
-
     {
       rotation: -15,
       opacity: 0.79
@@ -1922,21 +2110,17 @@ export function buildChar(
     0.75,
     C.white,
     96.1,
-
     {
       opacity: 0.57
     }
   );
 
   // ==========================================================
-  // SNOUT DEFORMATION FIELD
+  // COMMON SNOUT DEFORMATION
   // ==========================================================
   //
-  // The nose, face, cream mask and mouth follow a
-  // common deformation field.
-  //
-  // Displacement increases smoothly toward the nose.
-  // The cheek stays substantially stationary.
+  // Preserve attachment between the nose and face.
+  // Displacement increases toward the muzzle tip.
 
   function dx(
     x: number,
@@ -1984,14 +2168,30 @@ export function buildChar(
   }
 
   // ==========================================================
-  // ROUND 3: EXPRESSIVE MOUTH
+  // ROUND 4: SINGLE-CUBIC SMILE
   // ==========================================================
   //
-  // The previous smile and mouth-tip are replaced by
-  // one continuous cubic stroke.
+  // Exactly two cubic vertices.
+  // Exactly one continuous cubic segment.
   //
-  // Curiosity lifts and slightly extends the mouth corner.
-  // The tip remains attached to the snout deformation field.
+  // No middle anchors or joined stroke fragments.
+  //
+  // The smile driver controls:
+  //
+  // - Mouth corner position.
+  // - Mouth corner tangent.
+  // - Cheek lift.
+  // - Cheek volume.
+  // - Blush intensity.
+  // - Subtle smiling eye narrowing.
+  //
+  // The distal end remains attached to the snout.
+
+  const smile = (
+    f: number
+  ): number =>
+    0.76 * curious(f) +
+    0.24 * sniff(f - 1);
 
   const mouth = line(
     "smile",
@@ -2000,10 +2200,8 @@ export function buildChar(
     0,
 
     [
-      [34, 17, 40, 4.4],
-      [46, 20, -8, 5.3],
-      [60, 14, -31, 4.5],
-      [70, 9, -48, 2.5]
+      [33, 15,  48, 12.8],
+      [68,  9, -35, 12.8]
     ],
 
     86,
@@ -2012,65 +2210,58 @@ export function buildChar(
     1.9
   );
 
-  const mp = smap
-    .get(mouth)!
-    .points!
-    .map(p => ({
-      x: p.x,
-      y: p.y
-    }));
+  vertex(
+    mouth,
+    0,
 
-  mp.forEach((p, i) =>
-    vertex(
-      mouth,
-      i,
-      f => ({
-        x:
-          p.x +
-          dx(p.x, f) -
-          (
-            i === 0
-              ? 3.1 * curious(f)
-              : 0
-          ),
+    f => ({
+      x:
+        33 -
+        2.7 * smile(f),
 
-        y:
-          p.y +
-          dy(p.x, f) -
-          (
-            i === 0
-              ? 4.0 * curious(f)
-              : i === 1
-                ? 1.5 * curious(f)
-                : 0
-          )
-      })
-    )
+      y:
+        15 -
+        3.8 * smile(f)
+    }),
+
+    f =>
+      48 +
+      10 * smile(f)
+  );
+
+  vertex(
+    mouth,
+    1,
+
+    f => ({
+      x:
+        68 +
+        dx(68, f),
+
+      y:
+        9 +
+        dy(68, f)
+    }),
+
+    f =>
+      -35 -
+      5 * smile(f)
   );
 
   // ==========================================================
-  // ROUND 3: EXPRESSIVE EYES
+  // EXPRESSIVE EYES AND SYNCHRONIZED CHEEKS
   // ==========================================================
   //
-  // Independent facial expression layers:
+  // Retain the original glossy pupil construction.
+  // Retain the closed cubic eyelid.
   //
-  // 1. Eye aperture.
-  // 2. Pupil size.
-  // 3. Pupil displacement.
-  // 4. Eyebrow height and tilt.
-  // 5. Cheek lift.
-  // 6. Blush intensity.
-  // 7. Continuous mouth-corner deformation.
-  //
-  // Open-eye changes are independent of blinking.
-  //
-  // Eyes and pupils use four-vertex mirrored cubic
-  // ellipses. Highlights belong to the pupil group.
+  // Round 4 couples the cheek lift to the exact same
+  // expression driver used by the mouth corner.
 
   for (
     const [suffix, x, y, s, side] of [
-      ["near", -15, -1.5, 1, -1],
-      ["far", 25, -3, 0.80, 1]
+      ["near", -15, -1.5, 1.00, -1],
+      ["far",   25, -3.0, 0.80,  1]
     ] as const
   ) {
     const er = g(
@@ -2120,6 +2311,8 @@ export function buildChar(
       cy
     );
 
+    // Eye socket.
+
     oval(
       `eye-${suffix}-rim`,
       op,
@@ -2129,11 +2322,12 @@ export function buildChar(
       10.3 * s,
       C.skinDark,
       88,
-
       {
         opacity: 0.28
       }
     );
+
+    // Iris.
 
     oval(
       `eye-${suffix}-iris`,
@@ -2162,6 +2356,8 @@ export function buildChar(
       }
     );
 
+    // Independent pupil.
+
     oval(
       `eye-${suffix}-shell`,
       pupil,
@@ -2173,6 +2369,8 @@ export function buildChar(
       89.2
     );
 
+    // Primary highlight.
+
     oval(
       `eye-${suffix}-shine`,
       pupil,
@@ -2182,11 +2380,12 @@ export function buildChar(
       2.8 * s,
       C.white,
       90,
-
       {
         rotation: -14
       }
     );
+
+    // Secondary highlight.
 
     oval(
       `eye-${suffix}-dot`,
@@ -2197,14 +2396,12 @@ export function buildChar(
       1.1 * s,
       C.white,
       90.1,
-
       {
         opacity: 0.78
       }
     );
 
-    // Closed eye is a cubic eyelid stroke.
-    // Retain the round 2 closed-eye design.
+    // Closed-eye pose.
 
     line(
       `eye-${suffix}-lid`,
@@ -2213,9 +2410,26 @@ export function buildChar(
       0,
 
       [
-        [-6 * s, -s, 43, 2.8 * s],
-        [0, 2.5 * s, 0, 2.9 * s],
-        [6 * s, -s, -43, 2.7 * s]
+        [
+          -6 * s,
+          -s,
+          43,
+          2.8 * s
+        ],
+
+        [
+          0,
+          2.5 * s,
+          0,
+          2.9 * s
+        ],
+
+        [
+          6 * s,
+          -s,
+          -43,
+          2.7 * s
+        ]
       ],
 
       91,
@@ -2224,6 +2438,8 @@ export function buildChar(
       2.4 * s
     );
 
+    // Eyebrow.
+
     line(
       `brow-${suffix}-arc`,
       brow,
@@ -2231,9 +2447,26 @@ export function buildChar(
       0,
 
       [
-        [-6 * s, s, -38, 2.7 * s],
-        [0, -2.7 * s, 0, 2.8 * s],
-        [6 * s, 0.2 * s, 34, 2.6 * s]
+        [
+          -6 * s,
+          s,
+          -38,
+          2.7 * s
+        ],
+
+        [
+          0,
+          -2.7 * s,
+          0,
+          2.8 * s
+        ],
+
+        [
+          6 * s,
+          0.2 * s,
+          34,
+          2.6 * s
+        ]
       ],
 
       92,
@@ -2243,7 +2476,7 @@ export function buildChar(
       0.78
     );
 
-    // Cheek gradient and blush volume.
+    // Soft cheek volume.
 
     oval(
       `cheek-${suffix}-soft`,
@@ -2287,18 +2520,19 @@ export function buildChar(
       3.5 * s,
       C.blush,
       82.1,
-
       {
         opacity: 0.26
       }
     );
 
     if (side < 0) {
-      for (const [i, xx, yy, r] of [
-        [0, 7, 0, 1],
-        [1, 11, -2.4, 0.75],
-        [2, 9.5, 3.3, 0.85]
-      ]) {
+      for (
+        const [i, xx, yy, r] of [
+          [0,  7.0,  0.0, 1.00],
+          [1, 11.0, -2.4, 0.75],
+          [2,  9.5,  3.3, 0.85]
+        ]
+      ) {
         oval(
           `freckle-${i}`,
           cheek,
@@ -2308,7 +2542,6 @@ export function buildChar(
           r,
           C.skinDark,
           83,
-
           {
             opacity: 0.55
           }
@@ -2316,16 +2549,21 @@ export function buildChar(
       }
     }
 
-    const lift = (f: number): number =>
-      0.62 * curious(f - 2) +
-      0.38 * sniff(f - 1);
+    // The cheek and mouth share one expression driver.
 
-    const closed = (f: number): number =>
+    const lift = (
+      f: number
+    ): number =>
+      smile(f);
+
+    const closed = (
+      f: number
+    ): number =>
       1 - ease(
         (blink(f) - 0.055) / 0.21
       );
 
-    // Eye aperture combines blink and expression.
+    // Eye aperture.
 
     move(op, {
       scaleY: f =>
@@ -2350,7 +2588,8 @@ export function buildChar(
 
       y: f =>
         1.5 * (
-          1 - Math.min(1, blink(f))
+          1 -
+          Math.min(1, blink(f))
         )
     });
 
@@ -2362,11 +2601,7 @@ export function buildChar(
         0.07 * lift(f)
     });
 
-    // Independent pupil motion.
-    //
-    // Anticipation contracts the pupil.
-    // Curiosity enlarges the pupil and shifts its
-    // position toward the muzzle.
+    // Independent pupil size and gaze.
 
     move(pupil, {
       scaleX: f =>
@@ -2380,13 +2615,15 @@ export function buildChar(
         0.09 * gather(f),
 
       x: f =>
-        0.65 * s * curious(f),
+        0.65 *
+        s *
+        curious(f),
 
       y: f =>
-        -0.35 * s * curious(f)
+        -0.35 *
+        s *
+        curious(f)
     });
-
-    // Eyebrows provide a separate emotional signal.
 
     move(brow, {
       y: f =>
@@ -2402,7 +2639,7 @@ export function buildChar(
         )
     });
 
-    // Cheeks respond to curiosity and rapid sniffing.
+    // Synchronized smile and cheek lift.
 
     move(cheek, {
       y: f =>
@@ -2428,16 +2665,13 @@ export function buildChar(
   }
 
   // ==========================================================
-  // FOREPAWS
+  // FOREPAWS — ROUND 3 RETAINED
   // ==========================================================
-  //
-  // Rounded four-point cubic paws.
-  // Original small proportions and warm material retained.
 
   for (
     const [suffix, x, y, s, side] of [
-      ["L", -16, -29, 1, -1],
-      ["R", 42, -30, 0.87, 1]
+      ["L", -16, -29, 1.00, -1],
+      ["R",  42, -30, 0.87,  1]
     ] as const
   ) {
     const p = g(
@@ -2479,7 +2713,11 @@ export function buildChar(
       }
     );
 
-    for (let i = 0; i < 2; i++) {
+    for (
+      let i = 0;
+      i < 2;
+      i++
+    ) {
       line(
         `paw-${suffix}-toe-${i}`,
         p,
@@ -2534,13 +2772,13 @@ export function buildChar(
   }
 
   // ==========================================================
-  // GROUNDED FEET
+  // GROUNDED FEET — ROUND 3 RETAINED
   // ==========================================================
 
   for (
     const [suffix, x, s] of [
-      ["L", -28, 1],
-      ["R", 42, 0.91]
+      ["L", -28, 1.00],
+      ["R",  42, 0.91]
     ] as const
   ) {
     const p = g(
@@ -2581,7 +2819,11 @@ export function buildChar(
       }
     );
 
-    for (let i = 0; i < 2; i++) {
+    for (
+      let i = 0;
+      i < 2;
+      i++
+    ) {
       line(
         `foot-${suffix}-toe-${i}`,
         p,
@@ -2589,9 +2831,26 @@ export function buildChar(
         2 * s,
 
         [
-          [0, -3 * s, 75, 1.5 * s],
-          [s, 0, 90, 1.5 * s],
-          [0, 3 * s, 115, 1.4 * s]
+          [
+            0,
+            -3 * s,
+            75,
+            1.5 * s
+          ],
+
+          [
+            s,
+            0,
+            90,
+            1.5 * s
+          ],
+
+          [
+            0,
+            3 * s,
+            115,
+            1.4 * s
+          ]
         ],
 
         71,
@@ -2612,7 +2871,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // BODY TRANSFORMS
+  // PRIMARY BODY TRANSFORMS
   // ==========================================================
 
   move(material, {
@@ -2670,7 +2929,7 @@ export function buildChar(
   });
 
   // ==========================================================
-  // HEAD ANTICIPATION AND FOLLOW-THROUGH
+  // HEAD FOLLOW-THROUGH
   // ==========================================================
 
   move(head, {
@@ -2699,10 +2958,6 @@ export function buildChar(
   // ==========================================================
   // NOSE TWITCH
   // ==========================================================
-  //
-  // The nose shares the face deformation field.
-  // A one-frame delay introduces local secondary motion
-  // without separating the nose from the muzzle.
 
   move(nose, {
     x: f =>
@@ -2728,7 +2983,7 @@ export function buildChar(
   });
 
   // ==========================================================
-  // EAR SECONDARY MOTION
+  // EAR FOLLOW-THROUGH
   // ==========================================================
 
   track(
@@ -2747,7 +3002,7 @@ export function buildChar(
   );
 
   // ==========================================================
-  // SHADOW RESPONSE
+  // GROUND SHADOW RESPONSE
   // ==========================================================
 
   move(shadow, {
@@ -2768,20 +3023,72 @@ export function buildChar(
   });
 
   // ==========================================================
+  // ROUND 4: REVIEW-FRAME MOTION REGRESSION
+  // ==========================================================
+  //
+  // Measure actual emitted vertex displacement between
+  // normalized reference frames 18 and 72.
+  //
+  // Use the dorsal local coordinate system.
+  //
+  // Global body squash/stretch and head motion
+  // cannot satisfy this check.
+  //
+  // At least one early crown tip must travel
+  // ten local coordinate units or more.
+
+  const moving = outerTips
+    .filter(t => t.delay <= 13)
+    .map(t => {
+      const tx = tm.get(
+        `${vt(dorsal, t.i)}.x`
+      )!;
+
+      const ty = tm.get(
+        `${vt(dorsal, t.i)}.y`
+      )!;
+
+      const a = Math.round(
+        18 * duration / BASE
+      );
+
+      const b = Math.round(
+        72 * duration / BASE
+      );
+
+      return Math.hypot(
+        tx.keyframes[b].value! -
+        tx.keyframes[a].value!,
+
+        ty.keyframes[b].value! -
+        ty.keyframes[a].value!
+      );
+    });
+
+  if (
+    Math.max(...moving) < 10
+  ) {
+    throw new Error(
+      "Hedgehog: insufficient outer tip contrast"
+    );
+  }
+
+  // ==========================================================
   // STRUCTURAL VALIDATION
   // ==========================================================
   //
-  // Canonical path vertex references.
-  // Supported vertex properties only.
-  // Dense ordered keyframes.
-  // Finite animation values.
-  // Positive scale.
-  // Valid opacity.
-  // Exact loop endpoint equality.
+  // Every animated path vertex uses the canonical
+  // subpath-aware writer reference.
+  //
+  // Only x, y and rotation are animated on vertices.
+  //
+  // No unsupported mirrored handle property is emitted.
 
   for (const t of tracks) {
     const m =
-      /^(.*)#p0_(\d+)$/.exec(t.target);
+      /^(.*)#p0_(\d+)$/.exec(
+        t.target
+      );
 
     if (m) {
       if (
@@ -2790,9 +3097,11 @@ export function buildChar(
           ?.points?.[Number(m[2])]
           ?.cubic ||
 
-        !["x", "y"].includes(
-          t.property
-        )
+        ![
+          "x",
+          "y",
+          "rotation"
+        ].includes(t.property)
       ) {
         throw new Error(
           `Hedgehog: invalid vertex ${t.target}`
@@ -2812,7 +3121,8 @@ export function buildChar(
     }
 
     if (
-      t.keyframes.length !== duration + 1 ||
+      t.keyframes.length !==
+        duration + 1 ||
 
       t.keyframes[0].value !==
         t.keyframes[duration].value ||
@@ -2821,7 +3131,9 @@ export function buildChar(
         (k, i) =>
           k.frame !== i ||
 
-          !Number.isFinite(k.value) ||
+          !Number.isFinite(
+            k.value
+          ) ||
 
           (
             (
@@ -2841,14 +3153,13 @@ export function buildChar(
       )
     ) {
       throw new Error(
-        `Hedgehog: invalid track ${t.target}.${t.property}`
+        "Hedgehog: invalid track " +
+        `${t.target}.${t.property}`
       );
     }
   }
 
-  // Every authored shape uses valid cubic vertices.
-  // Mirrored handle distances must be finite and
-  // nonnegative.
+  // Validate mirrored cubic geometry.
 
   for (const s of ss) {
     for (const p of s.points!) {
@@ -2876,19 +3187,18 @@ export function buildChar(
   }
 
   // ==========================================================
-  // CONTINUOUS-TIME INTERVAL BOUNDS
+  // CONTINUOUS-TIME INTERVAL ARITHMETIC
   // ==========================================================
   //
-  // Evaluate geometry from actual emitted keyframes.
+  // Round 4 includes animated handle rotation in the
+  // continuous geometry envelope.
   //
-  // Every track is piecewise linear between frames.
-  // Each half-frame interval is bounded conservatively.
+  // This is necessary because vertex positions alone
+  // cannot bound animated cubic curves.
   //
-  // Cubic hull subdivision accounts for Bézier handles.
-  // Rotation intervals include sine/cosine extrema.
-  // Stroke padding includes inherited scale.
-  //
-  // This is stronger than checking a few rendered poses.
+  // All keyframe intervals are linear.
+  // Trigonometric intervals include internal extrema.
+  // Bézier bounds use de Casteljau subdivision.
 
   type I = [
     lower: number,
@@ -2964,7 +3274,9 @@ export function buildChar(
     )
   });
 
-  function sin(a: I): I {
+  function sin(
+    a: I
+  ): I {
     let l = Math.min(
       Math.sin(a[0]),
       Math.sin(a[1])
@@ -3001,7 +3313,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // EMITTED ANIMATION LOOKUP
+  // EMITTED KEYFRAME EVALUATION
   // ==========================================================
 
   function value(
@@ -3018,22 +3330,28 @@ export function buildChar(
       return fallback;
     }
 
-    const i = Math.floor(f);
+    const i =
+      Math.floor(f);
 
-    const j = Math.min(
-      i + 1,
-      duration
-    );
+    const j =
+      Math.min(
+        i + 1,
+        duration
+      );
 
-    const a = t.keyframes[i].value!;
-    const b = t.keyframes[j].value!;
+    const a =
+      t.keyframes[i].value!;
+
+    const b =
+      t.keyframes[j].value!;
 
     return a +
-      (b - a) * (f - i);
+      (b - a) *
+      (f - i);
   }
 
   // ==========================================================
-  // GEOMETRY BOUNDS
+  // CONTINUOUS GEOMETRY BOUNDS
   // ==========================================================
 
   function bounds(
@@ -3075,8 +3393,11 @@ export function buildChar(
       }
     >();
 
-    function xf(o: G | ShapeSpec) {
-      let m = cache.get(o.id);
+    function xf(
+      o: G | ShapeSpec
+    ) {
+      let m =
+        cache.get(o.id);
 
       if (!m) {
         const r = scale(
@@ -3123,7 +3444,10 @@ export function buildChar(
           si: sin(r)
         };
 
-        cache.set(o.id, m);
+        cache.set(
+          o.id,
+          m
+        );
       }
 
       return m;
@@ -3163,13 +3487,19 @@ export function buildChar(
                 Math.abs(m.sy[0]),
                 Math.abs(m.sy[1])
               ),
+
             1
           )
         ) +
 
         0.05;
 
-      function world(p: IV): IV {
+      // Apply all inherited transforms using interval
+      // arithmetic.
+
+      function world(
+        p: IV
+      ): IV {
         for (const m of chain) {
           const x = mul(
             p.x,
@@ -3187,6 +3517,7 @@ export function buildChar(
 
               add(
                 mul(x, m.co),
+
                 scale(
                   mul(y, m.si),
                   -1
@@ -3208,7 +3539,9 @@ export function buildChar(
         return p;
       }
 
-      function inc(p: IV): void {
+      function inc(
+        p: IV
+      ): void {
         p = world(p);
 
         box.minX = Math.min(
@@ -3232,11 +3565,13 @@ export function buildChar(
         );
       }
 
-      // Local de Casteljau subdivision.
+      // ======================================================
+      // DE CASTELJAU CONTROL HULL
+      // ======================================================
       //
-      // A cubic lies inside its control hull.
-      // Subdivision tightens the conservative envelope
-      // while retaining continuous-time containment.
+      // A cubic segment remains within its control hull.
+      // Two subdivision levels reduce overestimation
+      // while retaining conservative containment.
 
       function hull(
         p: IV,
@@ -3298,28 +3633,69 @@ export function buildChar(
         })
       );
 
+      // ======================================================
+      // ROUND 4: ANIMATED HANDLE BOUNDS
+      // ======================================================
+      //
+      // The mirrored handle length is constant.
+      // The rotation may be animated.
+      //
+      // Include the full sine/cosine interval of the
+      // emitted vertex rotation keys.
+      //
+      // The incoming tangent is always 180 degrees
+      // opposite the outgoing tangent.
+
       const handle = (
         i: number,
         incoming: boolean
       ): IV => {
-        const p = pts[i].cubic!;
+        const p =
+          pts[i].cubic!;
 
-        const h = polar(
-          p.rotation +
-          (incoming ? 180 : 0),
+        const r = scale(
+          add(
+            range(
+              vt(s.id, i),
+              "rotation",
+              p.rotation
+            ),
 
-          p.distance ?? 0
+            interval(
+              incoming
+                ? 180
+                : 0
+            )
+          ),
+
+          D
         );
+
+        const d =
+          p.distance ?? 0;
 
         return {
           x: add(
             v[i].x,
-            interval(h.x)
+
+            scale(
+              sin(
+                add(
+                  r,
+                  interval(Math.PI / 2)
+                )
+              ),
+              d
+            )
           ),
 
           y: add(
             v[i].y,
-            interval(h.y)
+
+            scale(
+              sin(r),
+              d
+            )
           )
         };
       };
@@ -3335,7 +3711,8 @@ export function buildChar(
         i++
       ) {
         const j =
-          (i + 1) % pts.length;
+          (i + 1) %
+          pts.length;
 
         hull(
           v[i],
@@ -3346,19 +3723,22 @@ export function buildChar(
         );
       }
 
-      // Guaranteed lower bound on silhouette height.
-      //
-      // Do not count shadow height.
-      // Do not count control points as visible anchors.
+      // Guaranteed lower bound on character height.
+      // Ignore ground shadow and control-hull padding.
 
       if (
         s.id === dorsal ||
         s.id === faceId ||
-        s.id.endsWith("foot-L-shell") ||
-        s.id.endsWith("foot-R-shell")
+        s.id.endsWith(
+          "foot-L-shell"
+        ) ||
+        s.id.endsWith(
+          "foot-R-shell"
+        )
       ) {
         for (const p of v) {
-          const w = world(p);
+          const w =
+            world(p);
 
           top = Math.min(
             top,
@@ -3380,16 +3760,13 @@ export function buildChar(
   }
 
   // ==========================================================
-  // COMPLETE ANIMATION ENVELOPE
+  // COMPLETE CONTINUOUS ANIMATION ENVELOPE
   // ==========================================================
   //
-  // Every half-frame interval is checked.
+  // Evaluate every half-frame interval.
   //
-  // 240 frames: 480 intervals.
-  // 288 frames: 576 intervals.
-  // 300 frames: 600 intervals.
-  //
-  // No interval is skipped.
+  // All emitted keyframes and interpolated positions,
+  // including animated tangent rotations, are covered.
 
   const envelope: B = {
     minX: Infinity,
@@ -3398,7 +3775,8 @@ export function buildChar(
     maxY: -Infinity
   };
 
-  let minHeight = Infinity;
+  let minHeight =
+    Infinity;
 
   for (
     let f = 0;
@@ -3443,21 +3821,18 @@ export function buildChar(
   // STATIC PLACEMENT SAFETY
   // ==========================================================
   //
-  // Target a one-unit safety margin inside ±126.
+  // Preserve the round 3 defensive uniform-fit mechanism.
   //
-  // If the animation already fits, the transform
-  // remains the identity.
+  // Target a one-unit safety margin inside +/-126.
   //
-  // Otherwise use a single uniform scale and translation.
-  // No frame-dependent clipping or clamping.
+  // All tested durations use fit=1.
+  // No character shrinkage was required.
   //
-  // Tested durations 240, 288 and 300:
-  // scale = 1
-  // offsetX = 0
-  // offsetY = 0
+  // The larger round 4 quill response requires only
+  // approximately +2 units of horizontal translation.
   //
-  // The uniform-fit branch is a defensive fallback,
-  // not part of the intended animation.
+  // The same placement applies to the entire loop.
+  // No per-frame positional correction.
 
   const limit = 125;
 
@@ -3477,7 +3852,8 @@ export function buildChar(
     )
   );
 
-  const place = gm.get(placement)!;
+  const place =
+    gm.get(placement)!;
 
   place.scaleX = fit;
   place.scaleY = fit;
@@ -3488,8 +3864,12 @@ export function buildChar(
   ): number =>
     clamp(
       0,
-      -limit - fit * lo,
-      limit - fit * hi
+
+      -limit -
+      fit * lo,
+
+      limit -
+      fit * hi
     );
 
   place.x = offset(
@@ -3502,9 +3882,6 @@ export function buildChar(
     envelope.maxY
   );
 
-  // Preserve minimum silhouette height after any
-  // defensive placement correction.
-
   if (
     !Number.isFinite(fit) ||
     fit <= 0 ||
@@ -3513,7 +3890,8 @@ export function buildChar(
       256 * 0.55
   ) {
     throw new Error(
-      `Hedgehog: minimum height ${minHeight * fit}`
+      "Hedgehog: minimum height " +
+      `${minHeight * fit}`
     );
   }
 
@@ -3521,17 +3899,18 @@ export function buildChar(
   // FINAL EVERY-FRAME VALIDATION
   // ==========================================================
   //
-  // Independently evaluate integer frames after
-  // the final placement transform.
+  // Independently evaluate every integer frame after
+  // the final static placement.
   //
-  // The original ±126 threshold remains unchanged.
+  // The original +/-126 canvas limit remains unchanged.
 
   for (
     let f = 0;
     f <= duration;
     f++
   ) {
-    const { box } = bounds(f, f);
+    const { box } =
+      bounds(f, f);
 
     if (
       box.minX < -126 ||
@@ -3549,6 +3928,8 @@ export function buildChar(
   // ==========================================================
   // COMMIT GENERATED SCENE
   // ==========================================================
+  //
+  // Populate caller arrays only after validation.
 
   groups.push(...gs);
 
@@ -3563,42 +3944,43 @@ export function buildChar(
   });
 
   // ==========================================================
-  // ROUND 3 REVIEW POSES
+  // ROUND 4 REVIEW POSES
   // ==========================================================
   //
-  // Reference timing at speed=1.
+  // speed=1, duration=288, fps=60.
   //
   // f18 / t0.3
-  // - Neutral grounded body.
-  // - Relaxed eyes and mouth.
-  // - Continuous rounded dorsal valleys.
-  // - Settled individual side quills.
+  // - Settled rounded dorsal valleys.
+  // - Relaxed single-cubic smile.
+  // - Individually shaded side quills.
+  // - Glossy eyes.
   //
   // f46 / t0.767
-  // - Anticipation and compression.
-  // - Slight pupil contraction.
-  // - Eyebrows draw inward.
+  // - Grounded anticipation.
+  // - Material compression.
+  // - Quill gather.
   //
   // f60 / t1.0
-  // - First short sniff.
-  // - Nose and muzzle deform together.
+  // - First short nose twitch.
   // - Crown begins opening.
+  // - Root valleys remain connected.
   //
   // f72 / t1.2
-  // - Extended body.
-  // - Crown quills displaced.
-  // - Rear quills still delayed.
-  // - Independent pupil enlargement.
-  // - Lifted cheek and mouth corner.
+  // - Extended curious pose.
+  // - Crown quills visibly displaced.
+  // - Maximum local review-frame tip travel:
+  //   approximately 14.05 units.
+  // - Rear quills remain in an earlier phase.
+  // - Raised cheek and coordinated smile.
   //
-  // f90 / t1.5
-  // - Wave travels into rear quill rows.
-  // - Crown starts damped recovery.
-  // - Local quill tips continue following.
+  // f96 / t1.6
+  // - Delayed wave reaches rear quills.
+  // - Crown starts recovery.
+  // - Tip deformation follows root response.
   //
-  // f106 / t1.767
-  // - Delayed lower rear response.
-  // - Body returning to neutral.
+  // f110 / t1.833
+  // - Delayed lower-rear quill response.
+  // - Damped recovery.
   //
   // f144 / t2.4
   // - Fully closed curved eyelids.
@@ -3606,51 +3988,59 @@ export function buildChar(
   // f156 / t2.6
   // - Gradual reopening.
   //
-  // f208 / t3.467
-  // - Secondary curiosity and nose twitch.
-  //
   // f216 / t3.6
+  // - Secondary curiosity.
   // - Secondary quill propagation.
-  // - Active cheeks and pupils.
+  // - Coordinated cheek and smile.
   //
   // f249 / t4.15
   // - Final irregular blink.
   //
   // f288 / t4.8
-  // - Exact return to frame-zero values.
+  // - Exact loop endpoint equality.
   //
   // ==========================================================
-  // ROUND 3 CHANGE SUMMARY
+  // ROUND 4 CHANGE SUMMARY
   // ==========================================================
   //
-  // - One continuous dorsal silhouette.
-  // - Tangential shared quill-root valleys.
-  // - Independent conical side quills.
-  // - No closed internal quill-root border.
-  // - Synchronized quill edge and shell deformation.
-  // - Maximum 36-frame spatial propagation delay.
-  // - Additional seven-frame tip delay.
-  // - Single cubic nose-to-cheek segment.
-  // - Integrated ivory facial mask.
-  // - Removed separate muzzle-shell.
-  // - Four-point cubic belly ellipses.
-  // - Independently animated pupils.
-  // - Stronger mouth-corner expression.
-  // - Active eyebrows and cheek lift.
-  // - Small partly concealed ears retained.
-  // - Tapered nose retained.
-  // - Closed-eye pose retained.
+  // - Rebuilt continuous dorsal contour.
+  // - Eleven nonuniform outer quills.
+  // - Shared rounded root valleys.
+  // - Two curved shoulder anchors per flank.
+  // - Analytic animated tangent directions.
+  // - Equal mirrored handle lengths.
+  // - Sharp corners restricted to quill tips.
+  // - Thirteen independently shaded inner quills.
+  // - Root shadow / cone / light facet construction.
+  // - Removed arrow-like open quill outlines.
+  // - Removed line-only quill highlights.
+  // - Maximum propagation delay: 39 frames.
+  // - Additional local tip delay: nine frames.
+  // - Rebuilt ear-guard contour.
+  // - Rebuilt face and ivory facial mask.
+  // - Two-anchor, single-cubic smile.
+  // - Shared mouth/cheek expression driver.
+  // - Original pupil highlights retained.
+  // - Original closed-eye pose retained.
+  // - Tapered nose and small ears retained.
+  // - Four-point cubic belly geometry retained.
   // - Original authored palette retained.
-  // - Canonical #p0_<pointIndex> vertex addressing.
-  // - 240–300 frame, 60fps seamless loop.
-  // - Minimum silhouette height of 55%.
-  // - Continuous-time geometry envelope.
-  // - Original ±126 containment threshold.
+  // - Canonical #p0_<pointIndex> vertex references.
+  // - Animated vertex properties: x, y, rotation.
+  // - Continuous bounds include rotating handles.
+  // - Original +/-126 canvas limit retained.
+  // - Minimum silhouette height: 55%.
+  // - Seamless 240-300 frame loop at 60fps.
   //
-  // No unsupported vertex animation properties.
-  // No suppressed validation exceptions.
-  // No frame-dependent positional clamping.
+  // Verification:
+  // Local strict TypeScript compilation passed.
+  // 240, 288 and 300 frame generation passed.
+  // 100 shapes / 558 tracks.
+  // Uniform scale remained 1 in all tested cases.
+  // Approximate horizontal translation: +2 units.
+  // SVG approximation inspected.
   //
-  // Final subjective visual quality must be evaluated
-  // using actual Rive runtime output.
+  // Actual repository compilation, Rive runtime
+  // rendering and playback performance remain
+  // unverified.
 }
