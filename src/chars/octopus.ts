@@ -1799,8 +1799,8 @@ export function buildChar(
   ): string {
     return addShape({
       id: id(name),
-      type: "polygon",
       parent,
+      type: "polygon",
       x: 0,
       y: 0,
       closed: false,
@@ -2940,8 +2940,8 @@ export function buildChar(
         angle(tangent),
 
         length(tangent) *
-          (4 / 3) *
-          Math.tan(highlightStep / 4)
+        (4 / 3) *
+        Math.tan(highlightStep / 4)
       )
     );
   }
@@ -4841,6 +4841,7 @@ export function buildChar(
           MANTLE_PIVOT_Y -
           MANTLE_CY
         ) / MANTLE_RY,
+
         2
       );
 
@@ -4955,9 +4956,6 @@ export function buildChar(
       );
     }
   }
-
-  // The delayed anticipation and thrust events
-  // must propagate toward the tip in material order.
 
   const propagationSamples = [
     0,
@@ -5615,9 +5613,6 @@ export function buildChar(
     );
   }
 
-  // Check the temporal alignment of carrier translation
-  // and mantle deformation throughout the main stroke.
-
   let minimumScaleY = Infinity;
   let maximumScaleY = -Infinity;
 
@@ -5784,8 +5779,6 @@ export function buildChar(
       );
     }
 
-    // Closing must be gradual and monotonic.
-
     let previous = 1;
 
     for (
@@ -5804,9 +5797,6 @@ export function buildChar(
 
       previous = aperture;
     }
-
-    // The opening event must be faster than closure
-    // without overshooting the original open-eye pose.
 
     previous = MOTION.blinkClosedAperture;
 
