@@ -1,24 +1,12 @@
 // rive-mcp by ODU33104. Original vector octopus.
 // See LICENSE and AGENTS.md.
 //
-// Octopus r4 — Coral Drifter
+// Octopus r6 — Coral Drifter
+// Source commit: 1269106
+// Source blob: 235909cc626ee18025de3c41dc582ac8d7e1fe19
 //
-// Source:
-//   ODU33104/rive-mcp
-//   chars-wip/src/chars/octopus.ts
-//   Commit: b5de625
-//   Blob: 661f538cc30d41c70b22843c26d3ea6f0233fafe
-//
-// Palette audit:
-//   Existing keys: primary, primaryStrong, accent.
-//   External palette keys consumed: none.
-//
-// Verification:
-//   The specified commit and the current branch were
-//   inspected through GitHub and have matching blob IDs.
-//   Actual Rive compilation and runtime playback of
-//   this revision remain unverified.
-//
+// External palette keys consumed: none.
+// Actual Rive runtime rendering remains unverified.
 // No repository files have been modified.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
@@ -144,7 +132,6 @@ const ARM_DELAY_POWER = 1.18;
 
 const CAP_SEGMENTS = 4;
 const CAP_STEP = Math.PI / CAP_SEGMENTS;
-
 const CAP_HANDLE_FACTOR =
   (4 / 3) * Math.tan(CAP_STEP / 4);
 
@@ -178,6 +165,39 @@ const MOTION = {
   blinkNarrowAperture: 0.60,
   blinkClosedAperture: 0.035,
   blinkReopenAperture: 0.90
+} as const;
+
+const INK_MOTION = {
+  start: 139,
+  expand: 145,
+  detach: 151,
+  end: 194,
+
+  opacityAttack: 143,
+  opacityRelease: 154,
+  opacity: 0.93,
+
+  initialScale: 0.08,
+
+  expandedScaleX: 0.84,
+  expandedScaleY: 0.68,
+
+  finalScaleX: 1.12,
+  finalScaleY: 0.92,
+
+  mantleClearance: 2.4,
+  emissionTravel: 1.0,
+
+  driftX: 6.0,
+  driftY: 20.0,
+  drag: 7.5,
+
+  detachedRotation: 11,
+
+  clearanceGuard: 3.2,
+
+  dropletTravelScale: 0.84,
+  dropletSizeScale: 0.90
 } as const;
 
 const VERTEX_PROPERTIES = [
@@ -315,10 +335,7 @@ function unwrap(value: number, reference: number): number {
 }
 
 function angleDifference(a: Vec, b: Vec): number {
-  return Math.atan2(
-    cross(a, b),
-    dot(a, b)
-  ) / DEG;
+  return Math.atan2(cross(a, b), dot(a, b)) / DEG;
 }
 
 function pulse(
@@ -704,8 +721,7 @@ function armLength(
   arm: ArmSpec,
   f: number
 ): number {
-  const delayed =
-    f - MOTION.armLengthDelay;
+  const delayed = f - MOTION.armLengthDelay;
 
   return (
     arm.length *
@@ -1575,10 +1591,6 @@ export function buildChar(
 
   const dark = theme === "dark";
 
-  // ==========================================================
-  // CHARACTER PALETTE
-  // ==========================================================
-
   const C = {
     ink: dark ? "#50374C" : "#54364B",
     inkSoft: "#B47782",
@@ -2324,10 +2336,6 @@ export function buildChar(
     }
   ];
 
-  // ==========================================================
-  // ARM FIELD CACHE
-  // ==========================================================
-
   const fieldCache = new Map<
     string,
     Map<number, ArmField>
@@ -2518,10 +2526,6 @@ export function buildChar(
       clonePoses(undersidePoses)
     );
 
-    // --------------------------------------------------------
-    // SUCTION CUPS
-    // --------------------------------------------------------
-
     arm.cups.forEach((u, i) => {
       const cupName = `${name}-cup-${i}`;
 
@@ -2675,10 +2679,6 @@ export function buildChar(
       );
     });
 
-    // --------------------------------------------------------
-    // SURFACE REFLECTION
-    // --------------------------------------------------------
-
     if (!arm.rear) {
       const u = 0.29;
 
@@ -2737,10 +2737,6 @@ export function buildChar(
         (f) => placement(f).rotation
       );
     }
-
-    // --------------------------------------------------------
-    // SYNCHRONIZED OUTLINE
-    // --------------------------------------------------------
 
     const outline = addShape({
       id: id(`${name}-outline`),
@@ -2904,10 +2900,6 @@ export function buildChar(
     )
   );
 
-  // ==========================================================
-  // CROWN SPECULAR REFLECTIONS
-  // ==========================================================
-
   const highlightArc: Point[] = [];
 
   const highlightStart = 205 * DEG;
@@ -2940,8 +2932,8 @@ export function buildChar(
         angle(tangent),
 
         length(tangent) *
-        (4 / 3) *
-        Math.tan(highlightStep / 4)
+          (4 / 3) *
+          Math.tan(highlightStep / 4)
       )
     );
   }
@@ -3284,10 +3276,6 @@ export function buildChar(
       }
     );
 
-    // --------------------------------------------------------
-    // CLOSED EYE
-    // --------------------------------------------------------
-
     const closed = group(
       `eye-closed-${suffix}`,
       socket,
@@ -3355,10 +3343,6 @@ export function buildChar(
       C.ink,
       1.55
     );
-
-    // --------------------------------------------------------
-    // OPEN-EYE ACTING
-    // --------------------------------------------------------
 
     sampledTrack(
       open,
@@ -3813,10 +3797,10 @@ export function buildChar(
   // INK PLUME
   // ==========================================================
 
-  const INK_START = 139;
-  const INK_EXPAND = 145;
-  const INK_DETACH = 151;
-  const INK_END = 194;
+  const INK_START = INK_MOTION.start;
+  const INK_EXPAND = INK_MOTION.expand;
+  const INK_DETACH = INK_MOTION.detach;
+  const INK_END = INK_MOTION.end;
 
   const CLOUD_RX = 13.6;
   const CLOUD_RY = 9.4;
@@ -3842,13 +3826,13 @@ export function buildChar(
 
   function cloudScaleX(f: number): number {
     if (f < INK_START || f > INK_END) {
-      return 0.08;
+      return INK_MOTION.initialScale;
     }
 
     if (f <= INK_EXPAND) {
       return lerp(
-        0.08,
-        0.93,
+        INK_MOTION.initialScale,
+        INK_MOTION.expandedScaleX,
 
         easeOut(
           (f - INK_START) /
@@ -3858,8 +3842,8 @@ export function buildChar(
     }
 
     return lerp(
-      0.93,
-      1.52,
+      INK_MOTION.expandedScaleX,
+      INK_MOTION.finalScaleX,
 
       easeOut(
         (f - INK_EXPAND) /
@@ -3870,13 +3854,13 @@ export function buildChar(
 
   function cloudScaleY(f: number): number {
     if (f < INK_START || f > INK_END) {
-      return 0.08;
+      return INK_MOTION.initialScale;
     }
 
     if (f <= INK_EXPAND) {
       return lerp(
-        0.08,
-        0.80,
+        INK_MOTION.initialScale,
+        INK_MOTION.expandedScaleY,
 
         easeOut(
           (f - INK_START) /
@@ -3886,8 +3870,8 @@ export function buildChar(
     }
 
     return lerp(
-      0.80,
-      1.28,
+      INK_MOTION.expandedScaleY,
+      INK_MOTION.finalScaleY,
 
       easeOut(
         (f - INK_EXPAND) /
@@ -3965,30 +3949,228 @@ export function buildChar(
 
   const cloudTop = contourTop(cloudContour);
 
-  function attachedCloudCenter(f: number): Vec {
-    const exit = nozzleExitWorld(f);
+  function worldToCarrier(
+    p: Vec,
+    state: MotionState
+  ): Vec {
+    return rotate(
+      sub(p, v(state.x, state.y)),
+      -state.rotation
+    );
+  }
 
+  function mantleBottomInCarrier(
+    state: MotionState
+  ): number {
+    return (
+      MANTLE_PIVOT_Y +
+      (MANTLE_CY + MANTLE_RY) * state.sy
+    );
+  }
+
+  function mantleStrokePadding(
+    state: MotionState
+  ): number {
+    return (
+      W.outline *
+      0.5 *
+      Math.max(state.sx, state.sy)
+    );
+  }
+
+  function exteriorEmissionPoint(
+    f: number
+  ): Vec {
+    const state = motionState(f);
+
+    const nozzleExit = worldToCarrier(
+      nozzleExitWorld(f),
+      state
+    );
+
+    const mantleExterior =
+      mantleBottomInCarrier(state) +
+      mantleStrokePadding(state) +
+      INK_MOTION.mantleClearance;
+
+    return carrierPoint(
+      v(
+        nozzleExit.x,
+        Math.max(nozzleExit.y, mantleExterior)
+      ),
+
+      state
+    );
+  }
+
+  function cloudRotation(f: number): number {
+    if (f < INK_START || f > INK_END) {
+      return 0;
+    }
+
+    if (f <= INK_DETACH) {
+      return motionState(f).rotation;
+    }
+
+    const t = clamp(
+      (f - INK_DETACH) /
+      (INK_END - INK_DETACH),
+      0,
+      1
+    );
+
+    return (
+      motionState(INK_DETACH).rotation +
+      INK_MOTION.detachedRotation *
+        smoothstep(t)
+    );
+  }
+
+  function cloudTopOffsetInCarrier(
+    f: number
+  ): number {
+    const state = motionState(f);
+
+    const sx = cloudScaleX(f);
     const sy = cloudScaleY(f);
 
+    const relativeRotation =
+      cloudRotation(f) -
+      state.rotation;
+
+    let top = Infinity;
+
+    function includeControlPoint(p: Vec): void {
+      const q = rotate(
+        v(p.x * sx, p.y * sy),
+        relativeRotation
+      );
+
+      top = Math.min(top, q.y);
+    }
+
+    for (let i = 0; i < cloudContour.length; i++) {
+      const a = cloudContour[i];
+
+      const d =
+        cloudContour[
+          (i + 1) % cloudContour.length
+        ];
+
+      const b = add(
+        a,
+
+        polar(
+          a.cubic!.rotation,
+          a.cubic!.distance!
+        )
+      );
+
+      const c = add(
+        d,
+
+        polar(
+          d.cubic!.rotation + 180,
+          d.cubic!.distance!
+        )
+      );
+
+      includeControlPoint(a);
+      includeControlPoint(b);
+      includeControlPoint(c);
+      includeControlPoint(d);
+    }
+
+    // Include the internal decorative shapes as well.
+    // The control-hull bound is conservative.
+
+    const internalExtent = [
+      { x: -1, y: -0.6, rx: 8.8, ry: 6.2 },
+      { x: -4.5, y: 2.0, rx: 7.1, ry: 4.6 },
+      { x: 5.6, y: 1.5, rx: 6.5, ry: 5.5 },
+      { x: -5.6, y: -3.4, rx: 3.1, ry: 2.5 }
+    ];
+
+    for (const e of internalExtent) {
+      for (const xSign of [-1, 1]) {
+        for (const ySign of [-1, 1]) {
+          includeControlPoint(
+            v(
+              e.x + xSign * e.rx,
+              e.y + ySign * e.ry
+            )
+          );
+        }
+      }
+    }
+
+    return top;
+  }
+
+  function enforceCloudClearance(
+    p: Vec,
+    f: number
+  ): Vec {
+    const state = motionState(f);
+
+    const local = worldToCarrier(
+      p,
+      state
+    );
+
+    const topOffset =
+      cloudTopOffsetInCarrier(f);
+
+    const minimumCenterY =
+      mantleBottomInCarrier(state) +
+      mantleStrokePadding(state) +
+      INK_MOTION.clearanceGuard -
+      topOffset;
+
+    return carrierPoint(
+      v(
+        local.x,
+        Math.max(
+          local.y,
+          minimumCenterY
+        )
+      ),
+
+      state
+    );
+  }
+
+  function attachedCloudCenter(f: number): Vec {
+    const state = motionState(f);
+
+    const exit = exteriorEmissionPoint(f);
+
     const travel =
-      1.0 *
+      INK_MOTION.emissionTravel *
       smootherstep(
         (f - INK_START) /
         (INK_DETACH - INK_START)
       );
 
+    const topOffset =
+      cloudTopOffsetInCarrier(f);
+
     const downward =
-      -cloudTop * sy -
-      0.85 * sy +
+      -topOffset +
       travel;
 
-    return add(
+    const candidate = add(
       exit,
 
       rotate(
         v(0, downward),
-        motionState(f).rotation
+        state.rotation
       )
+    );
+
+    return enforceCloudClearance(
+      candidate,
+      f
     );
   }
 
@@ -4016,27 +4198,37 @@ export function buildChar(
     );
 
     const elapsed =
-      f - INK_DETACH;
+      Math.max(0, f - INK_DETACH);
 
     const drag =
-      7.5 *
-      (1 - Math.exp(-elapsed / 7.5));
+      INK_MOTION.drag *
+      (
+        1 -
+        Math.exp(
+          -elapsed / INK_MOTION.drag
+        )
+      );
 
     const inheritedMotion =
       mul(detachVelocity, drag);
 
     const spreadingDrift = v(
-      8.0 * smootherstep(t),
-      22.0 * smoothstep(t)
+      INK_MOTION.driftX * smootherstep(t),
+      INK_MOTION.driftY * smoothstep(t)
     );
 
-    return add(
+    const candidate = add(
       detachCenter,
 
       add(
         inheritedMotion,
         spreadingDrift
       )
+    );
+
+    return enforceCloudClearance(
+      candidate,
+      f
     );
   }
 
@@ -4054,36 +4246,14 @@ export function buildChar(
 
   function cloudOpacity(f: number): number {
     return (
-      0.93 *
+      INK_MOTION.opacity *
       envelope(
         f,
         INK_START,
-        143,
-        154,
+        INK_MOTION.opacityAttack,
+        INK_MOTION.opacityRelease,
         INK_END
       )
-    );
-  }
-
-  function cloudRotation(f: number): number {
-    if (f < INK_START || f > INK_END) {
-      return 0;
-    }
-
-    if (f <= INK_DETACH) {
-      return motionState(f).rotation;
-    }
-
-    const t = clamp(
-      (f - INK_DETACH) /
-      (INK_END - INK_DETACH),
-      0,
-      1
-    );
-
-    return (
-      motionState(INK_DETACH).rotation +
-      11 * smoothstep(t)
     );
   }
 
@@ -4095,8 +4265,8 @@ export function buildChar(
 
     {
       opacity: 0,
-      scaleX: 0.08,
-      scaleY: 0.08
+      scaleX: INK_MOTION.initialScale,
+      scaleY: INK_MOTION.initialScale
     }
   );
 
@@ -4318,11 +4488,51 @@ export function buildChar(
     }
   ];
 
+  type InkDropletRecord = {
+    target: string;
+    size: number;
+    start: number;
+    end: number;
+  };
+
+  const inkDropletRecords: InkDropletRecord[] = [];
+
+  function enforceDropletClearance(
+    p: Vec,
+    f: number,
+    radius: number
+  ): Vec {
+    const state = motionState(f);
+
+    const local = worldToCarrier(
+      p,
+      state
+    );
+
+    const minimumCenterY =
+      mantleBottomInCarrier(state) +
+      mantleStrokePadding(state) +
+      INK_MOTION.clearanceGuard +
+      radius;
+
+    return carrierPoint(
+      v(
+        local.x,
+        Math.max(
+          local.y,
+          minimumCenterY
+        )
+      ),
+
+      state
+    );
+  }
+
   droplets.forEach((d, i) => {
     const start = d.start;
     const end = start + d.life;
 
-    const origin = add(
+    const rawOrigin = add(
       cloudCenter(start),
 
       rotate(
@@ -4334,6 +4544,20 @@ export function buildChar(
         cloudRotation(start)
       )
     );
+
+    const conservativeRadius =
+      d.size *
+      0.5 *
+      1.25 *
+      INK_MOTION.dropletSizeScale *
+      1.15;
+
+    const origin =
+      enforceDropletClearance(
+        rawOrigin,
+        start,
+        conservativeRadius
+      );
 
     const drop = group(
       `ink-drop-${i}`,
@@ -4348,6 +4572,13 @@ export function buildChar(
         rotation: d.rotation
       }
     );
+
+    inkDropletRecords.push({
+      target: drop,
+      size: d.size,
+      start,
+      end
+    });
 
     oval(
       `ink-drop-${i}-body`,
@@ -4396,16 +4627,24 @@ export function buildChar(
 
       const t = progress(f);
 
-      return add(
+      const candidate = add(
         origin,
 
         v(
           d.dx *
+          INK_MOTION.dropletTravelScale *
           (1 - Math.pow(1 - t, 1.65)),
 
           d.dy *
+          INK_MOTION.dropletTravelScale *
           (1 - Math.pow(1 - t, 1.45))
         )
+      );
+
+      return enforceDropletClearance(
+        candidate,
+        f,
+        conservativeRadius
       );
     }
 
@@ -4451,7 +4690,7 @@ export function buildChar(
 
         return lerp(
           0.08,
-          1.25,
+          1.25 * INK_MOTION.dropletSizeScale,
 
           easeOut(
             progress(f)
@@ -4472,7 +4711,7 @@ export function buildChar(
 
         return lerp(
           0.08,
-          1.16,
+          1.16 * INK_MOTION.dropletSizeScale,
 
           easeOut(
             progress(f)
@@ -5273,7 +5512,10 @@ export function buildChar(
     while (hi - lo > 1) {
       const middle = (lo + hi) >> 1;
 
-      if (keys[middle].frame <= outputFrame) {
+      if (
+        keys[middle].frame <=
+        outputFrame
+      ) {
         lo = middle;
       } else {
         hi = middle;
@@ -5834,7 +6076,7 @@ export function buildChar(
   }
 
   // ==========================================================
-  // INK ATTACHMENT / SHAPE REGRESSION
+  // INK TIMING / SHAPE REGRESSION
   // ==========================================================
 
   const inkReviewFrame =
@@ -5879,40 +6121,144 @@ export function buildChar(
     );
   }
 
-  for (let f = 142; f <= INK_DETACH; f++) {
-    const origin = nozzleExitWorld(f);
-
-    const position = cloudCenter(f);
-
-    const delta = sub(
-      position,
-      origin
+  if (
+    reviewCloudWidth > 24 ||
+    reviewCloudHeight > 14
+  ) {
+    throw new Error(
+      "Octopus: excessive ink expansion at review frame"
     );
+  }
 
-    const localDelta = rotate(
-      delta,
-      -motionState(f).rotation
+  if (
+    mouthExpression(INK_START) < 0.99 ||
+    mouthExpression(INK_EXPAND) < 0.99 ||
+    mouthExpression(INK_DETACH) < 0.99
+  ) {
+    throw new Error(
+      "Octopus: ink emission is out of sync with mouth"
     );
+  }
 
-    if (Math.abs(localDelta.x) > 0.001) {
+  if (
+    INK_START !== 139 ||
+    INK_EXPAND !== 145 ||
+    INK_DETACH !== 151 ||
+    INK_END !== 194
+  ) {
+    throw new Error(
+      "Octopus: changed ink event timing"
+    );
+  }
+
+  // ==========================================================
+  // EXTERIOR INK ORIGIN REGRESSION
+  // ==========================================================
+
+  for (
+    let f = INK_START;
+    f <= INK_DETACH;
+    f += 0.25
+  ) {
+    const state = motionState(f);
+
+    const origin =
+      exteriorEmissionPoint(f);
+
+    const position =
+      attachedCloudCenter(f);
+
+    const localOrigin =
+      worldToCarrier(origin, state);
+
+    const localPosition =
+      worldToCarrier(position, state);
+
+    const mantleExterior =
+      mantleBottomInCarrier(state) +
+      mantleStrokePadding(state);
+
+    const topOffset =
+      cloudTopOffsetInCarrier(f);
+
+    if (
+      localOrigin.y <
+      mantleExterior +
+      INK_MOTION.mantleClearance -
+      1e-6
+    ) {
+      throw new Error(
+        "Octopus: ink origin inside mantle"
+      );
+    }
+
+    if (
+      Math.abs(
+        localPosition.x -
+        localOrigin.x
+      ) > 0.001
+    ) {
       throw new Error(
         "Octopus: lateral ink emitter displacement"
       );
     }
 
-    if (localDelta.y <= 0) {
+    if (localPosition.y <= localOrigin.y) {
       throw new Error(
-        "Octopus: ink emitted above nozzle"
+        "Octopus: ink emitted above exterior origin"
       );
     }
 
     const gap =
-      localDelta.y +
-      cloudTop * cloudScaleY(f);
+      localPosition.y +
+      topOffset -
+      localOrigin.y;
 
-    if (Math.abs(gap) > 1.5) {
+    if (
+      gap < -0.001 ||
+      gap > 1.5
+    ) {
       throw new Error(
         "Octopus: detached ink during emission"
+      );
+    }
+
+    if (
+      localPosition.y +
+      topOffset <
+      mantleExterior +
+      INK_MOTION.mantleClearance -
+      1e-6
+    ) {
+      throw new Error(
+        "Octopus: ink overlaps mantle during emission"
+      );
+    }
+
+    const centerInHead = v(
+      localPosition.x / state.sx,
+
+      (
+        localPosition.y -
+        MANTLE_PIVOT_Y
+      ) / state.sy -
+      MANTLE_CY
+    );
+
+    const normalized =
+      Math.pow(
+        centerInHead.x / MANTLE_RX,
+        2
+      ) +
+
+      Math.pow(
+        centerInHead.y / MANTLE_RY,
+        2
+      );
+
+    if (normalized <= 1) {
+      throw new Error(
+        "Octopus: ink center remains inside mantle"
       );
     }
   }
@@ -5936,6 +6282,300 @@ export function buildChar(
   ) {
     throw new Error(
       "Octopus: residual ink at loop boundary"
+    );
+  }
+
+  // ==========================================================
+  // ACTUAL EMITTED INK / MANTLE CLEARANCE
+  // ==========================================================
+  //
+  // Validate the emitted keyframe interpolation rather
+  // than only the analytical motion functions.
+  //
+  // A separating plane below the mantle's stroked
+  // lower boundary is used in carrier coordinates.
+  //
+  // All ink cubic control points must remain on the
+  // exterior side of this plane while visible.
+
+  function applyShapeTransform(
+    p: Vec,
+    shape: ShapeSpec
+  ): Vec {
+    return add(
+      rotate(
+        v(
+          p.x * (shape.scaleX ?? 1),
+          p.y * (shape.scaleY ?? 1)
+        ),
+
+        shape.rotation ?? 0
+      ),
+
+      v(
+        shape.x ?? 0,
+        shape.y ?? 0
+      )
+    );
+  }
+
+  function emittedInkControlBounds(
+    target: string,
+    outputFrame: number,
+    state: MotionState
+  ): Bounds {
+    const bounds = emptyBounds();
+
+    const tx = emittedTransform(
+      target,
+      "x",
+      outputFrame
+    );
+
+    const ty = emittedTransform(
+      target,
+      "y",
+      outputFrame
+    );
+
+    const sx = emittedTransform(
+      target,
+      "scaleX",
+      outputFrame
+    );
+
+    const sy = emittedTransform(
+      target,
+      "scaleY",
+      outputFrame
+    );
+
+    const rotation = emittedTransform(
+      target,
+      "rotation",
+      outputFrame
+    );
+
+    function includeInkPoint(
+      point: Vec,
+      shape: ShapeSpec
+    ): void {
+      const local =
+        applyShapeTransform(
+          point,
+          shape
+        );
+
+      const world = add(
+        rotate(
+          v(
+            local.x * sx,
+            local.y * sy
+          ),
+
+          rotation
+        ),
+
+        v(tx, ty)
+      );
+
+      include(
+        bounds,
+
+        worldToCarrier(
+          world,
+          state
+        )
+      );
+    }
+
+    for (const shape of shapeMap.values()) {
+      if (shape.parent !== target) {
+        continue;
+      }
+
+      const points = shape.points;
+
+      if (!points || points.length < 2) {
+        continue;
+      }
+
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+
+        const d =
+          points[
+            (i + 1) % points.length
+          ];
+
+        const b = add(
+          a,
+
+          polar(
+            a.cubic!.rotation,
+            a.cubic!.distance!
+          )
+        );
+
+        const c = add(
+          d,
+
+          polar(
+            d.cubic!.rotation + 180,
+            d.cubic!.distance!
+          )
+        );
+
+        includeInkPoint(a, shape);
+        includeInkPoint(b, shape);
+        includeInkPoint(c, shape);
+        includeInkPoint(d, shape);
+      }
+    }
+
+    return bounds;
+  }
+
+  const inkTargets = [
+    cloud,
+    ...inkDropletRecords.map(
+      (record) => record.target
+    )
+  ];
+
+  let minimumVisibleInkClearance = Infinity;
+
+  for (
+    let outputFrame = 0;
+    outputFrame <= duration;
+    outputFrame += 0.5
+  ) {
+    const state = emittedState(
+      outputFrame
+    );
+
+    const mantleExterior =
+      mantleBottomInCarrier(state) +
+      mantleStrokePadding(state);
+
+    for (const target of inkTargets) {
+      const opacity = emittedTransform(
+        target,
+        "opacity",
+        outputFrame
+      );
+
+      if (opacity <= 0.0001) {
+        continue;
+      }
+
+      const bounds =
+        emittedInkControlBounds(
+          target,
+          outputFrame,
+          state
+        );
+
+      const clearance =
+        bounds.minY -
+        mantleExterior;
+
+      if (!Number.isFinite(clearance)) {
+        throw new Error(
+          "Octopus: invalid ink clearance bounds " +
+          target
+        );
+      }
+
+      minimumVisibleInkClearance = Math.min(
+        minimumVisibleInkClearance,
+        clearance
+      );
+
+      if (clearance < 0.5) {
+        throw new Error(
+          "Octopus: visible ink overlaps mantle " +
+          `${target}; ` +
+          `frame=${outputFrame.toFixed(2)}; ` +
+          `clearance=${clearance.toFixed(4)}`
+        );
+      }
+    }
+  }
+
+  if (
+    !Number.isFinite(minimumVisibleInkClearance) ||
+    minimumVisibleInkClearance < 0.5
+  ) {
+    throw new Error(
+      "Octopus: invalid visible ink clearance"
+    );
+  }
+
+  const reviewState =
+    emittedState(inkReviewFrame);
+
+  const reviewCloudCenter = worldToCarrier(
+    v(
+      emittedTransform(
+        cloud,
+        "x",
+        inkReviewFrame
+      ),
+
+      emittedTransform(
+        cloud,
+        "y",
+        inkReviewFrame
+      )
+    ),
+
+    reviewState
+  );
+
+  const reviewMantleExterior =
+    mantleBottomInCarrier(reviewState) +
+    mantleStrokePadding(reviewState);
+
+  const reviewCloudBounds =
+    emittedInkControlBounds(
+      cloud,
+      inkReviewFrame,
+      reviewState
+    );
+
+  if (
+    reviewCloudCenter.y <=
+    reviewMantleExterior
+  ) {
+    throw new Error(
+      "Octopus: review-frame cloud center inside mantle"
+    );
+  }
+
+  if (
+    reviewCloudBounds.minY <
+    reviewMantleExterior + 1.0
+  ) {
+    throw new Error(
+      "Octopus: review-frame cloud overlaps mantle"
+    );
+  }
+
+  if (
+    Math.abs(reviewCloudCenter.x) > 0.25
+  ) {
+    throw new Error(
+      "Octopus: review-frame ink is not below mouth"
+    );
+  }
+
+  if (
+    cloudTop >= 0 ||
+    !Number.isFinite(cloudTop)
+  ) {
+    throw new Error(
+      "Octopus: invalid ink contour extent"
     );
   }
 
