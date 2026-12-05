@@ -7,7 +7,7 @@
 
 ## Crie com v0.13
 
-Escolha entre 60 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
+Escolha entre 61 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
 
 ```bash
 npx playwright-core install chromium

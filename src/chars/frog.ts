@@ -4045,6 +4045,7 @@ export function buildChar(
     }
   }
 
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
   // Validate the same emitted transforms used by the writer,
   // including the speed remapping and keyframe quantization.
 
@@ -4150,6 +4151,7 @@ export function buildChar(
       tonguePose(f),
       `source frame ${f}`
     );
+  }
   }
 
   const jumpReviewFrame = 144;

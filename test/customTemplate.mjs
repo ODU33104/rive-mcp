@@ -116,7 +116,7 @@ try{
   // built-ins still work and are not custom
   const builtIn=await quickCreate(host,{template:"loading-spinner",previewOnly:true});
   assert.equal(builtIn.report.source,"template");
-  assert.equal(templateIds.length,60);
+  assert.equal(templateIds.length,61);
 }finally{await host.close();}
 
 // ---- MCP surface: tool count unchanged, id reaches quick_create through the real server ----
