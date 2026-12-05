@@ -368,13 +368,56 @@ function periodicPulse(
   peak: number,
   end: number
 ): number {
-  const t = wrapFrame(f);
+  const context = numericCache;
 
-  return (
+  if (!context) {
+    const t = wrapFrame(f);
+
+    return (
+      pulse(t - BASE, start, peak, end) +
+      pulse(t, start, peak, end) +
+      pulse(t + BASE, start, peak, end)
+    );
+  }
+
+  let byPeak = context.pulses.get(start);
+
+  if (!byPeak) {
+    byPeak = new Map();
+    context.pulses.set(start, byPeak);
+  }
+
+  let byEnd = byPeak.get(peak);
+
+  if (!byEnd) {
+    byEnd = new Map();
+    byPeak.set(peak, byEnd);
+  }
+
+  let cache = byEnd.get(end);
+
+  if (!cache) {
+    cache = new Map();
+    byEnd.set(end, cache);
+  }
+
+  const t = wrapFrame(f);
+  const key = numericKey(t);
+  const cached = cache.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     pulse(t - BASE, start, peak, end) +
     pulse(t, start, peak, end) +
     pulse(t + BASE, start, peak, end)
   );
+
+  cache.set(key, value);
+
+  return value;
 }
 
 function envelope(
@@ -588,40 +631,192 @@ function vertexTarget(
 // SWIMMING DYNAMICS
 // ============================================================
 
+type NumericCache<T> = Map<number, T>;
+
+type ArmFrameCache = {
+  angles: NumericCache<number>;
+  directions: NumericCache<Vec>;
+  rootCorrection?: number;
+};
+
+type ArmNumericCache = {
+  frames: Map<number, ArmFrameCache>;
+};
+
+type OctopusNumericCache = {
+  anticipation: NumericCache<number>;
+  thrust: NumericCache<number>;
+  recovery: NumericCache<number>;
+  preparation: NumericCache<number>;
+  recoil: NumericCache<number>;
+  motion: NumericCache<MotionState>;
+  delays: NumericCache<number>;
+  pulses: Map<number, Map<number, Map<number, NumericCache<number>>>>;
+  arms: WeakMap<ArmSpec, ArmNumericCache>;
+  fieldSamples: WeakMap<ArmField, NumericCache<ArmSample>>;
+  ribbonSamples: WeakMap<ArmField, Map<RibbonSpec, NumericCache<ArmSample>>>;
+};
+
+let numericCache: OctopusNumericCache | undefined;
+
+function createNumericCache(): OctopusNumericCache {
+  return {
+    anticipation: new Map(),
+    thrust: new Map(),
+    recovery: new Map(),
+    preparation: new Map(),
+    recoil: new Map(),
+    motion: new Map(),
+    delays: new Map(),
+    pulses: new Map(),
+    arms: new WeakMap(),
+    fieldSamples: new WeakMap(),
+    ribbonSamples: new WeakMap()
+  };
+}
+
+function numericKey(value: number): number {
+  return Object.is(value, -0)
+    ? -Infinity
+    : value;
+}
+
+function getArmFrameCache(
+  arm: ArmSpec,
+  f: number
+): ArmFrameCache | undefined {
+  const context = numericCache;
+
+  if (!context) return undefined;
+
+  let armCache = context.arms.get(arm);
+
+  if (!armCache) {
+    armCache = {
+      frames: new Map()
+    };
+
+    context.arms.set(arm, armCache);
+  }
+
+  const key = numericKey(f);
+
+  let frameCache = armCache.frames.get(key);
+
+  if (!frameCache) {
+    frameCache = {
+      angles: new Map(),
+      directions: new Map()
+    };
+
+    armCache.frames.set(key, frameCache);
+  }
+
+  return frameCache;
+}
+
 function anticipationAt(f: number): number {
-  return (
+  const cache = numericCache?.anticipation;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     periodicPulse(f, -8, 20, 43) +
     0.72 * periodicPulse(f, 180, 203, 218)
   );
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function thrustAt(f: number): number {
-  return (
+  const cache = numericCache?.thrust;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     periodicPulse(f, 34, 72, 116) +
     0.68 * periodicPulse(f, 209, 229, 266)
   );
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function recoveryAt(f: number): number {
-  return (
+  const cache = numericCache?.recovery;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     periodicPulse(f, 83, 105, 128) -
     0.32 * periodicPulse(f, 117, 130, 141) +
     0.62 * periodicPulse(f, 241, 258, 279)
   );
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function inkPreparationAt(f: number): number {
-  return periodicPulse(f, 119, 137, 145);
+  const cache = numericCache?.preparation;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = periodicPulse(f, 119, 137, 145);
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function inkRecoilAt(f: number): number {
-  return (
+  const cache = numericCache?.recoil;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     periodicPulse(f, 140, 149, 171) -
     0.26 * periodicPulse(f, 164, 175, 186)
   );
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function motionState(f: number): MotionState {
+  const cache = numericCache?.motion;
+  const key = numericKey(f);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const t = wrapFrame(f);
   const phase = t / BASE * TAU;
 
@@ -645,7 +840,7 @@ function motionState(f: number): MotionState {
     -MOTION.horizontalCompensation
   );
 
-  return {
+  const value: MotionState = {
     x:
       1.35 * Math.sin(phase) -
       1.8 * recoil,
@@ -665,6 +860,10 @@ function motionState(f: number): MotionState {
     sx,
     sy
   };
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function mantlePoint(
@@ -759,13 +958,25 @@ function restArmAngle(
 }
 
 function armDelayAt(u: number): number {
-  return (
+  const cache = numericCache?.delays;
+  const key = numericKey(u);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const value = (
     ARM_DELAY *
     Math.pow(
       clamp(u, 0, 1),
       ARM_DELAY_POWER
     )
   );
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function armAngle(
@@ -773,6 +984,14 @@ function armAngle(
   u: number,
   f: number
 ): number {
+  const frameCache = getArmFrameCache(arm, f);
+  const key = numericKey(u);
+  const cached = frameCache?.angles.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const q = clamp(u, 0, 1);
   const t = wrapFrame(f);
 
@@ -813,21 +1032,29 @@ function armAngle(
     MOTION.armInkRecoil *
       inkRecoilAt(delayed);
 
-  const current = motionState(t);
+  let rootCorrection = frameCache?.rootCorrection;
 
-  const restRootDirection =
-    polar(arm.startAngle, 1);
+  if (rootCorrection === undefined) {
+    const current = motionState(t);
 
-  const transformedRootDirection = unit(
-    v(
-      restRootDirection.x * current.sx,
-      restRootDirection.y * current.sy
-    )
-  );
+    const restRootDirection =
+      polar(arm.startAngle, 1);
 
-  const rootCorrection =
-    angle(transformedRootDirection) -
-    arm.startAngle;
+    const transformedRootDirection = unit(
+      v(
+        restRootDirection.x * current.sx,
+        restRootDirection.y * current.sy
+      )
+    );
+
+    rootCorrection =
+      angle(transformedRootDirection) -
+      arm.startAngle;
+
+    if (frameCache) {
+      frameCache.rootCorrection = rootCorrection;
+    }
+  }
 
   const proximal =
     (
@@ -836,11 +1063,15 @@ function armAngle(
     ) *
     rootCorrection;
 
-  return (
+  const value = (
     restArmAngle(arm, q) +
     proximal +
     weight * (wave + strokeResponse)
   );
+
+  frameCache?.angles.set(key, value);
+
+  return value;
 }
 
 function armDirection(
@@ -848,12 +1079,24 @@ function armDirection(
   u: number,
   f: number
 ): Vec {
+  const frameCache = getArmFrameCache(arm, f);
+  const key = numericKey(u);
+  const cached = frameCache?.directions.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const theta = armAngle(arm, u, f) * DEG;
 
-  return v(
+  const value = v(
     arm.side * Math.cos(theta),
     Math.sin(theta)
   );
+
+  frameCache?.directions.set(key, value);
+
+  return value;
 }
 
 // ============================================================
@@ -974,7 +1217,22 @@ function fieldSample(
   field: ArmField,
   u: number
 ): ArmSample {
+  const context = numericCache;
+
+  let cache = context?.fieldSamples.get(field);
+
+  if (context && !cache) {
+    cache = new Map<number, ArmSample>();
+    context.fieldSamples.set(field, cache);
+  }
+
   const q = clamp(u, 0, 1);
+  const key = numericKey(q);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
 
   const tangent = armDirection(
     field.arm,
@@ -982,12 +1240,16 @@ function fieldSample(
     field.f
   );
 
-  return {
+  const value: ArmSample = {
     center: fieldCenter(field, q),
     tangent,
     normal: normal(tangent),
     radius: armRadius(field.arm, q)
   };
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 // ============================================================
@@ -1095,6 +1357,29 @@ function ribbonSample(
     return fieldSample(field, u);
   }
 
+  const context = numericCache;
+
+  let bySpec = context?.ribbonSamples.get(field);
+
+  if (context && !bySpec) {
+    bySpec = new Map();
+    context.ribbonSamples.set(field, bySpec);
+  }
+
+  let cache = bySpec?.get(spec);
+
+  if (bySpec && !cache) {
+    cache = new Map<number, ArmSample>();
+    bySpec.set(spec, cache);
+  }
+
+  const key = numericKey(u);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const e = 0.0002;
 
   const before = ribbonCenter(
@@ -1113,21 +1398,27 @@ function ribbonSample(
     sub(after, before)
   );
 
-  const original = fieldSample(field, u);
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
+    const original = fieldSample(field, u);
 
-  if (dot(tangent, original.tangent) <= 0) {
-    throw new Error(
-      "Octopus: reversed underside centerline " +
-      field.arm.name
-    );
+    if (dot(tangent, original.tangent) <= 0) {
+      throw new Error(
+        "Octopus: reversed underside centerline " +
+        field.arm.name
+      );
+    }
   }
 
-  return {
+  const value: ArmSample = {
     center: ribbonCenter(field, u, spec),
     tangent,
     normal: normal(tangent),
     radius: ribbonRadius(field, u, spec)
   };
+
+  cache?.set(key, value);
+
+  return value;
 }
 
 function ribbonSide(
@@ -1176,11 +1467,13 @@ function sideTangent(
   const centerDirection =
     ribbonSample(field, u, spec).tangent;
 
-  if (dot(forward, centerDirection) <= 0) {
-    throw new Error(
-      "Octopus: reversed arm side tangent " +
-      `${field.arm.name}; u=${u.toFixed(5)}`
-    );
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
+    if (dot(forward, centerDirection) <= 0) {
+      throw new Error(
+        "Octopus: reversed arm side tangent " +
+        `${field.arm.name}; u=${u.toFixed(5)}`
+      );
+    }
   }
 
   const capBlend = Math.max(
@@ -1265,11 +1558,10 @@ function ribbonParameters(spec: RibbonSpec): number[] {
 
 function ribbonVertices(
   field: ArmField,
-  spec: RibbonSpec
+  spec: RibbonSpec,
+  parameters: number[]
 ): RibbonVertex[] {
   const result: RibbonVertex[] = [];
-
-  const parameters = ribbonParameters(spec);
 
   const first = ribbonSample(
     field,
@@ -1283,14 +1575,21 @@ function ribbonVertices(
     spec
   );
 
-  for (let i = 0; i < parameters.length; i++) {
+  const count = parameters.length;
+  const lastIndex = count - 1;
+
+  const samples = new Array<ArmSample>(count);
+
+  for (let i = 0; i < count; i++) {
     const u = parameters[i];
 
     const s = ribbonSample(field, u, spec);
 
+    samples[i] = s;
+
     const endpoint =
       i === 0 ||
-      i === parameters.length - 1;
+      i === lastIndex;
 
     result.push({
       position: add(
@@ -1318,14 +1617,14 @@ function ribbonVertices(
     );
   }
 
-  for (let i = parameters.length - 1; i >= 0; i--) {
+  for (let i = lastIndex; i >= 0; i--) {
     const u = parameters[i];
 
-    const s = ribbonSample(field, u, spec);
+    const s = samples[i];
 
     const endpoint =
       i === 0 ||
-      i === parameters.length - 1;
+      i === lastIndex;
 
     result.push({
       position: sub(
@@ -1582,6 +1881,28 @@ function highlightOpacity(aperture: number): number {
 // ============================================================
 
 export function buildChar(
+  scene: SceneSpec,
+  pal: Record<string, string>,
+  speed: number,
+  theme: "light" | "dark"
+): void {
+  const previousCache = numericCache;
+
+  numericCache = createNumericCache();
+
+  try {
+    buildCharInternal(
+      scene,
+      pal,
+      speed,
+      theme
+    );
+  } finally {
+    numericCache = previousCache;
+  }
+}
+
+function buildCharInternal(
   scene: SceneSpec,
   pal: Record<string, string>,
   speed: number,
@@ -1861,6 +2182,34 @@ export function buildChar(
 
   const geometryFrames = makeFrames(3);
   const denseFrames = makeFrames(1);
+
+  const geometrySourceFrames =
+    geometryFrames.map(sourceFrame);
+
+  const denseSourceFrames =
+    denseFrames.map(sourceFrame);
+
+  for (const f of denseSourceFrames) {
+    motionState(f);
+  }
+
+  for (const f of geometrySourceFrames) {
+    motionState(f);
+  }
+
+  const ribbonParameterCache = new Map<
+    RibbonSpec,
+    number[]
+  >([
+    [
+      SHELL_RIBBON,
+      ribbonParameters(SHELL_RIBBON)
+    ],
+    [
+      INSET_RIBBON,
+      ribbonParameters(INSET_RIBBON)
+    ]
+  ]);
 
   function addTrack(
     target: string,
@@ -2375,7 +2724,9 @@ export function buildChar(
     if (!field) {
       field = makeArmField(arm, key);
 
-      validateArmField(field);
+      if (process.env.RIVE_CHAR_VERIFY === "1") {
+        validateArmField(field);
+      }
 
       cache.set(key, field);
     }
@@ -2398,27 +2749,40 @@ export function buildChar(
     arm: ArmSpec,
     spec: RibbonSpec
   ): Pose[][] {
-    const vertices = geometryFrames.map((f) => {
+    const parameters =
+      ribbonParameterCache.get(spec) ??
+      ribbonParameters(spec);
+
+    const count = geometryFrames.length;
+
+    const vertices = new Array<RibbonVertex[]>(
+      count
+    );
+
+    for (let i = 0; i < count; i++) {
       const field = getArmField(
         arm,
-        sourceFrame(f)
+        geometrySourceFrames[i]
       );
 
       const result = ribbonVertices(
         field,
-        spec
+        spec,
+        parameters
       );
 
-      validateRibbon(
-        result,
+      if (process.env.RIVE_CHAR_VERIFY === "1") {
+        validateRibbon(
+          result,
 
-        `${arm.name}; ` +
-        `frame=${f}; ` +
-        `inset=${spec.inset}`
-      );
+          `${arm.name}; ` +
+          `frame=${geometryFrames[i]}; ` +
+          `inset=${spec.inset}`
+        );
+      }
 
-      return result;
-    });
+      vertices[i] = result;
+    }
 
     const distances = ribbonDistances(vertices);
 
@@ -5685,18 +6049,20 @@ export function buildChar(
     }
   }
 
-  for (const arm of ARMS) {
-    validateEmittedRibbon(
-      emittedArmPoses.get(arm.name)!,
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
+    for (const arm of ARMS) {
+      validateEmittedRibbon(
+        emittedArmPoses.get(arm.name)!,
 
-      `${arm.name}-shell`
-    );
+        `${arm.name}-shell`
+      );
 
-    validateEmittedRibbon(
-      emittedInsetPoses.get(arm.name)!,
+      validateEmittedRibbon(
+        emittedInsetPoses.get(arm.name)!,
 
-      `${arm.name}-underside`
-    );
+        `${arm.name}-underside`
+      );
+    }
   }
 
   // ==========================================================
