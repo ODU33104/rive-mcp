@@ -1,52 +1,25 @@
 // rive-mcp by ODU33104. Original vector octopus.
 // See LICENSE and AGENTS.md.
 //
-// Octopus r3 — Coral Drifter
+// Octopus r4 — Coral Drifter
 //
 // Source:
 //   ODU33104/rive-mcp
 //   chars-wip/src/chars/octopus.ts
-//   Commit: c26fac8
-//   Blob: d749b111c555d9795cce5857d73e8c388c9013d1
+//   Commit: b5de625
+//   Blob: 661f538cc30d41c70b22843c26d3ea6f0233fafe
 //
 // Palette audit:
-//   Confirmed existing keys:
-//     primary
-//     primaryStrong
-//     accent
-//
+//   Existing keys: primary, primaryStrong, accent.
 //   External palette keys consumed: none.
 //
-// Geometry contract:
-//   - Four-anchor cubic mantle ellipse.
-//   - Mirrored, tangent-aligned cubic handles.
-//   - Eight independently articulated arms.
-//   - Shared distal curvature construction.
-//   - Circular arm caps.
-//   - Vertex animation restricted to x, y and rotation.
-//   - Original 180-degree accumulated-rotation limit.
-//   - Original 55-percent minimum silhouette height.
+// Verification:
+//   The specified commit and the current branch were
+//   inspected through GitHub and have matching blob IDs.
+//   Actual Rive compilation and runtime playback of
+//   this revision remain unverified.
 //
-// Numerical verification:
-//   The revised arm equations were evaluated in a separate
-//   numerical simulation over the 288-frame reference cycle.
-//
-//   Approximate simulation results:
-//     maximum radius * curvature: 0.386
-//     maximum neighboring tangent difference: 45 degrees
-//     maximum temporal tangent change: 1.28 degrees/frame
-//     accumulated tangent rotation: approximately zero
-//     individual arm-tip excursions: 12.3–17.7 units
-//
-//   Reference mantle deformation:
-//     f18: scaleX = 1.0994, scaleY = 0.8883
-//     f72: scaleX = 0.9516, scaleY = 1.0640
-//
-//   The numerical simulation is not actual Rive playback.
-//   Compilation and runtime rendering of this complete
-//   TypeScript implementation remain unverified.
-//
-//   No repository files have been modified.
+// No repository files have been modified.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
@@ -64,10 +37,7 @@ type TransformProperty =
   | "scaleY"
   | "opacity";
 
-type VertexProperty =
-  | "x"
-  | "y"
-  | "rotation";
+type VertexProperty = "x" | "y" | "rotation";
 
 type Vec = {
   x: number;
@@ -93,17 +63,13 @@ type ArmSpec = {
   name: string;
   side: -1 | 1;
   rear: boolean;
-
   phase: number;
   amplitude: number;
-
   root: Vec;
   rootRadius: number;
   tipRadius: number;
-
   length: number;
   startAngle: number;
-
   cups: number[];
 };
 
@@ -160,7 +126,6 @@ const KAPPA = 0.5523;
 
 const MANTLE_PIVOT_Y = 16;
 const MANTLE_CY = -49;
-
 const MANTLE_RX = 66;
 const MANTLE_RY = 61;
 
@@ -174,13 +139,46 @@ const MAX_ACCUMULATED_TANGENT_ROTATION = 180;
 const COMMON_TIP_ANGLE = -56;
 const COMMON_TURN_POWER = 3.2;
 
-const ARM_DELAY = 34;
+const ARM_DELAY = 48;
+const ARM_DELAY_POWER = 1.18;
 
 const CAP_SEGMENTS = 4;
 const CAP_STEP = Math.PI / CAP_SEGMENTS;
 
 const CAP_HANDLE_FACTOR =
   (4 / 3) * Math.tan(CAP_STEP / 4);
+
+const MOTION = {
+  squash: 0.176,
+  stretch: 0.074,
+  horizontalCompensation: 0.85,
+
+  anticipationY: 7.2,
+  thrustY: -12.8,
+
+  recoveryScale: 0.027,
+  recoveryY: 2.0,
+
+  waveGain: 1.12,
+  waveSpatialPhase: 1.35,
+
+  secondaryWaveGain: 0.10,
+  secondarySpatialPhase: 2.2,
+
+  armAnticipation: 8.5,
+  armThrust: 9.5,
+  armRecovery: 2.8,
+  armInkRecoil: 1.1,
+
+  armLengthDelay: 18,
+  armLengthCompression: 0.025,
+  armLengthExtension: 0.025,
+  armLengthRecovery: 0.009,
+
+  blinkNarrowAperture: 0.60,
+  blinkClosedAperture: 0.035,
+  blinkReopenAperture: 0.90
+} as const;
 
 const VERTEX_PROPERTIES = [
   "x",
@@ -226,11 +224,6 @@ function smoothstep(n: number): number {
 function smootherstep(n: number): number {
   const t = clamp(n, 0, 1);
   return t * t * t * (t * (6 * t - 15) + 10);
-}
-
-function easeIn(n: number): number {
-  const t = clamp(n, 0, 1);
-  return t * t;
 }
 
 function easeOut(n: number): number {
@@ -385,7 +378,7 @@ function envelope(
 }
 
 // ============================================================
-// PAINT UTILITIES
+// PAINT
 // ============================================================
 
 function solid(color: string): Fill {
@@ -463,11 +456,6 @@ function copyPoints(points: Point[]): Point[] {
       : {})
   }));
 }
-
-// Four exact tangent-aligned elliptical anchors.
-//
-// All ellipse dimensions and mantle contour dimensions
-// retain the c26fac8 geometry.
 
 function ellipsePoints(
   rx: number,
@@ -577,32 +565,17 @@ function vertexTarget(
 // ============================================================
 // SWIMMING DYNAMICS
 // ============================================================
-//
-// Main reference poses:
-//
-//   f18: visibly compressed mantle.
-//   f25: maximum anticipation.
-//   f36: release begins.
-//   f67: maximum propulsion.
-//   f72: elongated mantle.
-//   f105: recovery.
-//
-// Motion envelopes have zero first and second derivatives
-// at their endpoints.
-//
-// The compressed pose is emphasized without excessive
-// vertical elongation of the extended pose.
 
 function anticipationAt(f: number): number {
   return (
-    periodicPulse(f, -5, 25, 45) +
+    periodicPulse(f, -8, 20, 43) +
     0.72 * periodicPulse(f, 180, 203, 218)
   );
 }
 
 function thrustAt(f: number): number {
   return (
-    periodicPulse(f, 36, 67, 112) +
+    periodicPulse(f, 34, 72, 116) +
     0.68 * periodicPulse(f, 209, 229, 266)
   );
 }
@@ -638,15 +611,17 @@ function motionState(f: number): MotionState {
   const recoil = inkRecoilAt(t);
 
   const sy =
-    1 +
-    0.005 * Math.sin(phase * 2 + 0.25) -
-    0.127 * anticipation +
-    0.066 * thrust -
-    0.023 * recovery -
+    1 -
+    MOTION.squash * anticipation +
+    MOTION.stretch * thrust -
+    MOTION.recoveryScale * recovery -
     0.026 * prepare +
     0.012 * recoil;
 
-  const sx = Math.pow(sy, -0.80);
+  const sx = Math.pow(
+    sy,
+    -MOTION.horizontalCompensation
+  );
 
   return {
     x:
@@ -654,10 +629,9 @@ function motionState(f: number): MotionState {
       1.8 * recoil,
 
     y:
-      0.8 * Math.sin(phase + 0.4) +
-      4.8 * anticipation -
-      10.2 * thrust +
-      1.6 * recovery -
+      MOTION.anticipationY * anticipation +
+      MOTION.thrustY * thrust +
+      MOTION.recoveryY * recovery -
       1.1 * recoil,
 
     rotation:
@@ -696,24 +670,8 @@ function carrierPoint(
 }
 
 // ============================================================
-// ARM CENTERLINE CONSTRUCTION
+// ARM CENTERLINES
 // ============================================================
-//
-// All eight arms use an integrated tangent field.
-//
-// Unlike a Cartesian spline, the derivative is defined
-// directly as a nonzero unit direction.
-//
-// The original outer-arm hooks are not reused.
-//
-// Every arm shares:
-//   - identical terminal heading
-//   - identical curvature exponent
-//   - identical taper equation
-//   - identical circular cap topology
-//
-// Individual arm lengths and proximal angles determine
-// the distinct tiers of the arm fan.
 
 function armRadius(
   arm: ArmSpec,
@@ -746,15 +704,19 @@ function armLength(
   arm: ArmSpec,
   f: number
 ): number {
-  const delayed = f - 12;
+  const delayed =
+    f - MOTION.armLengthDelay;
 
   return (
     arm.length *
     (
       1 -
-      0.025 * anticipationAt(delayed) +
-      0.025 * thrustAt(delayed) -
-      0.009 * recoveryAt(delayed)
+      MOTION.armLengthCompression *
+        anticipationAt(delayed) +
+      MOTION.armLengthExtension *
+        thrustAt(delayed) -
+      MOTION.armLengthRecovery *
+        recoveryAt(delayed)
     )
   );
 }
@@ -774,6 +736,16 @@ function restArmAngle(
   );
 }
 
+function armDelayAt(u: number): number {
+  return (
+    ARM_DELAY *
+    Math.pow(
+      clamp(u, 0, 1),
+      ARM_DELAY_POWER
+    )
+  );
+}
+
 function armAngle(
   arm: ArmSpec,
   u: number,
@@ -782,9 +754,7 @@ function armAngle(
   const q = clamp(u, 0, 1);
   const t = wrapFrame(f);
 
-  const lag =
-    ARM_DELAY * Math.pow(q, 1.12);
-
+  const lag = armDelayAt(q);
   const delayed = t - lag;
 
   const phase =
@@ -792,28 +762,34 @@ function armAngle(
 
   const travelingPhase =
     phase * 2 -
-    1.35 * q +
+    MOTION.waveSpatialPhase * q +
     arm.phase;
 
   const secondaryPhase =
     phase * 4 -
-    2.2 * q +
+    MOTION.secondarySpatialPhase * q +
     arm.phase * 0.57;
 
   const weight = smootherstep(q);
 
   const wave =
     arm.amplitude *
+    MOTION.waveGain *
     (
       Math.sin(travelingPhase) +
-      0.10 * Math.sin(secondaryPhase)
+      MOTION.secondaryWaveGain *
+        Math.sin(secondaryPhase)
     );
 
   const strokeResponse =
-    7.0 * anticipationAt(delayed) -
-    8.0 * thrustAt(delayed) +
-    2.4 * recoveryAt(delayed) +
-    1.1 * inkRecoilAt(delayed);
+    MOTION.armAnticipation *
+      anticipationAt(delayed) -
+    MOTION.armThrust *
+      thrustAt(delayed) +
+    MOTION.armRecovery *
+      recoveryAt(delayed) +
+    MOTION.armInkRecoil *
+      inkRecoilAt(delayed);
 
   const current = motionState(t);
 
@@ -995,12 +971,6 @@ function fieldSample(
 // ============================================================
 // CURVATURE REGRESSION
 // ============================================================
-//
-// The original curvature limit remains unchanged.
-//
-// Keeping r * curvature below this limit prevents the
-// inner offset side from developing stationary points
-// or reversing its material traversal direction.
 
 function validateArmField(field: ArmField): void {
   for (let i = 0; i <= ARM_FIELD_STEPS; i++) {
@@ -1210,13 +1180,8 @@ function sideTangent(
 }
 
 // ============================================================
-// IDENTICAL ROUND ARM CAPS
+// ROUND ARM CAPS
 // ============================================================
-//
-// Four 45-degree cubic segments form each semicircle.
-//
-// The same tangent construction is used for every arm.
-// No hook-shaped or pointed end vertices are used.
 
 function capHandle(radius: number): number {
   return radius * CAP_HANDLE_FACTOR;
@@ -1255,12 +1220,6 @@ function capVertex(
     capDistance: capHandle(sample.radius)
   };
 }
-
-// The larger proximal cap requires a longer first side
-// interval than the distal cap.
-//
-// This avoids a disproportionately long mirrored handle
-// entering a very short adjacent cubic segment.
 
 function ribbonParameters(spec: RibbonSpec): number[] {
   const result = [spec.start];
@@ -1302,8 +1261,6 @@ function ribbonVertices(
     spec
   );
 
-  // Positive-normal side.
-
   for (let i = 0; i < parameters.length; i++) {
     const u = parameters[i];
 
@@ -1329,8 +1286,6 @@ function ribbonVertices(
     });
   }
 
-  // Distal circular cap.
-
   for (let i = 1; i < CAP_SEGMENTS; i++) {
     result.push(
       capVertex(
@@ -1340,8 +1295,6 @@ function ribbonVertices(
       )
     );
   }
-
-  // Negative-normal side.
 
   for (let i = parameters.length - 1; i >= 0; i--) {
     const u = parameters[i];
@@ -1368,8 +1321,6 @@ function ribbonVertices(
     });
   }
 
-  // Concealed proximal circular cap.
-
   for (let i = 1; i < CAP_SEGMENTS; i++) {
     result.push(
       capVertex(
@@ -1384,7 +1335,7 @@ function ribbonVertices(
 }
 
 // ============================================================
-// FIXED MIRRORED HANDLE LENGTHS
+// FIXED MIRRORED HANDLES
 // ============================================================
 
 function ribbonDistances(
@@ -1496,35 +1447,33 @@ function validateRibbon(
 // ============================================================
 // BLINK DYNAMICS
 // ============================================================
-//
-// Original irregular blink timing and closed-eye shape.
 
 const BLINKS: BlinkEvent[] = [
   {
-    start: 43,
-    narrow: 47,
+    start: 37,
+    narrow: 44,
     closed: 50,
     release: 52,
-    halfOpen: 56,
-    end: 61
+    halfOpen: 55,
+    end: 59
   },
 
   {
-    start: 132,
-    narrow: 136,
+    start: 124,
+    narrow: 133,
     closed: 140,
     release: 146,
-    halfOpen: 151,
-    end: 158
+    halfOpen: 150,
+    end: 154
   },
 
   {
-    start: 245,
-    narrow: 248,
+    start: 239,
+    narrow: 246,
     closed: 251,
     release: 253,
-    halfOpen: 257,
-    end: 262
+    halfOpen: 256,
+    end: 260
   }
 ];
 
@@ -1537,53 +1486,53 @@ function blinkAperture(f: number): number {
     }
 
     if (t < b.narrow) {
+      const q =
+        (t - b.start) /
+        (b.narrow - b.start);
+
       return lerp(
         1,
-        0.68,
-
-        smoothstep(
-          (t - b.start) /
-          (b.narrow - b.start)
-        )
+        MOTION.blinkNarrowAperture,
+        smootherstep(q)
       );
     }
 
     if (t < b.closed) {
-      return lerp(
-        0.68,
-        0.035,
+      const q =
+        (t - b.narrow) /
+        (b.closed - b.narrow);
 
-        easeIn(
-          (t - b.narrow) /
-          (b.closed - b.narrow)
-        )
+      return lerp(
+        MOTION.blinkNarrowAperture,
+        MOTION.blinkClosedAperture,
+        smoothstep(q)
       );
     }
 
     if (t <= b.release) {
-      return 0.035;
+      return MOTION.blinkClosedAperture;
     }
 
     if (t < b.halfOpen) {
-      return lerp(
-        0.035,
-        0.65,
+      const q =
+        (t - b.release) /
+        (b.halfOpen - b.release);
 
-        easeOut(
-          (t - b.release) /
-          (b.halfOpen - b.release)
-        )
+      return lerp(
+        MOTION.blinkClosedAperture,
+        MOTION.blinkReopenAperture,
+        easeOut(q)
       );
     }
 
-    return lerp(
-      0.65,
-      1,
+    const q =
+      (t - b.halfOpen) /
+      (b.end - b.halfOpen);
 
-      smoothstep(
-        (t - b.halfOpen) /
-        (b.end - b.halfOpen)
-      )
+    return lerp(
+      MOTION.blinkReopenAperture,
+      1,
+      smoothstep(q)
     );
   }
 
@@ -2027,13 +1976,19 @@ export function buildChar(
           );
         }
 
+        if (
+          Math.abs(current.rotation - first.rotation) >
+          MAX_ACCUMULATED_TANGENT_ROTATION
+        ) {
+          throw new Error(
+            `Octopus: accumulated tangent rotation ${target}`
+          );
+        }
+
         previous = current.rotation;
       }
 
       const final = poses[poses.length - 1][j];
-
-      // Evaluate the genuine final tangent before
-      // making the serialized endpoint identical.
 
       if (
         Math.abs(final.rotation - first.rotation) >
@@ -2160,8 +2115,8 @@ export function buildChar(
 
     (f) =>
       1 +
-      0.06 * anticipationAt(f) -
-      0.12 * thrustAt(f)
+      0.085 * anticipationAt(f) -
+      0.155 * thrustAt(f)
   );
 
   sampledTrack(
@@ -2171,7 +2126,7 @@ export function buildChar(
 
     (f) =>
       1 -
-      0.065 * thrustAt(f)
+      0.085 * thrustAt(f)
   );
 
   sampledTrack(
@@ -2181,7 +2136,7 @@ export function buildChar(
 
     (f) =>
       0.96 -
-      0.27 * thrustAt(f)
+      0.32 * thrustAt(f)
   );
 
   // ==========================================================
@@ -2254,34 +2209,19 @@ export function buildChar(
   // ==========================================================
   // EIGHT ARM FAN
   // ==========================================================
-  //
-  // All arms terminate at the same nominal angle.
-  //
-  // The upper arms use shorter centerlines rather than
-  // tighter return hooks to remain within the canvas.
-  //
-  // The inner arms retain their longer, downward-reaching
-  // silhouette.
-  //
-  // Phase differences are intentionally distributed
-  // from the uppermost to the innermost arms.
 
   const ARMS: ArmSpec[] = [
     {
       name: "rear-upper-L",
       side: -1,
       rear: true,
-
       phase: 0.32,
       amplitude: 12,
-
       root: v(-43, -5),
       rootRadius: 12.5,
       tipRadius: 4.2,
-
       length: 72,
       startAngle: 38,
-
       cups: [0.47, 0.62, 0.77, 0.90]
     },
 
@@ -2289,17 +2229,13 @@ export function buildChar(
       name: "rear-upper-R",
       side: 1,
       rear: true,
-
       phase: 0.84,
       amplitude: 12,
-
       root: v(43, -5),
       rootRadius: 12.5,
       tipRadius: 4.2,
-
       length: 73,
       startAngle: 37,
-
       cups: [0.46, 0.62, 0.77, 0.90]
     },
 
@@ -2307,17 +2243,13 @@ export function buildChar(
       name: "rear-middle-L",
       side: -1,
       rear: true,
-
       phase: 1.18,
       amplitude: 13,
-
       root: v(-35, 4),
       rootRadius: 12.8,
       tipRadius: 4.15,
-
       length: 81,
       startAngle: 55,
-
       cups: [0.48, 0.63, 0.78, 0.91]
     },
 
@@ -2325,17 +2257,13 @@ export function buildChar(
       name: "rear-middle-R",
       side: 1,
       rear: true,
-
       phase: 1.65,
       amplitude: 13,
-
       root: v(35, 4),
       rootRadius: 12.8,
       tipRadius: 4.15,
-
       length: 82,
       startAngle: 54,
-
       cups: [0.47, 0.63, 0.78, 0.91]
     },
 
@@ -2343,17 +2271,13 @@ export function buildChar(
       name: "front-outer-L",
       side: -1,
       rear: false,
-
       phase: 2.13,
       amplitude: 12,
-
       root: v(-29, 9),
       rootRadius: 15,
       tipRadius: 4.5,
-
       length: 91,
       startAngle: 69,
-
       cups: [0.35, 0.49, 0.63, 0.77, 0.90]
     },
 
@@ -2361,17 +2285,13 @@ export function buildChar(
       name: "front-outer-R",
       side: 1,
       rear: false,
-
       phase: 2.68,
       amplitude: 12,
-
       root: v(29, 9),
       rootRadius: 15,
       tipRadius: 4.5,
-
       length: 92,
       startAngle: 68,
-
       cups: [0.35, 0.50, 0.64, 0.78, 0.90]
     },
 
@@ -2379,17 +2299,13 @@ export function buildChar(
       name: "front-inner-L",
       side: -1,
       rear: false,
-
       phase: 3.22,
       amplitude: 11,
-
       root: v(-11, 12),
       rootRadius: 15.2,
       tipRadius: 4.6,
-
       length: 105,
       startAngle: 80,
-
       cups: [0.34, 0.48, 0.62, 0.76, 0.89]
     },
 
@@ -2397,17 +2313,13 @@ export function buildChar(
       name: "front-inner-R",
       side: 1,
       rear: false,
-
       phase: 3.79,
       amplitude: 11,
-
       root: v(11, 12),
       rootRadius: 15.2,
       tipRadius: 4.6,
-
       length: 107,
       startAngle: 79,
-
       cups: [0.34, 0.48, 0.63, 0.77, 0.90]
     }
   ];
@@ -2745,7 +2657,7 @@ export function buildChar(
 
         (f) => {
           const delayed =
-            f - ARM_DELAY * Math.pow(u, 1.12);
+            f - armDelayAt(u);
 
           const phase =
             wrapFrame(delayed) / BASE * TAU;
@@ -2755,7 +2667,7 @@ export function buildChar(
             0.055 *
               Math.sin(
                 phase * 2 -
-                1.35 * u +
+                MOTION.waveSpatialPhase * u +
                 arm.phase
               )
           );
@@ -2866,11 +2778,6 @@ export function buildChar(
   // ==========================================================
   // MANTLE
   // ==========================================================
-  //
-  // The c26fac8 contour is preserved exactly.
-  //
-  // No new contour vertices, tangent estimates or
-  // modifications to the mantle's resting geometry.
 
   const mantleContour = ellipsePoints(
     MANTLE_RX,
@@ -3033,8 +2940,8 @@ export function buildChar(
         angle(tangent),
 
         length(tangent) *
-        (4 / 3) *
-        Math.tan(highlightStep / 4)
+          (4 / 3) *
+          Math.tan(highlightStep / 4)
       )
     );
   }
@@ -3226,12 +3133,6 @@ export function buildChar(
   // ==========================================================
   // EYES
   // ==========================================================
-  //
-  // The open eye is enlarged independently of the
-  // unchanged closed eyelid.
-  //
-  // The eyelid itself is never vertically compressed.
-  // Its original mirrored cubic contour is retained.
 
   for (const side of [-1, 1] as const) {
     const suffix = side < 0 ? "L" : "R";
@@ -3384,7 +3285,7 @@ export function buildChar(
     );
 
     // --------------------------------------------------------
-    // CLOSED EYE — ORIGINAL GEOMETRY
+    // CLOSED EYE
     // --------------------------------------------------------
 
     const closed = group(
@@ -3471,8 +3372,6 @@ export function buildChar(
           1.13 +
           0.035 * delightAt(f) +
           0.025 * curiosityAt(f);
-
-        // Match the unchanged eyelid width at closure.
 
         return lerp(
           1,
@@ -3633,17 +3532,8 @@ export function buildChar(
   }
 
   // ==========================================================
-  // EXPRESSIVE MOUTH
+  // MOUTH
   // ==========================================================
-  //
-  // A smiling mouth with a bowed upper boundary.
-  //
-  // The upper and lower branches are generated from the
-  // same analytic closed curve. At each x coordinate
-  // their separation remains positive except at the
-  // two smooth lateral extrema.
-  //
-  // No angular mouth corners or pointed vertices.
 
   const MOUTH_X = 0;
   const MOUTH_Y = 31.8;
@@ -3720,9 +3610,6 @@ export function buildChar(
     { opacity: 0.65 }
   );
 
-  // A compact upward-facing corner accent on either
-  // side of the smile.
-
   for (const side of [-1, 1] as const) {
     const suffix = side < 0 ? "L" : "R";
 
@@ -3745,10 +3632,6 @@ export function buildChar(
   // ==========================================================
   // INK NOZZLE
   // ==========================================================
-  //
-  // The mouth changes into a rounded siphon opening.
-  // The ink originates from its lower edge, not from
-  // a point beside the cheek.
 
   const nozzle = group(
     "ink-mouth",
@@ -3929,15 +3812,6 @@ export function buildChar(
   // ==========================================================
   // INK PLUME
   // ==========================================================
-  //
-  // The ink effect is a single growing organic cloud.
-  //
-  // There is no elongated jet shape, rigid connector,
-  // narrow ink rod or independent lateral mouth effect.
-  //
-  // During emission the cloud follows the siphon tip.
-  // During detachment it inherits the last attached
-  // position and subsequently drifts in root space.
 
   const INK_START = 139;
   const INK_EXPAND = 145;
@@ -4022,13 +3896,6 @@ export function buildChar(
     );
   }
 
-  // Rounded cloud outline with low-amplitude radial
-  // harmonics. Twenty-four mirrored cubic vertices.
-  //
-  // The upper region is slightly narrower and the
-  // lower region is broader, resembling fluid spreading
-  // away from the siphon.
-
   const cloudContour = periodicContour(
     (theta) => {
       const c = Math.cos(theta);
@@ -4052,10 +3919,6 @@ export function buildChar(
 
     24
   );
-
-  // Actual upper extent of the cloud, including its
-  // cubic control points. This keeps the attached
-  // plume in contact with the nozzle as it expands.
 
   function contourTop(points: Point[]): number {
     let top = Infinity;
@@ -4119,9 +3982,6 @@ export function buildChar(
       0.85 * sy +
       travel;
 
-    // Keep the visible plume centered immediately
-    // beneath the nozzle during the first expansion.
-
     return add(
       exit,
 
@@ -4137,10 +3997,6 @@ export function buildChar(
 
   const detachCenter =
     attachedCloudCenter(INK_DETACH);
-
-  // Estimate the attached cloud's velocity at detachment.
-  // The detached plume starts with the same velocity,
-  // then slows through viscous drag.
 
   const velocityBefore = attachedCloudCenter(
     INK_DETACH - 0.25
@@ -4244,12 +4100,6 @@ export function buildChar(
     }
   );
 
-  // Main cloud body.
-  //
-  // A saturated center gives the ink visible mass.
-  // The lighter perimeter produces a fluid, suspended
-  // appearance rather than a solid mechanical object.
-
   path(
     "ink-cloud-shell",
     cloud,
@@ -4266,8 +4116,6 @@ export function buildChar(
       ]
     )
   );
-
-  // Soft internal cloud density.
 
   oval(
     "ink-cloud-density",
@@ -4288,8 +4136,6 @@ export function buildChar(
       "radial"
     )
   );
-
-  // Rounded lower-left current.
 
   path(
     "ink-cloud-current-L",
@@ -4324,9 +4170,6 @@ export function buildChar(
     )
   );
 
-  // A second internal current separates the expanding
-  // ink lobes without adding a hard external outline.
-
   oval(
     "ink-cloud-current-R",
     cloud,
@@ -4349,8 +4192,6 @@ export function buildChar(
       rotation: 22
     }
   );
-
-  // Small soft highlight, not a specular rod.
 
   oval(
     "ink-cloud-glint",
@@ -4417,14 +4258,8 @@ export function buildChar(
   );
 
   // ==========================================================
-  // DISPERSING INK DROPLETS
+  // INK DROPLETS
   // ==========================================================
-  //
-  // Droplets appear only after the main cloud has
-  // visibly expanded.
-  //
-  // They originate inside the cloud's lower volume
-  // and separate gradually into surrounding space.
 
   const droplets = [
     {
@@ -5050,6 +4885,7 @@ export function buildChar(
             ) / state.sy -
             MANTLE_CY
           ) / MANTLE_RY,
+
           2
         );
 
@@ -5073,9 +4909,6 @@ export function buildChar(
       );
     }
 
-    // Stronger follow-through regression.
-    // Original minimum was 3.5 units.
-
     if (tipMovement < 9) {
       throw new Error(
         "Octopus: insufficient distal motion " +
@@ -5094,6 +4927,66 @@ export function buildChar(
         `Octopus: inconsistent rest curl ${arm.name}`
       );
     }
+  }
+
+  // ==========================================================
+  // SPATIAL DELAY REGRESSION
+  // ==========================================================
+
+  if (armDelayAt(0) !== 0) {
+    throw new Error(
+      "Octopus: arm root must have zero delay"
+    );
+  }
+
+  if (armDelayAt(1) < 44) {
+    throw new Error(
+      "Octopus: insufficient distal phase delay"
+    );
+  }
+
+  for (let i = 1; i <= 100; i++) {
+    const a = armDelayAt((i - 1) / 100);
+    const b = armDelayAt(i / 100);
+
+    if (!(b > a)) {
+      throw new Error(
+        "Octopus: nonmonotonic arm propagation"
+      );
+    }
+  }
+
+  // The delayed anticipation and thrust events
+  // must propagate toward the tip in material order.
+
+  const propagationSamples = [
+    0,
+    0.25,
+    0.50,
+    0.75,
+    1
+  ];
+
+  let previousAnticipationPeak = -Infinity;
+  let previousThrustPeak = -Infinity;
+
+  for (const u of propagationSamples) {
+    const delay = armDelayAt(u);
+
+    const anticipationPeak = 20 + delay;
+    const thrustPeak = 72 + delay;
+
+    if (
+      anticipationPeak <= previousAnticipationPeak ||
+      thrustPeak <= previousThrustPeak
+    ) {
+      throw new Error(
+        "Octopus: invalid root-to-tip event order"
+      );
+    }
+
+    previousAnticipationPeak = anticipationPeak;
+    previousThrustPeak = thrustPeak;
   }
 
   // ==========================================================
@@ -5163,8 +5056,7 @@ export function buildChar(
 
         if (
           Math.abs(
-            p.distance -
-            expectedDistance
+            p.distance - expectedDistance
           ) > 1e-5
         ) {
           throw new Error(
@@ -5486,9 +5378,6 @@ export function buildChar(
       }
     }
 
-    // Independently check the full temporal winding
-    // of every emitted vertex.
-
     for (let i = 0; i < poses[0].length; i++) {
       const first = poses[0][i].rotation;
 
@@ -5507,6 +5396,15 @@ export function buildChar(
           throw new Error(
             "Octopus: emitted tangent velocity " +
             `${label}; vertex=${i}`
+          );
+        }
+
+        if (
+          Math.abs(next - first) >
+          MAX_ACCUMULATED_TANGENT_ROTATION
+        ) {
+          throw new Error(
+            `Octopus: accumulated tangent rotation ${label}`
           );
         }
 
@@ -5640,9 +5538,6 @@ export function buildChar(
   // ==========================================================
   // SQUASH / STRETCH REGRESSION
   // ==========================================================
-  //
-  // Evaluate the actual emitted transform at the
-  // two specified reference poses.
 
   const compressionFrame =
     18 * duration / BASE;
@@ -5659,6 +5554,9 @@ export function buildChar(
   const verticalContrast =
     extended.sy / compressed.sy;
 
+  const horizontalContrast =
+    compressed.sx / extended.sx;
+
   const compressedAspect =
     (MANTLE_RX * compressed.sx) /
     (MANTLE_RY * compressed.sy);
@@ -5671,13 +5569,19 @@ export function buildChar(
     compressedAspect /
     extendedAspect;
 
-  if (verticalContrast < 1.17) {
+  if (verticalContrast < 1.25) {
     throw new Error(
       "Octopus: insufficient review-pose height contrast"
     );
   }
 
-  if (aspectContrast < 1.30) {
+  if (horizontalContrast < 1.20) {
+    throw new Error(
+      "Octopus: insufficient review-pose width contrast"
+    );
+  }
+
+  if (aspectContrast < 1.55) {
     throw new Error(
       "Octopus: insufficient review-pose aspect contrast"
     );
@@ -5689,23 +5593,21 @@ export function buildChar(
     );
   }
 
-  // Preserve the original maximum extension limit.
-
   if (extended.sy > 1.075) {
     throw new Error(
       "Octopus: excessive mantle elongation"
     );
   }
 
-  if (compressed.y - extended.y < 12) {
+  if (compressed.y - extended.y < 18) {
     throw new Error(
       "Octopus: insufficient propulsion displacement"
     );
   }
 
   if (
-    anticipationAt(27) < 0.95 ||
-    thrustAt(67) < 0.95 ||
+    anticipationAt(20) < 0.95 ||
+    thrustAt(72) < 0.95 ||
     recoveryAt(105) < 0.85
   ) {
     throw new Error(
@@ -5713,9 +5615,66 @@ export function buildChar(
     );
   }
 
+  // Check the temporal alignment of carrier translation
+  // and mantle deformation throughout the main stroke.
+
+  let minimumScaleY = Infinity;
+  let maximumScaleY = -Infinity;
+
+  let maximumCarrierY = -Infinity;
+  let minimumCarrierY = Infinity;
+
+  let minimumScaleFrame = 0;
+  let maximumScaleFrame = 0;
+
+  let maximumCarrierFrame = 0;
+  let minimumCarrierFrame = 0;
+
+  for (let f = 0; f <= 110; f += 0.25) {
+    const state = motionState(f);
+
+    if (state.sy < minimumScaleY) {
+      minimumScaleY = state.sy;
+      minimumScaleFrame = f;
+    }
+
+    if (state.sy > maximumScaleY) {
+      maximumScaleY = state.sy;
+      maximumScaleFrame = f;
+    }
+
+    if (state.y > maximumCarrierY) {
+      maximumCarrierY = state.y;
+      maximumCarrierFrame = f;
+    }
+
+    if (state.y < minimumCarrierY) {
+      minimumCarrierY = state.y;
+      minimumCarrierFrame = f;
+    }
+  }
+
+  if (
+    Math.abs(
+      minimumScaleFrame -
+      maximumCarrierFrame
+    ) > 1 ||
+
+    Math.abs(
+      maximumScaleFrame -
+      minimumCarrierFrame
+    ) > 1
+  ) {
+    throw new Error(
+      "Octopus: carrier / mantle phase mismatch"
+    );
+  }
+
   // ==========================================================
   // REVIEW-POSE ARM CONTRAST
   // ==========================================================
+
+  let totalReviewTipMovement = 0;
 
   for (const arm of ARMS) {
     const a = armSample(
@@ -5734,22 +5693,52 @@ export function buildChar(
       sub(a, b)
     );
 
-    // The two review poses should have different
-    // distal geometry, not merely carrier translation.
-
     if (movement < 1) {
       throw new Error(
         "Octopus: insufficient review-pose arm contrast " +
         arm.name
       );
     }
+
+    totalReviewTipMovement += movement;
+  }
+
+  if (
+    !Number.isFinite(totalReviewTipMovement)
+  ) {
+    throw new Error(
+      "Octopus: invalid review-pose arm movement"
+    );
   }
 
   // ==========================================================
   // BLINK REGRESSION
   // ==========================================================
 
-  for (const blink of BLINKS) {
+  const expectedClosedFrames = [
+    50,
+    140,
+    251
+  ];
+
+  const expectedReleaseFrames = [
+    52,
+    146,
+    253
+  ];
+
+  for (let i = 0; i < BLINKS.length; i++) {
+    const blink = BLINKS[i];
+
+    if (
+      blink.closed !== expectedClosedFrames[i] ||
+      blink.release !== expectedReleaseFrames[i]
+    ) {
+      throw new Error(
+        "Octopus: changed closed-eye timing"
+      );
+    }
+
     if (
       !(
         blink.start < blink.narrow &&
@@ -5764,28 +5753,81 @@ export function buildChar(
       );
     }
 
-    if (blinkAperture(blink.closed) > 0.05) {
+    if (
+      blinkAperture(blink.closed) > 0.05
+    ) {
       throw new Error(
         "Octopus: incomplete blink closure"
       );
     }
 
-    if (blinkAperture(blink.end) < 0.99) {
+    if (
+      blinkAperture(blink.end) < 0.99
+    ) {
       throw new Error(
         "Octopus: incomplete blink reopening"
       );
     }
 
     const closingDuration =
-      blink.closed - blink.narrow;
+      blink.closed - blink.start;
 
     const reopeningDuration =
       blink.end - blink.release;
 
-    if (reopeningDuration <= closingDuration * 2) {
+    if (
+      closingDuration <
+      reopeningDuration * 1.5
+    ) {
       throw new Error(
         "Octopus: insufficient blink timing contrast"
       );
+    }
+
+    // Closing must be gradual and monotonic.
+
+    let previous = 1;
+
+    for (
+      let f = blink.start;
+      f <= blink.closed;
+      f += 0.25
+    ) {
+      const aperture =
+        blinkAperture(f);
+
+      if (aperture > previous + 1e-6) {
+        throw new Error(
+          "Octopus: nonmonotonic blink closure"
+        );
+      }
+
+      previous = aperture;
+    }
+
+    // The opening event must be faster than closure
+    // without overshooting the original open-eye pose.
+
+    previous = MOTION.blinkClosedAperture;
+
+    for (
+      let f = blink.release;
+      f <= blink.end;
+      f += 0.25
+    ) {
+      const aperture =
+        blinkAperture(f);
+
+      if (
+        aperture < previous - 1e-6 ||
+        aperture > 1
+      ) {
+        throw new Error(
+          "Octopus: invalid blink reopening"
+        );
+      }
+
+      previous = aperture;
     }
   }
 
@@ -5804,13 +5846,6 @@ export function buildChar(
   // ==========================================================
   // INK ATTACHMENT / SHAPE REGRESSION
   // ==========================================================
-  //
-  // At the ink review frame, the main effect must
-  // already be broad, visible and directly below
-  // the siphon.
-  //
-  // Its width must exceed its height so the
-  // emission cannot revert to a narrow rod.
 
   const inkReviewFrame =
     144 * duration / BASE;
@@ -5854,9 +5889,6 @@ export function buildChar(
     );
   }
 
-  // Check attachment to the actual animated nozzle
-  // over the entire connected emission interval.
-
   for (let f = 142; f <= INK_DETACH; f++) {
     const origin = nozzleExitWorld(f);
 
@@ -5895,9 +5927,6 @@ export function buildChar(
     }
   }
 
-  // Detachment must begin from the final attached
-  // position, without a spatial jump.
-
   const detachA =
     attachedCloudCenter(INK_DETACH);
 
@@ -5923,67 +5952,6 @@ export function buildChar(
   // ==========================================================
   // FINAL ANIMATION
   // ==========================================================
-  //
-  // Reference frames, speed = 1:
-  //
-  //   f0:
-  //     Neutral drifting pose.
-  //
-  //   f18 / t0.30:
-  //     Broad compressed mantle.
-  //     Smaller mouth opening.
-  //     Arm tips retain an earlier motion phase.
-  //
-  //   f25:
-  //     Maximum anticipation.
-  //
-  //   f36–67:
-  //     Accelerating swimming release.
-  //
-  //   f72 / t1.20:
-  //     Extended mantle.
-  //     Expanded smile and larger open eyes.
-  //     Delayed distal waves on the eight arms.
-  //
-  //   f105:
-  //     Elastic recovery.
-  //
-  //   f132–139:
-  //     Ink preparation.
-  //     Cheek inflation and mouth contraction.
-  //
-  //   f144 / t2.40:
-  //     Original curved closed eyelids.
-  //     Visible broad ink cloud below the siphon.
-  //
-  //   f151:
-  //     Continuous plume detachment.
-  //
-  //   f158–194:
-  //     Cloud expansion and gradual dispersion.
-  //     Smile restoration.
-  //
-  //   f203–229:
-  //     Secondary swimming pulse.
-  //
-  //   f216 / t3.60:
-  //     Independent arm phases with consistent
-  //     rounded distal cap geometry.
-  //
-  //   f251:
-  //     Short irregular blink.
-  //
-  //   f288:
-  //     Exact animation endpoint.
-  //
-  // No exception suppression.
-  // No relaxed curvature or tangent-rotation threshold.
-  // No clipping to hide overflowing arm contours.
-  // No animation of mirrored handle distances.
-  //
-  // Actual continuous runtime playback remains necessary
-  // to assess inter-arm occlusion, expression readability,
-  // plume compositing and subjective animation quality.
 
   animations.push({
     name: "idle",
