@@ -85,6 +85,13 @@ const EYE_Y = -61;
 const MIN_HEIGHT = 256 * 0.55;
 const CANVAS_LIMIT = 128;
 
+const POUCH_RX = 42;
+const POUCH_RY = 25;
+const POUCH_HEIGHT = POUCH_RY * 2;
+
+const POUCH_FLIGHT_DROP = 8.5;
+const POUCH_FLIGHT_FADE = 0.23;
+
 const POSE_PROPERTIES = [
   "x",
   "y",
@@ -93,10 +100,6 @@ const POSE_PROPERTIES = [
   "scaleY",
   "opacity"
 ] as const;
-
-// ============================================================
-// NUMERIC UTILITIES
-// ============================================================
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
@@ -151,6 +154,16 @@ function smootherstep(n: number): number {
 
   return t * t * t * (
     t * (t * 6 - 15) + 10
+  );
+}
+
+function gaussian(
+  x: number,
+  center: number,
+  width: number
+): number {
+  return Math.exp(
+    -Math.pow((x - center) / width, 2)
   );
 }
 
@@ -235,9 +248,8 @@ function pose(
   };
 }
 
-// ============================================================
-// CUBIC GEOMETRY
-// ============================================================
+// All closed contours use mirrored cubic vertices.
+// No straight vertices or corner-radius approximations.
 
 function smooth(
   x: number,
@@ -279,9 +291,6 @@ function ellipse(
     smooth(cx - rx, cy, 270, ry * KAPPA)
   ];
 }
-
-// Reflection reverses traversal as well as x.
-// Using -rotation preserves tangent orientation and equal handles.
 
 function symmetricContour(half: Anchor[]): Point[] {
   if (
@@ -477,14 +486,6 @@ function containsPoint(
   return inside;
 }
 
-// ============================================================
-// CHARACTER CONTOURS
-// ============================================================
-
-// The eye domes are authored as broad rounded arcs.
-// A narrow Gaussian elevation cannot reproduce this silhouette:
-// increasing its sample count would retain the pointed profile.
-
 function createBody(): Point[] {
   return symmetricContour([
     [0, -49, 0, 8.0],
@@ -541,38 +542,64 @@ function createForearm(): Point[] {
   }, 32);
 }
 
-// The toe tips and web valleys have their own tangent directions.
-// They are not peaks of a high-frequency displacement function.
+// Broad Gaussian lobes form the toes independently of the
+// shallow web valleys. The fourth-power envelope makes the
+// displacement and its first three derivatives vanish at the
+// transition from the palm to the lower edge.
 
-function createFoot(): Point[] {
-  return symmetricContour([
-    [0, -12, 0, 7.0],
+function evaluateFoot(t: number): Vec {
+  const c = Math.cos(t);
+  const s = Math.sin(t);
 
-    [12, -10, 20, 4.8],
-    [21, -5, 43, 4.0],
+  const x = 24 * s;
 
-    [24, 1.5, 90, 3.0],
-    [21, 7.5, 140, 3.0],
-    [17, 10, 180, 2.2],
+  const lower =
+    Math.pow(
+      Math.max(0, -c),
+      4
+    );
 
-    [13, 8.5, 180, 1.7],
+  const middleToe =
+    0.9 * gaussian(x, 0, 5.6);
 
-    [9, 11, 137, 2.1],
-    [5, 14.5, 159, 2.4],
+  const outerToes =
+    5.5 * (
+      gaussian(x, -15, 5.2) +
+      gaussian(x, 15, 5.2)
+    );
 
-    [0, 15.5, 180, 2.8]
-  ]);
+  const webValleys =
+    2.5 * (
+      gaussian(x, -8.5, 4.7) +
+      gaussian(x, 8.5, 4.7)
+    );
+
+  return v(
+    x,
+
+    1.5 -
+      13.5 * c +
+      lower * (
+        middleToe +
+        outerToes -
+        webValleys
+      )
+  );
 }
 
-// A complete rounded membrane, anchored at its upper pole.
-// Its volume is independent of the torso's apparent squash.
+function createFoot(): Point[] {
+  return periodicContour(
+    evaluateFoot,
+    80
+  );
+}
 
 function createPouch(): Point[] {
   return ellipse(
-    42,
-    25,
+    POUCH_RX,
+    POUCH_RY,
     0,
-    25
+    POUCH_RY
   );
 }
 
@@ -587,10 +614,6 @@ function createTongue(): Point[] {
   }, 32);
 }
 
-// ============================================================
-// MATRIX UTILITIES
-// ============================================================
-
 function matrix(
   x = 0,
   y = 0,
@@ -604,8 +627,10 @@ function matrix(
   return {
     xx: c * sx,
     xy: -s * sy,
+
     yx: s * sx,
     yy: c * sy,
+
     tx: x,
     ty: y
   };
@@ -658,11 +683,7 @@ function include(b: Bounds, p: Vec): void {
   b.maxY = Math.max(b.maxY, p.y);
 }
 
-// ============================================================
-// PAINT
-// ============================================================
-
-// rivWriter accepts ARGB rather than CSS RGBA hex order.
+// rivWriter uses ARGB hex rather than CSS RGBA hex.
 
 function alpha(color: string, opacity: number): string {
   return (
@@ -707,13 +728,6 @@ function paint(
     }
   };
 }
-
-// ============================================================
-// MOTION ENVELOPES
-// ============================================================
-
-// Inflation reaches its peak while the body is compressed.
-// The throat's independent scale compensates for inherited squash.
 
 const CROAK_KEYS: ScalarKey[] = [
   [0, 0],
@@ -871,12 +885,8 @@ function bodyLandmark(
   return transform(m, v(x, y));
 }
 
-// ============================================================
-// LIMB KINEMATICS
-// ============================================================
-
-// Feet do not inherit the body squash.
-// Their contact positions remain invariant on grounded frames.
+// Independent feet preserve their grounded positions while
+// the torso and proximal limb joints compress above them.
 
 function hindFootPose(f: number, side: Side): Pose {
   const lag = side < 0 ? 0 : 2;
@@ -1049,6 +1059,16 @@ function forearmPose(f: number, side: Side): Pose {
   );
 }
 
+// This envelope is exactly zero outside the airborne interval.
+// Grounded croaking, anticipation and tongue poses therefore
+// retain their existing throat geometry and material opacity.
+
+function pouchFlightResponse(f: number): number {
+  return smoothstep(
+    flight(f)
+  );
+}
+
 function pouchPose(f: number): Pose {
   const voice = croak(f);
 
@@ -1056,11 +1076,14 @@ function pouchPose(f: number): Pose {
     0.5 -
     0.5 * Math.cos(TAU * f / BASE * 3);
 
+  const airborne = pouchFlightResponse(f);
+
   return pose(
     0,
 
     15.0 -
-      0.5 * voice,
+      0.5 * voice +
+      POUCH_FLIGHT_DROP * airborne,
 
     0,
 
@@ -1073,13 +1096,11 @@ function pouchPose(f: number): Pose {
       0.76 * voice +
       0.008 * breath * (1 - voice) -
       0.035 * flight(f) -
-      0.025 * impact(f)
+      0.025 * impact(f),
+
+    1 - POUCH_FLIGHT_FADE * airborne
   );
 }
-
-// ============================================================
-// FACIAL MOTION
-// ============================================================
 
 const BLINKS = [
   {
@@ -1164,6 +1185,27 @@ function mouthOpening(f: number): number {
   ]);
 }
 
+function smilePose(f: number): Pose {
+  const voice = croak(f);
+  const pressure = load(f);
+  const opening = mouthOpening(f);
+
+  return pose(
+    0,
+    3.5 + 0.3 * voice,
+    0,
+
+    1 +
+      0.035 * voice -
+      0.025 * pressure,
+
+    1 +
+      0.12 * voice -
+      0.17 * pressure -
+      0.08 * opening
+  );
+}
+
 function eyeSocketPose(f: number, side: Side): Pose {
   const lag = side < 0 ? 0 : 2;
 
@@ -1236,17 +1278,13 @@ function gazePose(f: number): Pose {
   return pose(x, y);
 }
 
-// ============================================================
-// CHARACTER BUILDER
-// ============================================================
-
 export function buildChar(
   scene: SceneSpec,
   pal: Record<string, string>,
   speed: number,
   theme: "light" | "dark"
 ): void {
-  // Keep species-specific colors independent of the seed palette.
+  // Species-specific colors must remain independent of seed hue.
   void pal;
 
   const groups = (scene.groups ??= []);
@@ -1315,6 +1353,10 @@ export function buildChar(
     throatMid: "#DCE6A9",
     throatDeep: "#B8D28E",
     throatRim: "#739C69",
+
+    throatFlightLight: "#E6E9B6",
+    throatFlightMid: "#C5DEA0",
+    throatFlightDeep: "#8EBB88",
 
     white: "#FFFDF3",
 
@@ -1554,8 +1596,8 @@ export function buildChar(
     }
   }
 
-  // Evaluate coupled motion on one output-frame grid.
-  // Linear emitted keys avoid applying easing a second time.
+  // Analytic easing is evaluated before sampling so coupled
+  // limb and body tracks cannot acquire independent easing.
 
   function drive(
     target: string,
@@ -1648,9 +1690,7 @@ export function buildChar(
     }
   }
 
-  // ==========================================================
-  // HIERARCHY
-  // ==========================================================
+  // Hierarchy
 
   const shadow = group(
     "shadow",
@@ -1705,8 +1745,24 @@ export function buildChar(
     pouchPose(0)
   );
 
+  const pouchShadow = group(
+    "pouch-shadow",
+    throat
+  );
+
+  const pouchFlightMaterial = group(
+    "pouch-flight-material",
+    throat,
+    pose(0, 0, 0, 1, 1, 0)
+  );
+
   const pouchLight = group(
     "pouch-light",
+    throat
+  );
+
+  const pouchDetail = group(
+    "pouch-detail",
     throat
   );
 
@@ -1762,7 +1818,12 @@ export function buildChar(
   const smileGroup = group(
     "smile-group",
     body,
-    pose(0, 3.5)
+    smilePose(0)
+  );
+
+  const lipLight = group(
+    "lip-light",
+    smileGroup
   );
 
   const mouth = group(
@@ -1777,9 +1838,7 @@ export function buildChar(
     pose(0, 13.5, -18, 0.76, 0.05, 0)
   );
 
-  // ==========================================================
-  // GROUND SHADOW
-  // ==========================================================
+  // Ground shadow
 
   oval(
     "shadow-ambient",
@@ -1808,9 +1867,7 @@ export function buildChar(
     ], "radial")
   );
 
-  // ==========================================================
-  // WEBBED FEET
-  // ==========================================================
+  // Webbed feet
 
   const footPoints = createFoot();
 
@@ -1824,67 +1881,123 @@ export function buildChar(
       parent,
       footPoints,
 
-      paint(-12, -11, 10, 16, [
+      paint(-12, -12, 10, 16, [
         [0.00, rear ? C.leaf : C.leafLight],
         [0.26, C.leaf],
         [0.67, C.jadeMid],
         [1.00, C.mossDeep]
       ]),
 
-      {
-        stroke: stroke()
-      },
-
+      {},
       true
     );
 
-    for (const x of [-17, 0, 17]) {
-      const middle = x === 0;
+    // Reusing the complete contour for material shading keeps
+    // the highlight and shadow independent of individual toes.
 
+    path(
+      `${name}-volume`,
+      parent,
+      footPoints,
+
+      paint(0, 3, 0, 16, [
+        [0.00, alpha(C.mossDeep, 0)],
+        [0.45, alpha(C.mossDeep, 0.04)],
+        [1.00, alpha(C.mossDeep, 0.19)]
+      ])
+    );
+
+    const pads = [
+      {
+        x: -13.0,
+        y: 9.5,
+        w: 8.6,
+        h: 4.4,
+        rotation: -11
+      },
+
+      {
+        x: 0,
+        y: 11.2,
+        w: 10.8,
+        h: 5.0,
+        rotation: 0
+      },
+
+      {
+        x: 13.0,
+        y: 9.5,
+        w: 8.6,
+        h: 4.4,
+        rotation: 11
+      }
+    ];
+
+    pads.forEach((pad, index) => {
       oval(
-        `${name}-toe-pad-${x}`,
+        `${name}-toe-pad-${index}`,
         parent,
 
-        x,
-        middle ? 10.2 : 5.9,
+        pad.x,
+        pad.y,
 
-        middle ? 11.2 : 7.5,
-        middle ? 5.5 : 4.0,
+        pad.w,
+        pad.h,
 
-        solid(alpha(C.reflectedWarm, 0.40)),
+        paint(
+          -pad.w * 0.28,
+          -pad.h * 0.40,
+
+          pad.w * 0.35,
+          pad.h * 0.45,
+
+          [
+            [
+              0.00,
+              alpha(C.reflectedWarm, 0.47)
+            ],
+
+            [
+              0.52,
+              alpha(C.reflectedWarm, 0.27)
+            ],
+
+            [
+              1.00,
+              alpha(C.reflectedWarm, 0.04)
+            ]
+          ]
+        ),
 
         {
-          rotation:
-            x < 0
-              ? -16
-              : x > 0
-                ? 16
-                : 0
+          rotation: pad.rotation
         }
       );
-    }
+    });
 
     for (const side of [-1, 1] as const) {
       line(
         `${name}-web-${side}`,
         parent,
 
-        openContour((t) =>
-          v(
+        openContour((t) => {
+          const u =
+            Math.sin(PI * t * 0.5);
+
+          return v(
             side * (
-              6 +
-              4.5 * t +
-              0.8 * Math.sin(PI * t)
+              5.4 +
+              2.4 * u
             ),
 
-            -0.5 + 6.5 * t
-          ),
-          6
-        ),
+            3.1 +
+              6.0 * t
+          );
+        }, 8),
 
         C.mossDeep,
         W.fine,
-        0.64
+        0.54
       );
     }
 
@@ -1896,20 +2009,24 @@ export function buildChar(
         const u = 2 * t - 1;
 
         return v(
-          14 * u,
-          -7.5 + 2.8 * u * u
+          14.8 * u,
+          -7.6 + 3.0 * u * u
         );
-      }),
+      }, 12),
 
       C.reflectedWarm,
       W.detail,
       0.67
     );
+
+    outline(
+      `${name}-outline`,
+      parent,
+      footPoints
+    );
   }
 
-  // ==========================================================
-  // HIND LEGS
-  // ==========================================================
+  // Hind legs
 
   const haunchPoints = createHaunch();
 
@@ -2020,9 +2137,7 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // BODY
-  // ==========================================================
+  // Body
 
   const bodyPoints = createBody();
 
@@ -2152,15 +2267,13 @@ export function buildChar(
     bodyPoints
   );
 
-  // ==========================================================
-  // VOCAL POUCH
-  // ==========================================================
+  // Vocal pouch
 
   const pouchPoints = createPouch();
 
   path(
     "pouch-contact-shadow",
-    throat,
+    pouchShadow,
     pouchPoints,
 
     paint(0, 0, 0, 50, [
@@ -2211,6 +2324,23 @@ export function buildChar(
     ])
   );
 
+  // The relaxed airborne membrane uses the adjacent skin's
+  // hue family. This removes the appearance of a separate
+  // white object without recoloring the inflated ground pose.
+
+  path(
+    "pouch-flight-tone",
+    pouchFlightMaterial,
+    pouchPoints,
+
+    paint(-18, 0, 16, 50, [
+      [0.00, C.throatFlightLight],
+      [0.34, C.throatFlightMid],
+      [0.72, C.throatFlightMid],
+      [1.00, C.throatFlightDeep]
+    ])
+  );
+
   oval(
     "pouch-glow",
     pouchLight,
@@ -2249,7 +2379,7 @@ export function buildChar(
 
   line(
     "pouch-lower-fold",
-    throat,
+    pouchDetail,
 
     openContour((t) => {
       const u = 2 * t - 1;
@@ -2267,7 +2397,7 @@ export function buildChar(
 
   line(
     "pouch-reflected-rim",
-    throat,
+    pouchDetail,
 
     openContour((t) => {
       const u = 2 * t - 1;
@@ -2283,9 +2413,7 @@ export function buildChar(
     0.40
   );
 
-  // ==========================================================
-  // FOREARMS
-  // ==========================================================
+  // Forearms
 
   const forearmPoints = createForearm();
 
@@ -2379,9 +2507,7 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // CHEEKS
-  // ==========================================================
+  // Cheeks
 
   const cheeks = ([-1, 1] as const).map((side) => {
     const suffix = side < 0 ? "L" : "R";
@@ -2440,9 +2566,7 @@ export function buildChar(
     return { side, node };
   });
 
-  // ==========================================================
-  // EYES
-  // ==========================================================
+  // Eyes
 
   for (const eye of eyes) {
     const {
@@ -2453,9 +2577,6 @@ export function buildChar(
       gaze,
       lid
     } = eye;
-
-    // The rim is deliberately smaller than the surrounding dome.
-    // Its highlight stays on the skin rather than crossing the shell.
 
     oval(
       `eye-skin-rim-${suffix}`,
@@ -2690,13 +2811,11 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // MOUTH
-  // ==========================================================
+  // Mouth
 
   line(
     "lower-lip-light",
-    smileGroup,
+    lipLight,
 
     openContour((t) => {
       const u = 2 * t - 1;
@@ -2734,9 +2853,6 @@ export function buildChar(
     W.face
   );
 
-  // The cavity is layered over the center of the smile so
-  // the closed-mouth stroke cannot cross the extended tongue.
-
   oval(
     "mouth-cavity",
     mouth,
@@ -2754,9 +2870,7 @@ export function buildChar(
     }
   );
 
-  // ==========================================================
-  // TONGUE
-  // ==========================================================
+  // Tongue
 
   path(
     "tongue-shell",
@@ -2805,9 +2919,7 @@ export function buildChar(
     }
   );
 
-  // ==========================================================
-  // BODY AND LIMB ANIMATION
-  // ==========================================================
+  // Body and limb animation
 
   drive(motion, motionPose);
   drive(bodyPivot, bodyPose);
@@ -2834,14 +2946,31 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // THROAT ANIMATION
-  // ==========================================================
+  // Vocal membrane animation
 
   drive(throat, pouchPose);
 
+  drive(pouchShadow, (f) => {
+    const airborne = pouchFlightResponse(f);
+
+    return pose(
+      0, 0, 0, 1, 1,
+      1 - 0.55 * airborne
+    );
+  });
+
+  drive(pouchFlightMaterial, (f) => {
+    return pose(
+      0, 0, 0, 1, 1,
+      0.48 * pouchFlightResponse(f)
+    );
+  });
+
   drive(pouchLight, (f) => {
     const voice = croak(f - 2);
+
+    const airborne =
+      pouchFlightResponse(f);
 
     return pose(
       -0.5 * voice,
@@ -2851,13 +2980,33 @@ export function buildChar(
       1 + 0.05 * voice,
       1 + 0.06 * voice,
 
-      0.71 + 0.29 * voice
+      (0.71 + 0.29 * voice) *
+      (1 - 0.42 * airborne)
     );
   });
 
-  // ==========================================================
-  // CHEEK ANIMATION
-  // ==========================================================
+  drive(pouchDetail, (f) => {
+    return pose(
+      0, 0, 0, 1, 1,
+
+      1 -
+      0.35 * pouchFlightResponse(f)
+    );
+  });
+
+  // A bright lip accent can visually connect the mouth and
+  // membrane even when their paths are geometrically separate.
+
+  drive(lipLight, (f) => {
+    return pose(
+      0, 0, 0, 1, 1,
+
+      1 -
+      0.65 * pouchFlightResponse(f)
+    );
+  });
+
+  // Cheek animation
 
   for (const cheek of cheeks) {
     drive(cheek.node, (f) => {
@@ -2896,9 +3045,7 @@ export function buildChar(
     });
   }
 
-  // ==========================================================
-  // EYE ANIMATION
-  // ==========================================================
+  // Eye animation
 
   for (const eye of eyes) {
     const {
@@ -2967,30 +3114,12 @@ export function buildChar(
     });
   }
 
-  // ==========================================================
-  // MOUTH AND TONGUE ANIMATION
-  // ==========================================================
+  // Mouth and tongue animation
 
-  drive(smileGroup, (f) => {
-    const voice = croak(f);
-    const pressure = load(f);
-    const opening = mouthOpening(f);
-
-    return pose(
-      0,
-      3.5 + 0.3 * voice,
-      0,
-
-      1 +
-        0.035 * voice -
-        0.025 * pressure,
-
-      1 +
-        0.12 * voice -
-        0.17 * pressure -
-        0.08 * opening
-    );
-  });
+  drive(
+    smileGroup,
+    smilePose
+  );
 
   drive(mouth, (f) => {
     const opening = mouthOpening(f);
@@ -3032,9 +3161,7 @@ export function buildChar(
     );
   });
 
-  // ==========================================================
-  // SHADOW ANIMATION
-  // ==========================================================
+  // Shadow animation
 
   drive(shadow, (f) => {
     const height = flight(f);
@@ -3061,9 +3188,7 @@ export function buildChar(
     );
   });
 
-  // ==========================================================
-  // STRUCTURAL VALIDATION
-  // ==========================================================
+  // Structural validation
 
   for (const shape of shapeMap.values()) {
     const points = shape.points;
@@ -3195,13 +3320,121 @@ export function buildChar(
     }
   }
 
-  // ==========================================================
-  // EYE CONTAINMENT
-  // ==========================================================
+  // Foot geometry validation
 
-  // Sample the actual cubic shell rather than comparing its
-  // anchors alone. An eye that crosses the valley would otherwise
-  // pass a simple rectangular bounds test.
+  if (footPoints.length !== 80) {
+    throw new Error(
+      "Frog: invalid foot contour resolution"
+    );
+  }
+
+  for (let i = 0; i < footPoints.length; i++) {
+    const a = footPoints[i];
+
+    const b = footPoints[
+      (footPoints.length - i) %
+      footPoints.length
+    ];
+
+    if (
+      Math.abs(a.x + b.x) > 0.00001 ||
+      Math.abs(a.y - b.y) > 0.00001 ||
+      Math.abs(
+        a.cubic!.distance! -
+        b.cubic!.distance!
+      ) > 0.00001
+    ) {
+      throw new Error(
+        `Frog: asymmetric foot vertex ${i}`
+      );
+    }
+  }
+
+  const footContour = sampleContour(
+    footPoints,
+    16
+  );
+
+  function bottomAtX(
+    contour: Vec[],
+    x: number
+  ): number {
+    let bottom = -Infinity;
+
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i];
+      const b = contour[
+        (i + 1) % contour.length
+      ];
+
+      const lo = Math.min(a.x, b.x);
+      const hi = Math.max(a.x, b.x);
+
+      if (
+        x < lo ||
+        x > hi
+      ) {
+        continue;
+      }
+
+      const dx = b.x - a.x;
+
+      if (Math.abs(dx) < 0.0000001) {
+        bottom = Math.max(
+          bottom,
+          a.y,
+          b.y
+        );
+
+        continue;
+      }
+
+      const t =
+        (x - a.x) / dx;
+
+      bottom = Math.max(
+        bottom,
+        lerp(a.y, b.y, t)
+      );
+    }
+
+    if (!Number.isFinite(bottom)) {
+      throw new Error(
+        `Frog: no foot contour at x=${x}`
+      );
+    }
+
+    return bottom;
+  }
+
+  const middleToeBottom =
+    bottomAtX(footContour, 0);
+
+  const outerToeBottom =
+    bottomAtX(footContour, 13);
+
+  const webBottom =
+    bottomAtX(footContour, 7.6);
+
+  if (
+    middleToeBottom - webBottom < 1.5 ||
+    outerToeBottom - webBottom < 1.0
+  ) {
+    throw new Error(
+      "Frog: toe lobes insufficiently differentiated"
+    );
+  }
+
+  if (
+    middleToeBottom - webBottom > 3.5 ||
+    outerToeBottom - webBottom > 3.0
+  ) {
+    throw new Error(
+      "Frog: web valleys excessively deep"
+    );
+  }
+
+  // Eye containment
 
   const bodyContour = sampleContour(
     bodyPoints,
@@ -3236,9 +3469,164 @@ export function buildChar(
     }
   }
 
-  // ==========================================================
-  // TRANSFORMED BOUNDS
-  // ==========================================================
+  // Pouch containment and mouth clearance
+
+  const pouchContour = sampleContour(
+    pouchPoints,
+    32
+  );
+
+  function smileBottomAt(f: number): number {
+    const p = smilePose(f);
+
+    return (
+      p.y +
+      10 * p.scaleY +
+      W.face * p.scaleY / 2
+    );
+  }
+
+  function pouchTopAt(f: number): number {
+    const p = pouchPose(f);
+
+    return (
+      p.y -
+      W.membrane * p.scaleY / 2
+    );
+  }
+
+  function pouchMouthGap(f: number): number {
+    return (
+      pouchTopAt(f) -
+      smileBottomAt(f)
+    );
+  }
+
+  // Only the airborne membrane must be contained completely.
+  // The expanded grounded vocal pouch intentionally extends
+  // beyond the resting belly contour during the croak.
+
+  function validateAirbornePouch(
+    f: number,
+    label: string
+  ): void {
+    const h = flight(f);
+
+    if (h <= 0) {
+      return;
+    }
+
+    const throatPose = pouchPose(f);
+
+    const pouchMatrix =
+      poseMatrix(throatPose);
+
+    for (const p of pouchContour) {
+      const q = transform(
+        pouchMatrix,
+        p
+      );
+
+      if (
+        !containsPoint(
+          bodyContour,
+          q
+        )
+      ) {
+        throw new Error(
+          "Frog: airborne pouch leaves torso " +
+          label
+        );
+      }
+
+      // Test a small outward neighborhood to include the
+      // membrane stroke and retain a skin margin.
+
+      const margin =
+        W.membrane *
+        Math.max(
+          throatPose.scaleX,
+          throatPose.scaleY
+        ) /
+        2 +
+        1.0;
+
+      for (
+        let direction = 0;
+        direction < 8;
+        direction++
+      ) {
+        const a =
+          TAU * direction / 8;
+
+        const edge = v(
+          q.x + margin * Math.cos(a),
+          q.y + margin * Math.sin(a)
+        );
+
+        if (
+          !containsPoint(
+            bodyContour,
+            edge
+          )
+        ) {
+          throw new Error(
+            "Frog: insufficient airborne pouch margin " +
+            label
+          );
+        }
+      }
+    }
+
+    if (
+      pouchMouthGap(f) < -0.00001
+    ) {
+      throw new Error(
+        "Frog: airborne pouch overlaps smile " +
+        label
+      );
+    }
+
+    if (
+      h >= 0.90 &&
+      pouchMouthGap(f) < 6.0
+    ) {
+      throw new Error(
+        "Frog: insufficient jump-apex mouth clearance " +
+        label
+      );
+    }
+
+    if (
+      mouthOpening(f) !== 0 ||
+      tongueExtension(f) !== 0
+    ) {
+      throw new Error(
+        "Frog: unintended tongue activity during jump " +
+        label
+      );
+    }
+  }
+
+  for (let output = 0; output <= duration; output++) {
+    validateAirbornePouch(
+      sourceFrame(output),
+      `output frame ${output}`
+    );
+  }
+
+  validateAirbornePouch(
+    144,
+    "t2.4"
+  );
+
+  if (pouchMouthGap(144) < 7.0) {
+    throw new Error(
+      "Frog: t2.4 pouch remains too close to the mouth"
+    );
+  }
+
+  // Transformed geometry validation
 
   function groupPoseAt(
     node: string,
@@ -3323,9 +3711,8 @@ export function buildChar(
     return result;
   }
 
-  // A cubic lies inside the convex hull of its control points.
-  // This supplies conservative canvas bounds; actual anchors
-  // provide a lower bound for silhouette height.
+  // Control-point hulls conservatively bound cubic segments.
+  // Actual transformed anchors supply the lower height bound.
 
   function transformedPath(
     shape: ShapeSpec,
@@ -3492,9 +3879,7 @@ export function buildChar(
     );
   }
 
-  // ==========================================================
-  // GROUND CONTACT REGRESSION
-  // ==========================================================
+  // Ground contact validation
 
   for (let f = 0; f <= duration; f++) {
     const t = sourceFrame(f);
@@ -3541,14 +3926,72 @@ export function buildChar(
     }
   }
 
-  // ==========================================================
-  // MOTION CONTRAST REGRESSION
-  // ==========================================================
+  // Grounded throat invariance
 
-  // Compare membrane area after inherited body deformation.
-  // Comparing its local scale alone would overestimate inflation
-  // in the compressed pose. These values describe geometric area,
-  // not the visible pixel area after foreground occlusion.
+  function referenceGroundPouch(f: number): Pose {
+    const voice = croak(f);
+
+    const breath =
+      0.5 -
+      0.5 * Math.cos(TAU * f / BASE * 3);
+
+    return pose(
+      0,
+
+      15.0 -
+        0.5 * voice,
+
+      0,
+
+      0.70 +
+        0.58 * voice +
+        0.008 * breath * (1 - voice) +
+        0.025 * impact(f),
+
+      0.60 +
+        0.76 * voice +
+        0.008 * breath * (1 - voice) -
+        0.035 * flight(f) -
+        0.025 * impact(f),
+
+      1
+    );
+  }
+
+  for (let output = 0; output <= duration; output++) {
+    const f = sourceFrame(output);
+
+    if (flight(f) > 0) {
+      continue;
+    }
+
+    const actual = pouchPose(f);
+    const reference = referenceGroundPouch(f);
+
+    for (const property of POSE_PROPERTIES) {
+      if (
+        Math.abs(
+          actual[property] -
+          reference[property]
+        ) > 0.000001
+      ) {
+        throw new Error(
+          "Frog: grounded throat changed " +
+          `at frame ${output}.${property}`
+        );
+      }
+    }
+
+    if (
+      pouchFlightResponse(f) !== 0
+    ) {
+      throw new Error(
+        "Frog: airborne material active on ground"
+      );
+    }
+  }
+
+  // Motion contrast validation
 
   function pouchAreaFactor(f: number): number {
     const pouch = pouchPose(f);
@@ -3576,12 +4019,12 @@ export function buildChar(
   }
 
   const earlyPouchHeight =
-    50 *
+    POUCH_HEIGHT *
     pouchPose(18).scaleY *
     bodyPose(18).scaleY;
 
   const inflatedPouchHeight =
-    50 *
+    POUCH_HEIGHT *
     pouchPose(72).scaleY *
     bodyPose(72).scaleY;
 
@@ -3641,6 +4084,19 @@ export function buildChar(
   }
 
   if (
+    Math.abs(
+      bodyPose(72).scaleY - 0.81
+    ) > 0.000001 ||
+    Math.abs(
+      bodyPose(118).scaleY - 0.80
+    ) > 0.000001
+  ) {
+    throw new Error(
+      "Frog: anticipation strength regression"
+    );
+  }
+
+  if (
     Math.abs(croak(72) - 1) > 0.000001
   ) {
     throw new Error(
@@ -3654,6 +4110,22 @@ export function buildChar(
     throw new Error(
       "Frog: tongue timing regression"
     );
+  }
+
+  for (const f of [18, 72, 216]) {
+    const actual = pouchPose(f);
+    const reference = referenceGroundPouch(f);
+
+    if (
+      actual.y !== reference.y ||
+      actual.scaleX !== reference.scaleX ||
+      actual.scaleY !== reference.scaleY ||
+      actual.opacity !== reference.opacity
+    ) {
+      throw new Error(
+        `Frog: preserved review pose changed at ${f}`
+      );
+    }
   }
 
   if (
