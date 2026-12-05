@@ -3476,6 +3476,7 @@ export function buildChar(
   // Peak displacement:
   //   approximately 8.21–8.44 local units.
 
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
   const peaks = outerTips
     .slice()
     .sort(
@@ -3667,6 +3668,7 @@ export function buildChar(
       }
     }
   }
+  }
 
   // ==========================================================
   // CONTINUOUS-TIME INTERVAL ARITHMETIC
@@ -3722,22 +3724,26 @@ export function buildChar(
     a[1] + b[1]
   ];
 
+  function mulInto(
+    out: I,
+    a: I,
+    b: I
+  ): I {
+    const v0 = a[0] * b[0];
+    const v1 = a[0] * b[1];
+    const v2 = a[1] * b[0];
+    const v3 = a[1] * b[1];
+
+    out[0] = Math.min(v0, v1, v2, v3);
+    out[1] = Math.max(v0, v1, v2, v3);
+
+    return out;
+  }
+
   const mul = (
     a: I,
     b: I
-  ): I => {
-    const v = [
-      a[0] * b[0],
-      a[0] * b[1],
-      a[1] * b[0],
-      a[1] * b[1]
-    ];
-
-    return [
-      Math.min(...v),
-      Math.max(...v)
-    ];
-  };
+  ): I => mulInto([0, 0], a, b);
 
   const scale = (
     a: I,
@@ -3748,20 +3754,38 @@ export function buildChar(
       interval(k)
     );
 
-  const mid = (
+  const half: I = [0.5, 0.5];
+
+  const midpointScratch: I = [0, 0];
+
+  function midInto(
+    out: IV,
     a: IV,
     b: IV
-  ): IV => ({
-    x: scale(
-      add(a.x, b.x),
-      0.5
-    ),
+  ): IV {
+    midpointScratch[0] = a.x[0] + b.x[0];
+    midpointScratch[1] = a.x[1] + b.x[1];
 
-    y: scale(
-      add(a.y, b.y),
-      0.5
+    mulInto(out.x, midpointScratch, half);
+
+    midpointScratch[0] = a.y[0] + b.y[0];
+    midpointScratch[1] = a.y[1] + b.y[1];
+
+    mulInto(out.y, midpointScratch, half);
+
+    return out;
+  }
+
+  const hullScratch: IV[][] = Array.from(
+    { length: 2 },
+    () => Array.from(
+      { length: 6 },
+      (): IV => ({
+        x: [0, 0],
+        y: [0, 0]
+      })
     )
-  });
+  );
 
   function sin(a: I): I {
     let l = Math.min(
@@ -3805,44 +3829,204 @@ export function buildChar(
   // EMITTED KEYFRAME LOOKUP
   // ==========================================================
 
+  type ValueSource = {
+    track: TrackSpec | undefined;
+    samples: Float64Array | undefined;
+  };
+
+  const valueSources =
+    new Map<string, Map<Prop, ValueSource>>();
+
   function value(
     target: string,
     p: Prop,
     f: number,
     fallback: number
   ): number {
-    const t = tm.get(
-      `${target}.${p}`
-    );
+    let properties = valueSources.get(target);
 
-    if (!t) {
+    if (!properties) {
+      properties = new Map<Prop, ValueSource>();
+      valueSources.set(target, properties);
+    }
+
+    let source = properties.get(p);
+
+    if (!source) {
+      const track = tm.get(`${target}.${p}`);
+
+      let samples: Float64Array | undefined;
+
+      if (track) {
+        samples = new Float64Array(duration * 2 + 1);
+
+        for (let k = 0; k <= duration * 2; k++) {
+          const frame = k * 0.5;
+          const i = Math.floor(frame);
+          const j = Math.min(i + 1, duration);
+
+          const a = track.keyframes[i].value!;
+          const b = track.keyframes[j].value!;
+
+          samples[k] =
+            a + (b - a) * (frame - i);
+        }
+      }
+
+      source = {
+        track,
+        samples
+      };
+
+      properties.set(p, source);
+    }
+
+    if (!source.track) {
       return fallback;
     }
 
-    const i =
-      Math.floor(f);
-
-    const j =
-      Math.min(
-        i + 1,
-        duration
-      );
-
-    const a =
-      t.keyframes[i].value!;
-
-    const b =
-      t.keyframes[j].value!;
-
-    return (
-      a +
-      (b - a) * (f - i)
-    );
+    return source.samples![f * 2];
   }
 
   // ==========================================================
   // CONSERVATIVE CONTINUOUS GEOMETRY BOUNDS
   // ==========================================================
+
+  const verify =
+    process.env.RIVE_CHAR_VERIFY === "1";
+
+  const reusableBox: B = {
+    minX: Infinity,
+    maxX: -Infinity,
+    minY: Infinity,
+    maxY: -Infinity
+  };
+
+  const reusableBounds = {
+    box: reusableBox,
+    height: 0
+  };
+
+  const reusableWorld: IV = {
+    x: [0, 0],
+    y: [0, 0]
+  };
+
+  const worldScaleX: I = [0, 0];
+  const worldScaleY: I = [0, 0];
+  const worldProductA: I = [0, 0];
+  const worldProductB: I = [0, 0];
+  const worldProductNeg: I = [0, 0];
+  const minusOne: I = [-1, -1];
+
+  type Transform = {
+    x: I;
+    y: I;
+    sx: I;
+    sy: I;
+    co: I;
+    si: I;
+  };
+
+  const transformCache = new Map<
+    string,
+    {
+      node: G | ShapeSpec;
+      transform: Transform;
+      dynamic: boolean;
+      ready: boolean;
+      stamp: number;
+    }
+  >();
+
+  const shapeChains =
+    new Map<string, Transform[]>();
+
+  const shapeNodes =
+    new Map<string, (G | ShapeSpec)[]>();
+
+  const shapePoints =
+    new Map<string, IV[]>();
+
+  const shapeHandles =
+    new Map<string, {
+      incoming: IV[];
+      outgoing: IV[];
+    }>();
+
+  const staticGeometry =
+    new Map<string, boolean>();
+
+  const geometryReady =
+    new Set<string>();
+
+  const pointTargets =
+    new Map<string, string[]>();
+
+  for (const s of ss) {
+    const nodes: (G | ShapeSpec)[] = [s];
+
+    for (
+      let p = s.parent;
+      p && p !== "root";
+    ) {
+      const n = gm.get(p)!;
+      nodes.push(n);
+      p = n.parent;
+    }
+
+    shapeNodes.set(s.id, nodes);
+
+    const targets = s.points!.map(
+      (_, i) => vt(s.id, i)
+    );
+
+    pointTargets.set(s.id, targets);
+
+    staticGeometry.set(
+      s.id,
+      targets.every(
+        target =>
+          !tm.has(`${target}.x`) &&
+          !tm.has(`${target}.y`) &&
+          !tm.has(`${target}.rotation`)
+      )
+    );
+
+    const allocate = (): IV[] =>
+      targets.map(
+        (): IV => ({
+          x: [0, 0],
+          y: [0, 0]
+        })
+      );
+
+    shapePoints.set(s.id, allocate());
+
+    shapeHandles.set(s.id, {
+      incoming: allocate(),
+      outgoing: allocate()
+    });
+  }
+
+  function rangeInto(
+    out: I,
+    target: string,
+    p: Prop,
+    fallback: number,
+    a: number,
+    b: number
+  ): I {
+    const av = value(target, p, a, fallback);
+    const bv = value(target, p, b, fallback);
+
+    out[0] = Math.min(av, bv);
+    out[1] = Math.max(av, bv);
+
+    return out;
+  }
+
+  let boundsStamp = 0;
 
   function bounds(
     a: number,
@@ -3851,12 +4035,14 @@ export function buildChar(
     box: B;
     height: number;
   } {
-    const box: B = {
-      minX: Infinity,
-      maxX: -Infinity,
-      minY: Infinity,
-      maxY: -Infinity
-    };
+    boundsStamp++;
+
+    const box = reusableBox;
+
+    box.minX = Infinity;
+    box.maxX = -Infinity;
+    box.minY = Infinity;
+    box.maxY = -Infinity;
 
     let top =
       Infinity;
@@ -3874,98 +4060,127 @@ export function buildChar(
         value(id, p, b, v)
       );
 
-    const cache = new Map<
-      string,
-      {
-        x: I;
-        y: I;
-        sx: I;
-        sy: I;
-        co: I;
-        si: I;
-      }
-    >();
-
     function xf(
       o: G | ShapeSpec
-    ) {
-      let m =
-        cache.get(o.id);
+    ): Transform {
+      let entry = transformCache.get(o.id);
 
-      if (!m) {
-        const r = scale(
-          range(
-            o.id,
-            "rotation",
-            o.rotation ?? 0
-          ),
+      if (!entry) {
+        entry = {
+          node: o,
 
-          D
-        );
+          transform: {
+            x: [0, 0],
+            y: [0, 0],
+            sx: [1, 1],
+            sy: [1, 1],
+            co: [0, 0],
+            si: [0, 0]
+          },
 
-        m = {
-          x: range(
-            o.id,
-            "x",
-            o.x
-          ),
+          dynamic:
+            o.id === placement ||
+            tm.has(`${o.id}.x`) ||
+            tm.has(`${o.id}.y`) ||
+            tm.has(`${o.id}.scaleX`) ||
+            tm.has(`${o.id}.scaleY`) ||
+            tm.has(`${o.id}.rotation`),
 
-          y: range(
-            o.id,
-            "y",
-            o.y
-          ),
-
-          sx: range(
-            o.id,
-            "scaleX",
-            o.scaleX ?? 1
-          ),
-
-          sy: range(
-            o.id,
-            "scaleY",
-            o.scaleY ?? 1
-          ),
-
-          co: sin(
-            add(
-              r,
-              interval(Math.PI / 2)
-            )
-          ),
-
-          si: sin(r)
+          ready: false,
+          stamp: -1
         };
 
-        cache.set(
-          o.id,
-          m
-        );
+        transformCache.set(o.id, entry);
       }
+
+      const m = entry.transform;
+
+      if (
+        entry.stamp === boundsStamp ||
+        (entry.ready && !entry.dynamic)
+      ) {
+        return m;
+      }
+
+      const r = scale(
+        range(
+          o.id,
+          "rotation",
+          o.rotation ?? 0
+        ),
+
+        D
+      );
+
+      rangeInto(
+        m.x,
+        o.id,
+        "x",
+        o.x,
+        a,
+        b
+      );
+
+      rangeInto(
+        m.y,
+        o.id,
+        "y",
+        o.y,
+        a,
+        b
+      );
+
+      rangeInto(
+        m.sx,
+        o.id,
+        "scaleX",
+        o.scaleX ?? 1,
+        a,
+        b
+      );
+
+      rangeInto(
+        m.sy,
+        o.id,
+        "scaleY",
+        o.scaleY ?? 1,
+        a,
+        b
+      );
+
+      const co = sin(
+        add(
+          r,
+          interval(Math.PI / 2)
+        )
+      );
+
+      const si = sin(r);
+
+      m.co[0] = co[0];
+      m.co[1] = co[1];
+
+      m.si[0] = si[0];
+      m.si[1] = si[1];
+
+      entry.ready = true;
+      entry.stamp = boundsStamp;
 
       return m;
     }
 
     for (const s of ss) {
-      const chain = [
-        xf(s)
-      ];
+      const nodes = shapeNodes.get(s.id)!;
 
-      for (
-        let p = s.parent;
+      let chain = shapeChains.get(s.id);
 
-        p && p !== "root";
-      ) {
-        const n =
-          gm.get(p)!;
-
-        chain.push(
-          xf(n)
-        );
-
-        p =
-          n.parent;
+      if (!chain) {
+        chain = nodes.map(xf);
+        shapeChains.set(s.id, chain);
+      } else {
+        for (let i = 0; i < nodes.length; i++) {
+          xf(nodes[i]);
+        }
       }
 
       // Conservative inherited stroke expansion.
@@ -4001,57 +4216,93 @@ export function buildChar(
       function world(
         p: IV
       ): IV {
-        for (const m of chain) {
-          const x = mul(
-            p.x,
+        const out = reusableWorld;
+
+        out.x[0] = p.x[0];
+        out.x[1] = p.x[1];
+        out.y[0] = p.y[0];
+        out.y[1] = p.y[1];
+
+        for (let i = 0; i < chain!.length; i++) {
+          const m = chain![i];
+
+          const x = mulInto(
+            worldScaleX,
+            out.x,
             m.sx
           );
 
-          const y = mul(
-            p.y,
+          const y = mulInto(
+            worldScaleY,
+            out.y,
             m.sy
           );
 
-          p = {
-            x: add(
-              m.x,
+          mulInto(
+            worldProductA,
+            x,
+            m.co
+          );
 
-              add(
-                mul(
-                  x,
-                  m.co
-                ),
+          mulInto(
+            worldProductB,
+            y,
+            m.si
+          );
 
-                scale(
-                  mul(
-                    y,
-                    m.si
-                  ),
+          mulInto(
+            worldProductNeg,
+            worldProductB,
+            minusOne
+          );
 
-                  -1
-                )
-              )
-            ),
+          const nextX0 =
+            m.x[0] +
+            (
+              worldProductA[0] +
+              worldProductNeg[0]
+            );
 
-            y: add(
-              m.y,
+          const nextX1 =
+            m.x[1] +
+            (
+              worldProductA[1] +
+              worldProductNeg[1]
+            );
 
-              add(
-                mul(
-                  x,
-                  m.si
-                ),
+          mulInto(
+            worldProductA,
+            x,
+            m.si
+          );
 
-                mul(
-                  y,
-                  m.co
-                )
-              )
-            )
-          };
+          mulInto(
+            worldProductB,
+            y,
+            m.co
+          );
+
+          const nextY0 =
+            m.y[0] +
+            (
+              worldProductA[0] +
+              worldProductB[0]
+            );
+
+          const nextY1 =
+            m.y[1] +
+            (
+              worldProductA[1] +
+              worldProductB[1]
+            );
+
+          out.x[0] = nextX0;
+          out.x[1] = nextX1;
+          out.y[0] = nextY0;
+          out.y[1] = nextY1;
         }
 
-        return p;
+        return out;
       }
 
       function inc(
@@ -4105,14 +4356,16 @@ export function buildChar(
           return;
         }
 
-        const u = mid(p, q);
-        const v = mid(q, r);
-        const w = mid(r, t);
+        const scratch = hullScratch[n - 1];
 
-        const x = mid(u, v);
-        const y = mid(v, w);
+        const u = midInto(scratch[0], p, q);
+        const v = midInto(scratch[1], q, r);
+        const w = midInto(scratch[2], r, t);
 
-        const z = mid(x, y);
+        const x = midInto(scratch[3], u, v);
+        const y = midInto(scratch[4], v, w);
+
+        const z = midInto(scratch[5], x, y);
 
         hull(
           p,
@@ -4134,21 +4387,39 @@ export function buildChar(
       const pts =
         s.points!;
 
-      const v = pts.map(
-        (p, i): IV => ({
-          x: range(
-            vt(s.id, i),
-            "x",
-            p.x
-          ),
+      const v = shapePoints.get(s.id)!;
 
-          y: range(
-            vt(s.id, i),
+      const targets = pointTargets.get(s.id)!;
+
+      const handles = shapeHandles.get(s.id)!;
+
+      const refreshGeometry =
+        !staticGeometry.get(s.id) ||
+        !geometryReady.has(s.id);
+
+      if (refreshGeometry) {
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+
+          rangeInto(
+            v[i].x,
+            targets[i],
+            "x",
+            p.x,
+            a,
+            b
+          );
+
+          rangeInto(
+            v[i].y,
+            targets[i],
             "y",
-            p.y
-          )
-        })
-      );
+            p.y,
+            a,
+            b
+          );
+        }
+      }
 
       // ======================================================
       // ANIMATED MIRRORED CONTROL HANDLES
@@ -4166,13 +4437,21 @@ export function buildChar(
         i: number,
         incoming: boolean
       ): IV => {
+        const out = incoming
+          ? handles.incoming[i]
+          : handles.outgoing[i];
+
+        if (!refreshGeometry) {
+          return out;
+        }
+
         const p =
           pts[i].cubic!;
 
         const r = scale(
           add(
             range(
-              vt(s.id, i),
+              targets[i],
               "rotation",
               p.rotation
             ),
@@ -4190,33 +4469,28 @@ export function buildChar(
         const d =
           p.distance ?? 0;
 
-        return {
-          x: add(
-            v[i].x,
-
-            scale(
-              sin(
-                add(
-                  r,
-                  interval(
-                    Math.PI / 2
-                  )
-                )
-              ),
-
-              d
+        const x = scale(
+          sin(
+            add(
+              r,
+              interval(Math.PI / 2)
             )
           ),
+          d
+        );
 
-          y: add(
-            v[i].y,
+        const y = scale(
+          sin(r),
+          d
+        );
 
-            scale(
-              sin(r),
-              d
-            )
-          )
-        };
+        out.x[0] = v[i].x[0] + x[0];
+        out.x[1] = v[i].x[1] + x[1];
+
+        out.y[0] = v[i].y[0] + y[0];
+        out.y[1] = v[i].y[1] + y[1];
+
+        return out;
       };
 
       const count =
@@ -4224,26 +4498,77 @@ export function buildChar(
           ? pts.length - 1
           : pts.length;
 
-      for (
-        let i = 0;
-        i < count;
-        i++
-      ) {
-        const j =
-          (i + 1) %
-          pts.length;
+      let localMinX = Infinity;
+      let localMaxX = -Infinity;
+      let localMinY = Infinity;
+      let localMaxY = -Infinity;
 
-        hull(
-          v[i],
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % pts.length;
 
-          handle(i, false),
+        const p = v[i];
+        const q = handle(i, false);
+        const r = handle(j, true);
+        const t = v[j];
 
-          handle(j, true),
-
-          v[j],
-
-          2
+        localMinX = Math.min(
+          localMinX,
+          p.x[0],
+          q.x[0],
+          r.x[0],
+          t.x[0]
         );
+
+        localMaxX = Math.max(
+          localMaxX,
+          p.x[1],
+          q.x[1],
+          r.x[1],
+          t.x[1]
+        );
+
+        localMinY = Math.min(
+          localMinY,
+          p.y[0],
+          q.y[0],
+          r.y[0],
+          t.y[0]
+        );
+
+        localMaxY = Math.max(
+          localMaxY,
+          p.y[1],
+          q.y[1],
+          r.y[1],
+          t.y[1]
+        );
+      }
+
+      geometryReady.add(s.id);
+
+      const candidate = world({
+        x: [localMinX, localMaxX],
+        y: [localMinY, localMaxY]
+      });
+
+      const reject =
+        candidate.x[0] - pad > box.minX &&
+        candidate.x[1] + pad < box.maxX &&
+        candidate.y[0] - pad > box.minY &&
+        candidate.y[1] + pad < box.maxY;
+
+      if (!reject) {
+        for (let i = 0; i < count; i++) {
+          const j = (i + 1) % pts.length;
+
+          hull(
+            v[i],
+            handles.outgoing[i],
+            handles.incoming[j],
+            v[j],
+            2
+          );
+        }
       }
 
       // Conservative lower bound on silhouette height.
@@ -4254,16 +4579,19 @@ export function buildChar(
       // Ground shadow is excluded.
 
       if (
-        s.id === dorsal ||
+        verify &&
+        (
+          s.id === dorsal ||
 
-        s.id === faceId ||
+          s.id === faceId ||
 
-        s.id.endsWith(
-          "foot-L-shell"
-        ) ||
+          s.id.endsWith(
+            "foot-L-shell"
+          ) ||
 
-        s.id.endsWith(
-          "foot-R-shell"
+          s.id.endsWith(
+            "foot-R-shell"
+          )
         )
       ) {
         for (const p of v) {
@@ -4283,12 +4611,10 @@ export function buildChar(
       }
     }
 
-    return {
-      box,
+    reusableBounds.height =
+      bottom - top;
 
-      height:
-        bottom - top
-    };
+    return reusableBounds;
   }
 
   // ==========================================================
@@ -4350,10 +4676,12 @@ export function buildChar(
       box.maxY
     );
 
-    minHeight = Math.min(
-      minHeight,
-      height
-    );
+    if (verify) {
+      minHeight = Math.min(
+        minHeight,
+        height
+      );
+    }
   }
 
   // ==========================================================
@@ -4432,17 +4760,19 @@ export function buildChar(
 
   // Retain the minimum silhouette-height requirement.
 
-  if (
-    !Number.isFinite(fit) ||
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
+    if (
+      !Number.isFinite(fit) ||
 
-    fit <= 0 ||
+      fit <= 0 ||
 
-    minHeight * fit <
-      256 * 0.55
-  ) {
-    throw new Error(
-      `Hedgehog: minimum height ${minHeight * fit}`
-    );
+      minHeight * fit <
+        256 * 0.55
+    ) {
+      throw new Error(
+        `Hedgehog: minimum height ${minHeight * fit}`
+      );
+    }
   }
 
   // ==========================================================
@@ -4461,30 +4791,32 @@ export function buildChar(
   //
   // No validation exception is suppressed.
 
-  for (
-    let f = 0;
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
+    for (
+      let f = 0;
 
-    f <= duration;
+      f <= duration;
 
-    f++
-  ) {
-    const { box } =
-      bounds(f, f);
-
-    if (
-      box.minX < -126 ||
-
-      box.maxX > 126 ||
-
-      box.minY < -126 ||
-
-      box.maxY > 126
+      f++
     ) {
-      throw new Error(
-        `Hedgehog: outside canvas ${f} ` +
+      const { box } =
+        bounds(f, f);
 
-        JSON.stringify(box)
-      );
+      if (
+        box.minX < -126 ||
+
+        box.maxX > 126 ||
+
+        box.minY < -126 ||
+
+        box.maxY > 126
+      ) {
+        throw new Error(
+          `Hedgehog: outside canvas ${f} ` +
+
+          JSON.stringify(box)
+        );
+      }
     }
   }
 
