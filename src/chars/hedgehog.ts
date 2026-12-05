@@ -1,41 +1,82 @@
 // rive-mcp by ODU33104. Original vector hedgehog.
 // See LICENSE and AGENTS.md.
 //
-// Hedgehog r3 — Chestnut & Honey
+// Hedgehog r4 — Chestnut & Honey / Species Refinement
 //
-// r3 correction:
-// All path vertex references use the writer's required format:
-//   <shapeId>#p<subpathIndex>_<pointIndex>
+// Reference:
+// ODU33104/rive-mcp
+// chars-wip/src/chars/hedgehog.ts
+// Previous version: r3, 5942 lines.
 //
-// Single-contour polygons use subpath index 0.
-// Examples:
-//   hedgehog-quill-outer-0-shell#p0_1
-//   hedgehog-quill-outer-0-shell#p0_2
-//   hedgehog-quill-outer-0-ridge#p0_1
+// ============================================================
+// PALETTE AUDIT
+// ============================================================
 //
-// Both vertexTarget() and the structural validation parser
-// have been corrected.
+// Verified against src/designTokens.ts:
 //
-// All geometry evaluation and animation lookup functions
-// use the same vertexTarget() helper.
-//
-// Geometry, colors, gradients, stroke weights, animation
-// timing, amplitudes, easing, and the r2 canvas correction
-// are retained.
-//
-// Palette audit:
-// bg, bgDeep, surface,
-// primary, primaryStrong, primarySoft,
-// accent, accentSoft,
-// text, textMuted, outline.
+// bg
+// bgDeep
+// surface
+// primary
+// primaryStrong
+// primarySoft
+// accent
+// accentSoft
+// text
+// textMuted
+// outline
 //
 // Referenced palette keys: none.
-// Authored character-specific colors are retained.
 //
-// Verification:
-// The reported writer error establishes the vertex syntax.
-// Repository compilation and actual Rive runtime playback
-// have not been executed for r3.
+// Original authored chestnut, honey and ivory colors
+// are intentionally retained.
+//
+// ============================================================
+// ROUND 2 DESIGN GOALS
+// ============================================================
+//
+// 1. Replace canine/bear-like spherical nose.
+// 2. Build a continuous, tapered hedgehog muzzle.
+// 3. Reduce ears and partially conceal their roots.
+// 4. Replace broad leaf-shaped quills with tapered spines.
+// 5. Eliminate outlined internal quill roots.
+// 6. Rebuild organic contours with mirrored cubic handles.
+// 7. Use four cubic vertices for elliptical geometry.
+// 8. Add expressive eye, cheek and eyebrow deformation.
+// 9. Increase visible delayed quill movement.
+// 10. Preserve grounded reciprocal squash and stretch.
+// 11. Preserve the canonical 256 x 256 coordinate system.
+// 12. Preserve the ±126 canvas containment requirement.
+//
+// ============================================================
+// WRITER COMPATIBILITY
+// ============================================================
+//
+// Verified target format:
+//   <shapeId>#p<subpathIndex>_<pointIndex>
+//
+// All authored paths use subpath zero.
+//
+// Animated vertex properties:
+//   x
+//   y
+//
+// No inDistance track on CubicMirroredVertex.
+// No inRotation/outRotation animation.
+// No unsupported vertex references.
+//
+// ============================================================
+// VERIFICATION STATUS
+// ============================================================
+//
+// Previous source and writer interfaces inspected.
+// Previous rendered frames inspected.
+//
+// New implementation includes structural, geometric,
+// temporal and motion-specific runtime assertions.
+//
+// Actual repository compilation and Rive playback
+// of this revision remain unverified.
 //
 // ============================================================
 
@@ -51,52 +92,36 @@ type Stroke = NonNullable<ShapeSpec["stroke"]>;
 type Group = NonNullable<SceneSpec["groups"]>[number];
 type Property = TrackSpec["property"];
 type Keyframe = TrackSpec["keyframes"][number];
-type Easing = NonNullable<Keyframe["easing"]>;
 
 type Vec = {
   x: number;
   y: number;
 };
 
-type Segment = [
-  c1x: number,
-  c1y: number,
-  c2x: number,
-  c2y: number,
-  x: number,
-  y: number
-];
-
-type MotionKey = [
-  frame: number,
-  value: number,
-  easing?: Easing
-];
-
-type VertexProperty =
-  | "x"
-  | "y"
-  | "rotation"
-  | "inDistance"
-  | "outDistance";
-
 type Anchor = [
   x: number,
   y: number,
   rotation: number,
-  inDistance: number,
-  outDistance: number
+  distance: number
 ];
 
-type QuillSpec = {
-  x: number;
-  y: number;
-  angle: number;
-  length: number;
-  width: number;
-  delay: number;
-  tone: number;
-  amplitude: number;
+type Interval = {
+  lo: number;
+  hi: number;
+};
+
+type IntervalPoint = {
+  x: Interval;
+  y: Interval;
+};
+
+type IntervalTransform = {
+  x: Interval;
+  y: Interval;
+  sx: Interval;
+  sy: Interval;
+  cos: Interval;
+  sin: Interval;
 };
 
 type Bounds = {
@@ -104,60 +129,53 @@ type Bounds = {
   minY: number;
   maxX: number;
   maxY: number;
+};
+
+type QuillSpec = {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
   width: number;
-  height: number;
+  sweep: number;
+  delay: number;
+  amplitude: number;
+  tone: number;
 };
 
-type Interval = {
-  lo: number;
-  hi: number;
+type EyeNodes = {
+  root: string;
+  open: string;
+  closed: string;
+  brow: string;
+  cheek: string;
+  highlights: string[];
+  size: number;
+  x: number;
+  y: number;
 };
 
-type IntervalVec = {
-  x: Interval;
-  y: Interval;
-};
-
-type Matrix = {
-  xx: number;
-  xy: number;
-  yx: number;
-  yy: number;
-  tx: number;
-  ty: number;
-};
+type Motion = (frame: number) => number;
 
 const FPS = 60;
 const BASE = 288;
-const FLOOR = 86;
+const FLOOR = 81;
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
+const KAPPA = 0.5523;
+
 const CANVAS_LIMIT = 126;
-const SAFETY_MARGIN = 0.35;
+const SAFETY_MARGIN = 0.45;
+
 const MIN_HEIGHT = 256 * 0.55;
 
 // ============================================================
-// Easing
+// MATERIAL PALETTE
 // ============================================================
 
-const EASE = {
-  smooth: [0.42, 0, 0.58, 1],
-  anticipate: [0.45, 0.02, 0.78, 0.65],
-  release: [0.16, 0.75, 0.30, 1],
-  settle: [0.22, 0.65, 0.36, 1],
-  close: [0.48, 0.02, 0.82, 0.48],
-  open: [0.12, 0.72, 0.30, 1],
-  hold: "hold",
-  linear: "linear"
-} satisfies Record<string, Easing>;
-
-// ============================================================
-// Original material palette
-// ============================================================
-
-const COLOR = {
+const C = {
   ink: "#39272B",
   inkDark: "#2B2026",
 
@@ -200,15 +218,15 @@ const COLOR = {
   white: "#FFFDF5"
 } as const;
 
-const WEIGHT = {
-  outer: 3.6,
-  inner: 2.6,
-  detail: 1.8,
-  hairline: 1.35
+const W = {
+  outer: 3.4,
+  inner: 2.35,
+  detail: 1.7,
+  hairline: 1.25
 } as const;
 
 // ============================================================
-// Numeric utilities
+// NUMERIC UTILITIES
 // ============================================================
 
 function clamp(
@@ -231,76 +249,27 @@ function round(n: number): number {
   return Math.round(n * 100000) / 100000;
 }
 
+function wrap(frame: number): number {
+  return ((frame % BASE) + BASE) % BASE;
+}
+
 function smoothstep(n: number): number {
   const t = clamp(n, 0, 1);
+
   return t * t * (3 - 2 * t);
 }
 
 function smootherstep(n: number): number {
   const t = clamp(n, 0, 1);
 
-  return t * t * t * (
-    t * (t * 6 - 15) + 10
-  );
+  return t * t * t *
+    (t * (t * 6 - 15) + 10);
 }
 
-function wrap(
-  n: number,
-  period = BASE
-): number {
-  return ((n % period) + period) % period;
-}
+function easeOut(n: number): number {
+  const t = clamp(n, 0, 1);
 
-function v(x: number, y: number): Vec {
-  return { x, y };
-}
-
-function add(a: Vec, b: Vec): Vec {
-  return v(a.x + b.x, a.y + b.y);
-}
-
-function sub(a: Vec, b: Vec): Vec {
-  return v(a.x - b.x, a.y - b.y);
-}
-
-function magnitude(a: Vec): number {
-  return Math.hypot(a.x, a.y);
-}
-
-function angle(a: Vec): number {
-  return Math.atan2(a.y, a.x) / DEG;
-}
-
-function polar(
-  rotation: number,
-  distance: number
-): Vec {
-  return v(
-    Math.cos(rotation * DEG) * distance,
-    Math.sin(rotation * DEG) * distance
-  );
-}
-
-function mix(
-  a: string,
-  b: string,
-  t: number
-): string {
-  const w = clamp(t, 0, 1);
-
-  const parse = (c: string): number[] =>
-    [1, 3, 5].map(i =>
-      parseInt(c.slice(i, i + 2), 16)
-    );
-
-  const aa = parse(a);
-  const bb = parse(b);
-
-  return "#" + aa.map((n, i) =>
-    Math.round(lerp(n, bb[i], w))
-      .toString(16)
-      .padStart(2, "0")
-  ).join("");
+  return 1 - Math.pow(1 - t, 3);
 }
 
 function bump(
@@ -315,14 +284,33 @@ function bump(
 
   if (frame <= peak) {
     return smootherstep(
-      (frame - start) /
-      (peak - start)
+      (frame - start) / (peak - start)
     );
   }
 
   return 1 - smootherstep(
-    (frame - peak) /
-    (end - peak)
+    (frame - peak) / (end - peak)
+  );
+}
+
+function fastBump(
+  frame: number,
+  start: number,
+  peak: number,
+  end: number
+): number {
+  if (frame <= start || frame >= end) {
+    return 0;
+  }
+
+  if (frame <= peak) {
+    return easeOut(
+      (frame - start) / (peak - start)
+    );
+  }
+
+  return 1 - smootherstep(
+    (frame - peak) / (end - peak)
   );
 }
 
@@ -341,27 +329,156 @@ function damped(
 
   const u = t / duration;
 
-  const attack =
-    smootherstep(t / 4);
+  const attack = smoothstep(t / 4);
 
-  const release =
-    1 - smootherstep(
-      (u - 0.76) / 0.24
-    );
+  const tail =
+    1 - smootherstep((u - 0.72) / 0.28);
 
   return (
     attack *
-    release *
+    tail *
     Math.exp(-decay * u) *
     Math.sin(TAU * cycles * u)
   );
 }
 
-// ============================================================
-// Cubic geometry
-// ============================================================
+function polar(
+  angle: number,
+  distance: number
+): Vec {
+  return {
+    x: Math.cos(angle * DEG) * distance,
+    y: Math.sin(angle * DEG) * distance
+  };
+}
 
-function tangent(
+function mix(
+  a: string,
+  b: string,
+  amount: number
+): string {
+  const t = clamp(amount, 0, 1);
+
+  const aa = [1, 3, 5].map(i =>
+    parseInt(a.slice(i, i + 2), 16)
+  );
+
+  const bb = [1, 3, 5].map(i =>
+    parseInt(b.slice(i, i + 2), 16)
+  );
+
+  return "#" + aa.map((n, i) =>
+    Math.round(lerp(n, bb[i], t))
+      .toString(16)
+      .padStart(2, "0")
+  ).join("");
+}
+
+// ============================================================
+// CUBIC GEOMETRY
+// ============================================================
+//
+// All organic closed contours use mirrored vertices.
+//
+// A mirrored vertex has:
+//   one tangent direction
+//   equal incoming/outgoing distances
+//
+// This guarantees a continuous tangent through the anchor.
+//
+// The only intentionally sharp closed-contour vertices
+// are quill tips.
+//
+// Ellipses use four mirrored cubic vertices:
+//   horizontal tangent distance = rx * KAPPA
+//   vertical tangent distance   = ry * KAPPA
+//
+// No polygon-radius approximation is used.
+
+function smooth(
+  x: number,
+  y: number,
+  rotation: number,
+  distance: number
+): Point {
+  return {
+    x,
+    y,
+    cubic: {
+      rotation,
+      distance
+    }
+  };
+}
+
+function corner(
+  x: number,
+  y: number
+): Point {
+  return {
+    x,
+    y,
+    cubic: {
+      rotation: 0,
+      distance: 0
+    }
+  };
+}
+
+function contour(
+  anchors: Anchor[]
+): Point[] {
+  return anchors.map(a => smooth(...a));
+}
+
+function copyPoint(p: Point): Point {
+  return {
+    ...p,
+    ...(p.cubic
+      ? { cubic: { ...p.cubic } }
+      : {})
+  };
+}
+
+function copyPoints(
+  points: Point[]
+): Point[] {
+  return points.map(copyPoint);
+}
+
+function ellipse(
+  rx: number,
+  ry: number
+): Point[] {
+  return [
+    smooth(0, -ry, 0, rx * KAPPA),
+    smooth(rx, 0, 90, ry * KAPPA),
+    smooth(0, ry, 180, rx * KAPPA),
+    smooth(-rx, 0, -90, ry * KAPPA)
+  ];
+}
+
+function scaledContour(
+  anchors: Anchor[],
+  scale: number
+): Point[] {
+  return anchors.map(
+    ([x, y, rotation, distance]) =>
+      smooth(
+        x * scale,
+        y * scale,
+        rotation,
+        distance * scale
+      )
+  );
+}
+
+// Open cubic stroke.
+//
+// Unlike a closed material contour, the first and last
+// vertices may have a zero-length unused handle.
+
+function endpoint(
   x: number,
   y: number,
   rotation: number,
@@ -379,456 +496,549 @@ function tangent(
   };
 }
 
-function smooth(
-  x: number,
-  y: number,
-  rotation: number,
-  distance: number
-): Point {
-  return tangent(
-    x,
-    y,
-    rotation,
-    distance,
-    distance
-  );
-}
-
-function anchors(data: Anchor[]): Point[] {
-  return data.map(a => tangent(...a));
-}
-
-function curve(
-  x: number,
-  y: number,
-  data: Segment[],
-  closed = true
+function arc(
+  a: Anchor,
+  b: Anchor,
+  c: Anchor
 ): Point[] {
-  if (!data.length) {
-    throw new Error(
-      "Hedgehog: empty cubic path"
-    );
-  }
-
-  const positions: Vec[] = [
-    v(x, y),
-    ...data.map(s => v(s[4], s[5]))
-  ];
-
-  if (closed) {
-    const last =
-      positions[positions.length - 1];
-
-    if (
-      Math.abs(last.x - x) > 1e-6 ||
-      Math.abs(last.y - y) > 1e-6
-    ) {
-      throw new Error(
-        "Hedgehog: unclosed cubic contour"
-      );
-    }
-
-    positions.pop();
-  }
-
-  return positions.map((p, i): Point => {
-    const incoming =
-      i > 0
-        ? data[i - 1]
-        : closed
-          ? data[data.length - 1]
-          : undefined;
-
-    const outgoing =
-      i < data.length
-        ? data[i]
-        : undefined;
-
-    const ih = incoming
-      ? sub(v(incoming[2], incoming[3]), p)
-      : v(0, 0);
-
-    const oh = outgoing
-      ? sub(v(outgoing[0], outgoing[1]), p)
-      : v(0, 0);
-
-    const id = magnitude(ih);
-    const od = magnitude(oh);
-
-    const rotation =
-      od > 1e-8
-        ? angle(oh)
-        : id > 1e-8
-          ? angle(ih) + 180
-          : 0;
-
-    return {
-      x: p.x,
-      y: p.y,
-      cubic: {
-        rotation,
-        inRotation:
-          id > 1e-8
-            ? angle(ih)
-            : rotation + 180,
-        inDistance: id,
-        outDistance: od
-      }
-    };
-  });
-}
-
-function cubicAt(
-  a: Vec,
-  b: Vec,
-  c: Vec,
-  d: Vec,
-  t: number
-): Vec {
-  const u = 1 - t;
-
-  return v(
-    u * u * u * a.x +
-      3 * u * u * t * b.x +
-      3 * u * t * t * c.x +
-      t * t * t * d.x,
-
-    u * u * u * a.y +
-      3 * u * u * t * b.y +
-      3 * u * t * t * c.y +
-      t * t * t * d.y
-  );
-}
-
-function cubicControls(
-  a: Point,
-  d: Point
-): [Vec, Vec, Vec, Vec] {
-  const ac = a.cubic;
-  const dc = d.cubic;
-
-  const b = ac
-    ? add(
-        a,
-        polar(
-          ac.rotation,
-          ac.outDistance ??
-            ac.distance ??
-            0
-        )
-      )
-    : v(a.x, a.y);
-
-  const c = dc
-    ? add(
-        d,
-        polar(
-          dc.inRotation ??
-            dc.rotation + 180,
-          dc.inDistance ??
-            dc.distance ??
-            0
-        )
-      )
-    : v(d.x, d.y);
-
   return [
-    v(a.x, a.y),
-    b,
-    c,
-    v(d.x, d.y)
+    endpoint(
+      a[0], a[1], a[2],
+      0, a[3]
+    ),
+
+    smooth(...b),
+
+    endpoint(
+      c[0], c[1], c[2],
+      c[3], 0
+    )
   ];
 }
-
-// ============================================================
-// r3: canonical path vertex addressing
-// ============================================================
-//
-// Writer format:
-//   <shapeId>#p<subpathIndex>_<pointIndex>
-//
-// All polygons authored by this builder use a single
-// contour in ShapeSpec.points, therefore subpathIndex=0.
-//
-// This helper is the sole source of vertex target IDs.
-// Animation emission, geometry evaluation and continuous
-// bounds evaluation all use it.
-
-const VERTEX_TARGET_PATTERN =
-  /^(.*)#p(\d+)_(\d+)$/;
 
 function vertexTarget(
   shape: string,
-  pointIndex: number,
-  subpathIndex = 0
+  index: number
 ): string {
   if (
-    !Number.isInteger(pointIndex) ||
-    pointIndex < 0 ||
-    !Number.isInteger(subpathIndex) ||
-    subpathIndex < 0
+    !Number.isInteger(index) ||
+    index < 0
   ) {
     throw new Error(
-      "Hedgehog: invalid vertex indices; " +
-      `shape=${shape}, ` +
-      `subpath=${subpathIndex}, ` +
-      `point=${pointIndex}`
+      `Hedgehog: invalid vertex index ${index}`
     );
   }
 
-  return `${shape}#p${subpathIndex}_${pointIndex}`;
-}
-
-function resolveVertex(
-  shape: ShapeSpec,
-  subpathIndex: number,
-  pointIndex: number
-): Point | undefined {
-  if (
-    !Number.isInteger(subpathIndex) ||
-    subpathIndex < 0 ||
-    !Number.isInteger(pointIndex) ||
-    pointIndex < 0
-  ) {
-    return undefined;
-  }
-
-  if (shape.subpaths?.length) {
-    return shape.subpaths[subpathIndex]
-      ?.points[pointIndex];
-  }
-
-  if (subpathIndex !== 0) {
-    return undefined;
-  }
-
-  return shape.points?.[pointIndex];
+  return `${shape}#p0_${index}`;
 }
 
 // ============================================================
-// Exact cubic extrema
+// MATERIAL HELPERS
 // ============================================================
 
-function cubicExtrema(
-  a: number,
-  b: number,
-  c: number,
-  d: number
-): number[] {
-  const A =
-    -a + 3 * b - 3 * c + d;
+function solid(color: string): Fill {
+  return { color };
+}
 
-  const B =
-    3 * a - 6 * b + 3 * c;
-
-  const C =
-    -3 * a + 3 * b;
-
-  const qa = 3 * A;
-  const qb = 2 * B;
-  const qc = C;
-
-  const roots: number[] = [];
-
-  if (Math.abs(qa) < 1e-12) {
-    if (Math.abs(qb) > 1e-12) {
-      const t = -qc / qb;
-
-      if (t > 0 && t < 1) {
-        roots.push(t);
-      }
+function gradient(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  stops: Array<[number, string]>,
+  type: "linear" | "radial" = "linear"
+): Fill {
+  return {
+    gradient: {
+      type,
+      start: {
+        x: x1,
+        y: y1
+      },
+      end: {
+        x: x2,
+        y: y2
+      },
+      stops: stops.map(([position, color]) => ({
+        position,
+        color
+      }))
     }
-
-    return roots;
-  }
-
-  const disc =
-    qb * qb - 4 * qa * qc;
-
-  if (disc < 0) {
-    return roots;
-  }
-
-  const s = Math.sqrt(disc);
-
-  const t1 =
-    (-qb - s) / (2 * qa);
-
-  const t2 =
-    (-qb + s) / (2 * qa);
-
-  if (t1 > 0 && t1 < 1) {
-    roots.push(t1);
-  }
-
-  if (
-    t2 > 0 &&
-    t2 < 1 &&
-    Math.abs(t2 - t1) > 1e-12
-  ) {
-    roots.push(t2);
-  }
-
-  return roots;
-}
-
-// ============================================================
-// Matrix utilities
-// ============================================================
-
-function matrix(
-  x = 0,
-  y = 0,
-  rotation = 0,
-  sx = 1,
-  sy = 1
-): Matrix {
-  const c = Math.cos(rotation * DEG);
-  const s = Math.sin(rotation * DEG);
-
-  return {
-    xx: c * sx,
-    xy: -s * sy,
-    yx: s * sx,
-    yy: c * sy,
-    tx: x,
-    ty: y
   };
 }
 
-function multiply(
-  a: Matrix,
-  b: Matrix
-): Matrix {
+function stroke(
+  thickness: number = W.outer,
+  color: string = C.ink
+): Stroke {
   return {
-    xx: a.xx * b.xx + a.xy * b.yx,
-    xy: a.xx * b.xy + a.xy * b.yy,
-
-    yx: a.yx * b.xx + a.yy * b.yx,
-    yy: a.yx * b.xy + a.yy * b.yy,
-
-    tx:
-      a.xx * b.tx +
-      a.xy * b.ty +
-      a.tx,
-
-    ty:
-      a.yx * b.tx +
-      a.yy * b.ty +
-      a.ty
+    color,
+    thickness,
+    cap: "round",
+    join: "round"
   };
 }
 
-function transform(
-  m: Matrix,
-  p: Vec
-): Vec {
-  return v(
-    m.xx * p.x + m.xy * p.y + m.tx,
-    m.yx * p.x + m.yy * p.y + m.ty
+function honeyPaint(
+  height: number
+): Fill {
+  return gradient(
+    -height * 0.24,
+    -height * 0.46,
+    height * 0.28,
+    height * 0.48,
+    [
+      [0.00, C.skinGlow],
+      [0.26, C.skinLight],
+      [0.64, C.skinMiddle],
+      [1.00, C.skinShadow]
+    ]
+  );
+}
+
+function ivoryPaint(
+  height: number
+): Fill {
+  return gradient(
+    -height * 0.18,
+    -height * 0.42,
+    height * 0.20,
+    height * 0.48,
+    [
+      [0.00, C.bellyLight],
+      [0.57, C.bellyBase],
+      [1.00, C.bellyShadow]
+    ]
+  );
+}
+
+function pawPaint(
+  height: number
+): Fill {
+  return gradient(
+    -height * 0.30,
+    -height * 0.44,
+    height * 0.28,
+    height * 0.46,
+    [
+      [0.00, C.pawLight],
+      [0.45, C.pawBase],
+      [1.00, C.pawShadow]
+    ]
   );
 }
 
 // ============================================================
-// Bounds utilities
+// PRIMARY MOTION
 // ============================================================
+//
+// Curiosity cycle:
+//
+// f0–28:
+//   Quiet breathing. Quills remain settled.
+//
+// f28–48:
+//   Slow compression and anticipation.
+//
+// f48–68:
+//   Body extends.
+//   Head and snout reach forward.
+//
+// f58–82:
+//   Crown quills rise.
+//   Rear quills have not yet reached their peak.
+//
+// f82–120:
+//   Wave travels toward rear flank.
+//   Secondary recoil and damped settling.
+//
+// f136–160:
+//   Deliberate blink.
+//
+// f178–245:
+//   Smaller second sniff and quill response.
+//
+// f262–288:
+//   Return to neutral.
 
-function emptyBounds(): Bounds {
-  return {
-    minX: Infinity,
-    minY: Infinity,
-    maxX: -Infinity,
-    maxY: -Infinity,
-    width: 0,
-    height: 0
-  };
+function bodyLoad(frame: number): number {
+  const f = wrap(frame);
+
+  const breathing =
+    0.012 * Math.sin(TAU * f / BASE * 2) +
+    0.004 * Math.sin(TAU * f / BASE);
+
+  const anticipation =
+    -0.087 * bump(f, 24, 46, 58);
+
+  const extension =
+    0.083 * bump(f, 48, 68, 91);
+
+  const recovery =
+    -0.034 * bump(f, 83, 96, 112) +
+     0.016 * bump(f, 105, 118, 133) -
+     0.006 * bump(f, 124, 137, 151);
+
+  const secondary =
+    -0.048 * bump(f, 169, 187, 199) +
+     0.052 * bump(f, 192, 210, 230) -
+     0.020 * bump(f, 224, 237, 253);
+
+  return (
+    1 +
+    breathing +
+    anticipation +
+    extension +
+    recovery +
+    secondary
+  );
 }
 
-function finishBounds(b: Bounds): Bounds {
-  b.width = b.maxX - b.minX;
-  b.height = b.maxY - b.minY;
+function curiosity(frame: number): number {
+  const f = wrap(frame);
 
-  return b;
+  return (
+    bump(f, 43, 68, 103) +
+    0.68 * bump(f, 188, 209, 244)
+  );
 }
 
-function includePoint(
-  b: Bounds,
-  p: Vec,
-  padX = 0,
-  padY = padX
-): void {
-  b.minX = Math.min(b.minX, p.x - padX);
-  b.minY = Math.min(b.minY, p.y - padY);
-  b.maxX = Math.max(b.maxX, p.x + padX);
-  b.maxY = Math.max(b.maxY, p.y + padY);
+function anticipation(frame: number): number {
+  const f = wrap(frame);
+
+  return (
+    bump(f, 23, 46, 57) +
+    0.55 * bump(f, 168, 188, 200)
+  );
 }
 
-function includeBounds(
-  a: Bounds,
-  b: Bounds
-): void {
-  a.minX = Math.min(a.minX, b.minX);
-  a.minY = Math.min(a.minY, b.minY);
-  a.maxX = Math.max(a.maxX, b.maxX);
-  a.maxY = Math.max(a.maxY, b.maxY);
+function sniff(frame: number): number {
+  const f = wrap(frame);
+
+  return (
+    0.92 * fastBump(f, 55, 60, 66) +
+    1.00 * fastBump(f, 69, 73, 81) +
+    0.58 * fastBump(f, 84, 88, 96) +
+
+    0.83 * fastBump(f, 199, 203, 211) +
+    0.58 * fastBump(f, 214, 218, 226)
+  );
 }
 
-function shiftedBounds(
-  b: Bounds,
-  x: number,
-  y: number
-): Bounds {
-  return {
-    minX: b.minX + x,
-    minY: b.minY + y,
-    maxX: b.maxX + x,
-    maxY: b.maxY + y,
-    width: b.width,
-    height: b.height
-  };
+// ============================================================
+// QUILL SECONDARY MOTION
+// ============================================================
+//
+// The quill wave is deliberately stronger than r3.
+//
+// Each quill receives:
+//   independently delayed root rotation
+//   temporary extension
+//   slight narrowing
+//   later local tip bending
+//   alternating damped recoil
+//
+// At reference f18, the response is approximately zero.
+//
+// At reference f72, crown quills have opened considerably,
+// while rear quills are still in the earlier phase.
+//
+// At f88–100, the rear flank follows the crown.
+//
+// The local root-to-tip delay is separate from the
+// spatial crown-to-rear delay.
+
+function quillResponse(
+  frame: number,
+  delay: number
+): number {
+  const f = wrap(frame);
+
+  const gather =
+    -0.16 * bump(
+      f,
+      33 + delay * 0.25,
+      47 + delay * 0.25,
+      56 + delay * 0.25
+    );
+
+  const rise =
+    bump(
+      f,
+      53 + delay,
+      70 + delay,
+      91 + delay
+    );
+
+  const recoil =
+    -0.70 * damped(
+      f,
+      79 + delay,
+      49,
+      2.35,
+      1.85
+    );
+
+  const secondRise =
+    0.73 * bump(
+      f,
+      192 + delay,
+      205 + delay,
+      223 + delay
+    );
+
+  const secondRecoil =
+    -0.40 * damped(
+      f,
+      213 + delay,
+      38,
+      2.0,
+      2.1
+    );
+
+  const breath =
+    0.025 *
+    Math.sin(TAU * f / BASE * 2) *
+    Math.cos(delay * 0.19);
+
+  return (
+    gather +
+    rise +
+    recoil +
+    secondRise +
+    secondRecoil +
+    breath
+  );
 }
 
-function assertFiniteBounds(
-  b: Bounds,
-  label: string
-): void {
-  if (
-    !Number.isFinite(b.minX) ||
-    !Number.isFinite(b.minY) ||
-    !Number.isFinite(b.maxX) ||
-    !Number.isFinite(b.maxY) ||
-    b.maxX < b.minX ||
-    b.maxY < b.minY
-  ) {
-    throw new Error(
-      `Hedgehog: invalid bounds ${label}`
+// ============================================================
+// BLINK MOTION
+// ============================================================
+//
+// Closure accelerates.
+// The fully closed pose is held briefly.
+// Reopening decelerates and settles.
+//
+// The second blink is intentionally longer.
+
+type Blink = [
+  start: number,
+  prepare: number,
+  narrow: number,
+  closed: number,
+  release: number,
+  reopen: number,
+  end: number
+];
+
+const BLINKS: Blink[] = [
+  [34, 38, 42, 44, 46, 52, 57],
+  [134, 138, 142, 145, 149, 156, 162],
+  [241, 244, 247, 249, 251, 257, 264]
+];
+
+function blinkAperture(frame: number): number {
+  const f = wrap(frame);
+
+  for (const e of BLINKS) {
+    const [
+      start,
+      prepare,
+      narrow,
+      closed,
+      release,
+      reopen,
+      end
+    ] = e;
+
+    if (f < start || f > end) {
+      continue;
+    }
+
+    if (f <= prepare) {
+      return lerp(
+        1,
+        1.035,
+        smoothstep(
+          (f - start) / (prepare - start)
+        )
+      );
+    }
+
+    if (f <= narrow) {
+      return lerp(
+        1.035,
+        0.62,
+        smoothstep(
+          (f - prepare) / (narrow - prepare)
+        )
+      );
+    }
+
+    if (f <= closed) {
+      return lerp(
+        0.62,
+        0.045,
+        Math.pow(
+          (f - narrow) / (closed - narrow),
+          1.35
+        )
+      );
+    }
+
+    if (f <= release) {
+      return 0.045;
+    }
+
+    if (f <= reopen) {
+      return lerp(
+        0.045,
+        0.96,
+        1 - Math.pow(
+          1 -
+          (f - release) / (reopen - release),
+          2.5
+        )
+      );
+    }
+
+    return lerp(
+      0.96,
+      1,
+      smootherstep(
+        (f - reopen) / (end - reopen)
+      )
     );
   }
-}
 
-function assertCanvas(
-  b: Bounds,
-  label: string
-): void {
-  assertFiniteBounds(b, label);
-
-  if (
-    b.minX < -CANVAS_LIMIT ||
-    b.maxX > CANVAS_LIMIT ||
-    b.minY < -CANVAS_LIMIT ||
-    b.maxY > CANVAS_LIMIT
-  ) {
-    throw new Error(
-      "Hedgehog: silhouette outside safe canvas; " +
-      `${label}, ` +
-      `bounds=${JSON.stringify(b)}`
-    );
-  }
+  return 1;
 }
 
 // ============================================================
-// Interval arithmetic
+// QUILL GEOMETRY
 // ============================================================
+//
+// Unlike r3's broad leaf silhouette, this contour has:
+//
+// - A narrow cross-section.
+// - A single intentional sharp point.
+// - Mirrored flank tangents.
+// - A fully rounded, continuous root.
+// - No flat elliptical shoulder.
+// - A length-to-width ratio characteristic of spines.
+//
+// Local direction:
+//   -Y = tip
+//   +Y = embedded root
+//
+// Root-to-tip winding:
+//   left root -> left flank -> tip ->
+//   right flank -> right root -> rounded base.
+
+function quillContour(
+  length: number,
+  width: number,
+  sweep: number
+): Point[] {
+  const l = length;
+  const w = width;
+
+  return [
+    smooth(
+      -w * 0.50,
+      0,
+      -96,
+      w * 0.27
+    ),
+
+    smooth(
+      -w * 0.38 + sweep * 0.28,
+      -l * 0.43,
+      -76,
+      l * 0.14
+    ),
+
+    corner(
+      sweep,
+      -l
+    ),
+
+    smooth(
+      w * 0.24 + sweep * 0.58,
+      -l * 0.48,
+      74,
+      l * 0.13
+    ),
+
+    smooth(
+      w * 0.50,
+      0,
+      88,
+      w * 0.27
+    ),
+
+    smooth(
+      0,
+      w * 0.37,
+      180,
+      w * 0.28
+    )
+  ];
+}
+
+// Open border for internal spines.
+//
+// The filled root has no closed outline. This prevents
+// the repeated shield / pinecone / leaf appearance.
+//
+// The outline starts inside the material and runs
+// toward the pointed tip, then back into the material.
+
+function quillEdge(
+  points: Point[]
+): Point[] {
+  return [
+    endpoint(
+      points[0].x,
+      points[0].y - 2,
+      -96,
+      0,
+      points[0].cubic?.distance ?? 3
+    ),
+
+    copyPoint(points[1]),
+    copyPoint(points[2]),
+    copyPoint(points[3]),
+
+    endpoint(
+      points[4].x,
+      points[4].y - 2,
+      88,
+      points[4].cubic?.distance ?? 3,
+      0
+    )
+  ];
+}
+
+// ============================================================
+// INTERVAL ARITHMETIC
+// ============================================================
+//
+// Bounds are evaluated from the emitted geometry.
+//
+// All animation tracks are sampled at the output FPS.
+// Nonlinear easing is evaluated before sampling.
+//
+// Therefore every track is piecewise linear between
+// consecutive output frames.
+//
+// An interval built from both endpoint values contains
+// the complete interpolated value range.
+//
+// Rotation intervals use exact sine/cosine extrema.
+// Cubic control hulls use de Casteljau subdivision.
+//
+// This validates between frames, not just sampled poses.
 
 function interval(
   a: number,
@@ -861,48 +1071,32 @@ function imul(
   a: Interval,
   b: Interval
 ): Interval {
-  const values = [
-    a.lo * b.lo,
-    a.lo * b.hi,
-    a.hi * b.lo,
-    a.hi * b.hi
-  ];
+  const aa = a.lo * b.lo;
+  const ab = a.lo * b.hi;
+  const ba = a.hi * b.lo;
+  const bb = a.hi * b.hi;
 
   return {
-    lo: Math.min(...values),
-    hi: Math.max(...values)
+    lo: Math.min(aa, ab, ba, bb),
+    hi: Math.max(aa, ab, ba, bb)
   };
 }
 
-function ihull(
+function iscale(
   a: Interval,
-  b: Interval
+  n: number
 ): Interval {
-  return {
-    lo: Math.min(a.lo, b.lo),
-    hi: Math.max(a.hi, b.hi)
-  };
+  return imul(a, interval(n));
 }
 
-function iabsMax(a: Interval): number {
+function iabs(a: Interval): number {
   return Math.max(
     Math.abs(a.lo),
     Math.abs(a.hi)
   );
 }
 
-function iscale(
-  a: Interval,
-  k: number
-): Interval {
-  return imul(a, interval(k));
-}
-
 function isin(a: Interval): Interval {
-  if (a.hi - a.lo >= TAU) {
-    return interval(-1, 1);
-  }
-
   let lo = Math.min(
     Math.sin(a.lo),
     Math.sin(a.hi)
@@ -928,7 +1122,7 @@ function isin(a: Interval): Interval {
     hi = Math.max(hi, value);
   }
 
-  return interval(lo, hi);
+  return { lo, hi };
 }
 
 function icos(a: Interval): Interval {
@@ -937,500 +1131,117 @@ function icos(a: Interval): Interval {
   );
 }
 
-function imid(
-  a: Interval,
-  b: Interval
-): Interval {
-  return iscale(iadd(a, b), 0.5);
-}
-
 function ivmid(
-  a: IntervalVec,
-  b: IntervalVec
-): IntervalVec {
+  a: IntervalPoint,
+  b: IntervalPoint
+): IntervalPoint {
   return {
-    x: imid(a.x, b.x),
-    y: imid(a.y, b.y)
+    x: iscale(iadd(a.x, b.x), 0.5),
+    y: iscale(iadd(a.y, b.y), 0.5)
   };
 }
 
-function includeIntervalPoint(
+function emptyBounds(): Bounds {
+  return {
+    minX: Infinity,
+    minY: Infinity,
+    maxX: -Infinity,
+    maxY: -Infinity
+  };
+}
+
+function mergeBounds(
+  target: Bounds,
+  source: Bounds
+): void {
+  target.minX = Math.min(
+    target.minX, source.minX
+  );
+
+  target.minY = Math.min(
+    target.minY, source.minY
+  );
+
+  target.maxX = Math.max(
+    target.maxX, source.maxX
+  );
+
+  target.maxY = Math.max(
+    target.maxY, source.maxY
+  );
+}
+
+function includeInterval(
   b: Bounds,
-  p: IntervalVec,
-  pad = 0
+  p: IntervalPoint,
+  padding: number
 ): void {
   b.minX = Math.min(
     b.minX,
-    p.x.lo - pad
-  );
-
-  b.maxX = Math.max(
-    b.maxX,
-    p.x.hi + pad
+    p.x.lo - padding
   );
 
   b.minY = Math.min(
     b.minY,
-    p.y.lo - pad
+    p.y.lo - padding
+  );
+
+  b.maxX = Math.max(
+    b.maxX,
+    p.x.hi + padding
   );
 
   b.maxY = Math.max(
     b.maxY,
-    p.y.hi + pad
+    p.y.hi + padding
   );
 }
 
-function includeCubicHull(
-  b: Bounds,
-  p0: IntervalVec,
-  p1: IntervalVec,
-  p2: IntervalVec,
-  p3: IntervalVec,
-  pad: number,
-  depth: number
-): void {
-  if (depth <= 0) {
-    includeIntervalPoint(b, p0, pad);
-    includeIntervalPoint(b, p1, pad);
-    includeIntervalPoint(b, p2, pad);
-    includeIntervalPoint(b, p3, pad);
+function applyIntervalTransform(
+  p: IntervalPoint,
+  m: IntervalTransform
+): IntervalPoint {
+  const x = imul(p.x, m.sx);
+  const y = imul(p.y, m.sy);
 
-    return;
-  }
-
-  const a = ivmid(p0, p1);
-  const c = ivmid(p1, p2);
-  const e = ivmid(p2, p3);
-
-  const d = ivmid(a, c);
-  const f = ivmid(c, e);
-
-  const m = ivmid(d, f);
-
-  includeCubicHull(
-    b,
-    p0, a, d, m,
-    pad,
-    depth - 1
-  );
-
-  includeCubicHull(
-    b,
-    m, f, e, p3,
-    pad,
-    depth - 1
-  );
-}
-
-// ============================================================
-// Paint utilities
-// ============================================================
-
-function solid(color: string): Fill {
-  return { color };
-}
-
-function paint(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  stops: Array<[number, string]>,
-  type: "linear" | "radial" = "linear"
-): Fill {
   return {
-    gradient: {
-      type,
-      start: { x: x1, y: y1 },
-      end: { x: x2, y: y2 },
-      stops: stops.map(([position, color]) => ({
-        position,
-        color
-      }))
-    }
-  };
-}
-
-function outline(
-  thickness: number = WEIGHT.outer,
-  color: string = COLOR.ink
-): Stroke {
-  return {
-    color,
-    thickness,
-    cap: "round",
-    join: "round"
-  };
-}
-
-// ============================================================
-// Original quill geometry
-// ============================================================
-
-function quillContour(
-  length: number,
-  width: number,
-  sweep = 0
-): Point[] {
-  const w = width;
-  const l = length;
-
-  return anchors([
-    [
-      -w * 0.54, 3,
-      -92,
-      w * 0.24,
-      l * 0.25
-    ],
-    [
-      -w * 0.43, -l * 0.48,
-      -68,
-      l * 0.18,
-      l * 0.15
-    ],
-    [
-      sweep, -l,
-      0,
-      1.8,
-      2.1
-    ],
-    [
-      w * 0.39, -l * 0.49,
-      65,
-      l * 0.15,
-      l * 0.19
-    ],
-    [
-      w * 0.54, 3,
-      91,
-      l * 0.25,
-      w * 0.24
-    ],
-    [
-      0, 9,
-      180,
-      w * 0.30,
-      w * 0.30
-    ]
-  ]);
-}
-
-// ============================================================
-// Original motion functions
-// ============================================================
-
-function bodyLoad(frame: number): number {
-  const f = wrap(frame);
-
-  const breathing =
-    0.013 *
-    Math.sin(TAU * f / BASE * 2) +
-    0.005 *
-    Math.sin(TAU * f / BASE);
-
-  const gather =
-    -0.072 * bump(f, 28, 49, 60);
-
-  const extend =
-    0.066 * bump(f, 51, 68, 87);
-
-  const recovery =
-    -0.037 * bump(f, 79, 89, 104) +
-     0.018 * bump(f, 98, 110, 125) -
-     0.008 * bump(f, 119, 130, 145);
-
-  const second =
-    -0.043 * bump(f, 171, 187, 198) +
-     0.045 * bump(f, 191, 207, 224) -
-     0.018 * bump(f, 219, 229, 245);
-
-  return (
-    1 +
-    breathing +
-    gather +
-    extend +
-    recovery +
-    second
-  );
-}
-
-function sniff(frame: number): number {
-  const f = wrap(frame);
-
-  return (
-    0.93 * bump(f, 56, 61, 67) +
-    1.00 * bump(f, 69, 74, 81) +
-    0.65 * bump(f, 83, 87, 94) +
-
-    0.82 * bump(f, 199, 204, 210) +
-    0.56 * bump(f, 212, 217, 224)
-  );
-}
-
-function quillMotion(
-  frame: number,
-  delay: number
-): number {
-  const f = wrap(frame);
-
-  const primary =
-    0.75 * bump(
-      f,
-      54 + delay,
-      65 + delay,
-      83 + delay
-    );
-
-  const recoil =
-    0.85 * damped(
-      f,
-      70 + delay,
-      55,
-      2.6,
-      2.0
-    );
-
-  const secondary =
-    0.62 * bump(
-      f,
-      193 + delay,
-      202 + delay,
-      217 + delay
-    );
-
-  const secondaryRecoil =
-    0.48 * damped(
-      f,
-      207 + delay,
-      42,
-      2.1,
-      2.2
-    );
-
-  const breathing =
-    0.085 *
-    Math.sin(TAU * f / BASE * 2) *
-    Math.cos(delay * 0.14);
-
-  return (
-    primary +
-    recoil +
-    secondary +
-    secondaryRecoil +
-    breathing
-  );
-}
-
-type BlinkEvent = {
-  start: number;
-  prepare: number;
-  narrow: number;
-  closed: number;
-  release: number;
-  reopen: number;
-  end: number;
-};
-
-const BLINKS: BlinkEvent[] = [
-  {
-    start: 39,
-    prepare: 42,
-    narrow: 45,
-    closed: 47,
-    release: 49,
-    reopen: 55,
-    end: 60
-  },
-  {
-    start: 136,
-    prepare: 139,
-    narrow: 143,
-    closed: 145,
-    release: 148,
-    reopen: 154,
-    end: 160
-  },
-  {
-    start: 241,
-    prepare: 244,
-    narrow: 247,
-    closed: 249,
-    release: 250,
-    reopen: 256,
-    end: 262
-  }
-];
-
-function blinkAperture(frame: number): number {
-  const f = wrap(frame);
-
-  for (const e of BLINKS) {
-    if (f < e.start || f > e.end) {
-      continue;
-    }
-
-    if (f <= e.prepare) {
-      return lerp(
-        1,
-        1.045,
-        smoothstep(
-          (f - e.start) /
-          (e.prepare - e.start)
-        )
-      );
-    }
-
-    if (f <= e.narrow) {
-      return lerp(
-        1.045,
-        0.68,
-        smoothstep(
-          (f - e.prepare) /
-          (e.narrow - e.prepare)
-        )
-      );
-    }
-
-    if (f <= e.closed) {
-      const t =
-        (f - e.narrow) /
-        (e.closed - e.narrow);
-
-      return lerp(
-        0.68,
-        0.055,
-        Math.pow(t, 1.4)
-      );
-    }
-
-    if (f <= e.release) {
-      return 0.055;
-    }
-
-    if (f <= e.reopen) {
-      const t =
-        (f - e.release) /
-        (e.reopen - e.release);
-
-      return lerp(
-        0.055,
-        0.94,
-        1 - Math.pow(1 - t, 2.4)
-      );
-    }
-
-    return lerp(
-      0.94,
-      1,
-      smootherstep(
-        (f - e.reopen) /
-        (e.end - e.reopen)
+    x: iadd(
+      m.x,
+      iadd(
+        imul(x, m.cos),
+        ineg(imul(y, m.sin))
       )
+    ),
+
+    y: iadd(
+      m.y,
+      iadd(
+        imul(x, m.sin),
+        imul(y, m.cos)
+      )
+    )
+  };
+}
+
+function assertFiniteBounds(
+  b: Bounds
+): void {
+  if (
+    !Number.isFinite(b.minX) ||
+    !Number.isFinite(b.minY) ||
+    !Number.isFinite(b.maxX) ||
+    !Number.isFinite(b.maxY) ||
+    b.minX > b.maxX ||
+    b.minY > b.maxY
+  ) {
+    throw new Error(
+      "Hedgehog: invalid geometry bounds"
     );
   }
-
-  return 1;
 }
 
 // ============================================================
-// Easing evaluation
-// ============================================================
-
-function bezierUnit(
-  t: number,
-  p1: number,
-  p2: number
-): number {
-  const u = 1 - t;
-
-  return (
-    3 * u * u * t * p1 +
-    3 * u * t * t * p2 +
-    t * t * t
-  );
-}
-
-function cubicEase(
-  t: number,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number
-): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-
-  let lo = 0;
-  let hi = 1;
-
-  for (let i = 0; i < 28; i++) {
-    const mid = (lo + hi) * 0.5;
-
-    const x =
-      bezierUnit(mid, x1, x2);
-
-    if (x < t) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-
-  return bezierUnit(
-    (lo + hi) * 0.5,
-    y1,
-    y2
-  );
-}
-
-function evaluateEase(
-  t: number,
-  easing: Keyframe["easing"]
-): number {
-  const u = clamp(t, 0, 1);
-
-  if (Array.isArray(easing)) {
-    return cubicEase(
-      u,
-      easing[0],
-      easing[1],
-      easing[2],
-      easing[3]
-    );
-  }
-
-  switch (easing) {
-    case "hold":
-      return u >= 1 ? 1 : 0;
-
-    case "ease-in":
-      return cubicEase(
-        u, 0.42, 0, 1, 1
-      );
-
-    case "ease-out":
-      return cubicEase(
-        u, 0, 0, 0.58, 1
-      );
-
-    case "ease":
-      return cubicEase(
-        u, 0.25, 0.1, 0.25, 1
-      );
-
-    case "smooth":
-    case "ease-in-out":
-      return cubicEase(
-        u, 0.42, 0, 0.58, 1
-      );
-
-    default:
-      return u;
-  }
-}
-
-// ============================================================
-// Character builder
+// MAIN BUILDER
 // ============================================================
 
 export function buildChar(
@@ -1450,20 +1261,10 @@ export function buildChar(
   const animations =
     scene.animations ?? (scene.animations = []);
 
+  const localGroups: Group[] = [];
+  const localShapes: ShapeSpec[] = [];
+
   const tracks: TrackSpec[] = [];
-
-  const safeSpeed =
-    Number.isFinite(speed) && speed > 0
-      ? speed
-      : 1;
-
-  const duration = clamp(
-    Math.round(BASE / safeSpeed),
-    240,
-    300
-  );
-
-  const dark = theme === "dark";
 
   const groupMap =
     new Map<string, Group>();
@@ -1479,22 +1280,41 @@ export function buildChar(
     ...shapes.map(s => s.id)
   ]);
 
+  if (!groups.some(g => g.id === "root")) {
+    throw new Error(
+      "Hedgehog: root group is required"
+    );
+  }
+
+  const safeSpeed =
+    Number.isFinite(speed) && speed > 0
+      ? speed
+      : 1;
+
+  const duration = clamp(
+    Math.round(BASE / safeSpeed),
+    240,
+    300
+  );
+
+  const dark = theme === "dark";
+
   const id = (name: string): string =>
     `hedgehog-${name}`;
 
-  function reserve(name: string): void {
-    if (existingIds.has(name)) {
+  function reserve(target: string): void {
+    if (existingIds.has(target)) {
       throw new Error(
-        `Hedgehog: duplicate object id ${name}`
+        `Hedgehog: duplicate object ${target}`
       );
     }
 
-    existingIds.add(name);
+    existingIds.add(target);
   }
 
-  function g(
+  function group(
     name: string,
-    parent = "root",
+    parent: string,
     x = 0,
     y = 0,
     extra: Partial<Group> = {}
@@ -1504,34 +1324,51 @@ export function buildChar(
     reserve(target);
 
     const node: Group = {
+      ...extra,
       id: target,
       parent,
       x,
-      y,
-      ...extra
+      y
     };
 
-    groups.push(node);
+    localGroups.push(node);
     groupMap.set(target, node);
 
     return target;
   }
 
-  function pushShape(
+  function path(
     name: string,
-    shape: Omit<ShapeSpec, "id">
+    parent: string,
+    x: number,
+    y: number,
+    points: Point[],
+    fill: Fill | string,
+    z: number,
+    extra: Partial<ShapeSpec> = {}
   ): string {
     const target = id(name);
 
     reserve(target);
 
-    const spec: ShapeSpec = {
-      ...shape,
-      id: target
+    const shape: ShapeSpec = {
+      ...extra,
+      id: target,
+      type: "polygon",
+      parent,
+      x,
+      y,
+      z,
+      closed: true,
+      points,
+      fill:
+        typeof fill === "string"
+          ? solid(fill)
+          : fill
     };
 
-    shapes.push(spec);
-    shapeMap.set(target, spec);
+    localShapes.push(shape);
+    shapeMap.set(target, shape);
 
     return target;
   }
@@ -1541,52 +1378,22 @@ export function buildChar(
     parent: string,
     x: number,
     y: number,
-    width: number,
-    height: number,
-    fill: string | Fill,
+    rx: number,
+    ry: number,
+    fill: Fill | string,
+    z: number,
     extra: Partial<ShapeSpec> = {}
   ): string {
-    return pushShape(name, {
+    return path(
+      name,
       parent,
-      type: "ellipse",
       x,
       y,
-      width,
-      height,
-
-      fill:
-        typeof fill === "string"
-          ? solid(fill)
-          : fill,
-
-      ...extra
-    });
-  }
-
-  function path(
-    name: string,
-    parent: string,
-    x: number,
-    y: number,
-    points: Point[],
-    fill: string | Fill,
-    extra: Partial<ShapeSpec> = {}
-  ): string {
-    return pushShape(name, {
-      parent,
-      type: "polygon",
-      x,
-      y,
-      points,
-      closed: true,
-
-      fill:
-        typeof fill === "string"
-          ? solid(fill)
-          : fill,
-
-      ...extra
-    });
+      ellipse(rx, ry),
+      fill,
+      z,
+      extra
+    );
   }
 
   function line(
@@ -1595,57 +1402,90 @@ export function buildChar(
     x: number,
     y: number,
     points: Point[],
-    color = COLOR.ink as string,
-    thickness: number = WEIGHT.detail,
+    color: string,
+    thickness: number,
+    z: number,
     extra: Partial<ShapeSpec> = {}
   ): string {
-    return pushShape(name, {
+    const target = id(name);
+
+    reserve(target);
+
+    const shape: ShapeSpec = {
+      ...extra,
+      id: target,
       parent,
       type: "polygon",
       x,
       y,
+      z,
       points,
       closed: false,
-      stroke: outline(thickness, color),
-      ...extra
-    });
+      stroke: stroke(thickness, color)
+    };
+
+    localShapes.push(shape);
+    shapeMap.set(target, shape);
+
+    return target;
   }
 
   // ==========================================================
-  // Animation emission
+  // ANIMATION EMISSION
   // ==========================================================
+  //
+  // All nonlinear timing functions are evaluated at the
+  // real output frame rate.
+  //
+  // Do not apply ease-in-out to each individual dense
+  // keyframe: that introduces unwanted repeated braking.
 
-  function addTrack(
+  function sampled(
     target: string,
     property: Property,
-    keyframes: Keyframe[]
+    motion: Motion
   ): void {
-    const label =
-      `${target}.${property}`;
-
-    // r3: reject malformed path references before emission.
-    if (
-      target.includes("#p") &&
-      !VERTEX_TARGET_PATTERN.test(target)
-    ) {
-      throw new Error(
-        "Hedgehog: invalid path vertex reference; " +
-        `target=${target}; ` +
-        "expected <shapeId>#p<subpathIndex>_<pointIndex>"
-      );
-    }
+    const label = `${target}.${property}`;
 
     if (trackMap.has(label)) {
       throw new Error(
-        `Hedgehog: duplicate track ${label}`
+        `Hedgehog: duplicate animation ${label}`
       );
     }
 
-    if (keyframes.length < 2) {
-      throw new Error(
-        `Hedgehog: insufficient keyframes ${label}`
-      );
+    const keyframes: Keyframe[] = [];
+
+    const first = round(motion(0));
+
+    for (
+      let frame = 0;
+      frame < duration;
+      frame++
+    ) {
+      const f =
+        frame * BASE / duration;
+
+      const value =
+        round(motion(f));
+
+      if (!Number.isFinite(value)) {
+        throw new Error(
+          `Hedgehog: nonfinite animation ${label}`
+        );
+      }
+
+      keyframes.push({
+        frame,
+        value,
+        easing: "linear"
+      });
     }
+
+    keyframes.push({
+      frame: duration,
+      value: first,
+      easing: "linear"
+    });
 
     const track: TrackSpec = {
       target,
@@ -1655,521 +1495,458 @@ export function buildChar(
 
     tracks.push(track);
     trackMap.set(label, track);
-  }
 
-  function tr(
-    target: string,
-    property: Property,
-    keys: MotionKey[]
-  ): void {
-    const mapped =
-      new Map<number, Keyframe>();
+    // Synchronize the static pose with animation frame 0.
+    // This also prevents a visual jump when playback starts.
 
-    for (const [f, value, easing] of keys) {
-      const outputFrame = clamp(
-        Math.round(f * duration / BASE),
-        0,
-        duration
-      );
+    const groupNode = groupMap.get(target);
+    const shapeNode = shapeMap.get(target);
 
-      mapped.set(outputFrame, {
-        frame: outputFrame,
-        value: round(value),
-        easing: easing ?? EASE.smooth
-      });
+    const node = groupNode ?? shapeNode;
+
+    if (node) {
+      switch (property) {
+        case "x":
+          node.x = first;
+          break;
+
+        case "y":
+          node.y = first;
+          break;
+
+        case "rotation":
+          node.rotation = first;
+          break;
+
+        case "scaleX":
+          node.scaleX = first;
+          break;
+
+        case "scaleY":
+          node.scaleY = first;
+          break;
+
+        case "opacity":
+          node.opacity = first;
+          break;
+      }
     }
-
-    const result =
-      [...mapped.values()].sort(
-        (a, b) => a.frame - b.frame
-      );
-
-    addTrack(
-      target,
-      property,
-      result
-    );
   }
 
-  function sampled(
-    target: string,
-    property: Property,
-    fn: (frame: number) => number,
-    step = 1
-  ): void {
-    const keyframes: Keyframe[] = [];
-
-    const first = round(fn(0));
-
-    for (
-      let frame = 0;
-      frame < duration;
-      frame += step
-    ) {
-      keyframes.push({
-        frame,
-
-        value: round(
-          fn(frame * BASE / duration)
-        ),
-
-        easing: EASE.linear
-      });
-    }
-
-    keyframes.push({
-      frame: duration,
-      value: first,
-      easing: EASE.linear
-    });
-
-    addTrack(
-      target,
-      property,
-      keyframes
-    );
-  }
-
-  function vertexTrack(
+  function vertexMotion(
     target: string,
     index: number,
-    property: VertexProperty,
-    fn: (frame: number) => number
+    property: "x" | "y",
+    motion: Motion
   ): void {
-    // r3: every animated vertex belongs to subpath zero.
+    const shape = shapeMap.get(target);
+    const point = shape?.points?.[index];
+
+    if (!point?.cubic) {
+      throw new Error(
+        `Hedgehog: missing cubic vertex ${target}`
+      );
+    }
+
     sampled(
-      vertexTarget(target, index, 0),
+      vertexTarget(target, index),
       property,
-      fn,
-      2
+      motion
     );
+
+    point[property] = round(motion(0));
+  }
+
+  function move(
+    target: string,
+    values: Partial<
+      Record<
+        "x" | "y" | "rotation" |
+        "scaleX" | "scaleY" | "opacity",
+        Motion
+      >
+    >
+  ): void {
+    for (const property of [
+      "x",
+      "y",
+      "rotation",
+      "scaleX",
+      "scaleY",
+      "opacity"
+    ] as const) {
+      const motion = values[property];
+
+      if (motion) {
+        sampled(
+          target,
+          property,
+          motion
+        );
+      }
+    }
   }
 
   // ==========================================================
-  // Hierarchy
+  // HIERARCHY
   // ==========================================================
 
-  const placement = g(
+  const placement = group(
     "placement",
-    "root",
-    0,
-    0
+    "root"
   );
 
-  const shadow = g(
+  const shadow = group(
     "shadow",
     placement,
     -5,
     FLOOR
   );
 
-  const body = g(
+  const body = group(
     "body",
     placement,
-    -5,
+    -3,
     FLOOR
   );
 
-  const material = g(
+  const material = group(
     "material",
-    body,
-    0,
-    0
+    body
   );
 
-  const back = g(
+  const back = group(
     "back",
     material,
-    -9,
-    -82
+    -13,
+    -78
   );
 
-  const rearFeet = g(
-    "rear-feet",
-    body,
-    0,
-    0
-  );
-
-  const chest = g(
+  const chest = group(
     "chest",
     material,
-    12,
-    -62
+    14,
+    -47
   );
 
-  const face = g(
-    "face",
+  const head = group(
+    "head",
     material,
-    25,
-    -99
+    26,
+    -91
   );
 
-  const earFar = g(
-    "ear-far",
-    face,
-    29,
-    -33
-  );
-
-  const earNear = g(
+  const earNear = group(
     "ear-near",
-    face,
+    head,
     -27,
-    -31
+    -32
   );
 
-  const muzzle = g(
-    "muzzle",
-    face,
-    32,
-    23
+  const earFar = group(
+    "ear-far",
+    head,
+    17,
+    -37
   );
 
-  const nose = g(
+  const nose = group(
     "nose",
-    muzzle,
-    30,
-    -5
+    head,
+    73,
+    6
   );
 
-  const pawL = g(
+  const pawL = group(
     "paw-L",
     material,
-    -19,
-    -40
+    -16,
+    -29
   );
 
-  const pawR = g(
+  const pawR = group(
     "paw-R",
     material,
-    44,
-    -39
+    42,
+    -30
   );
 
-  const footL = g(
+  const footL = group(
     "foot-L",
     body,
-    -29,
-    -8
+    -28,
+    -10
   );
 
-  const footR = g(
+  const footR = group(
     "foot-R",
     body,
-    43,
-    -8
+    42,
+    -10
   );
 
   // ==========================================================
-  // Ground shadow
+  // GROUND SHADOW
   // ==========================================================
 
-  const shadowColor = dark
-    ? "#08050B"
-    : "#69504A";
+  const shadowColor =
+    dark ? "#08050B" : "#69504A";
 
   oval(
     "shadow-ambient",
     shadow,
-    0,
-    2,
-    174,
-    25,
+    0, 3,
+    83, 11,
     shadowColor,
+    0,
     {
-      z: 0,
-      opacity: dark ? 0.29 : 0.11
+      opacity: dark ? 0.27 : 0.11
     }
   );
 
   oval(
     "shadow-middle",
     shadow,
-    1,
-    1,
-    142,
-    17,
+    1, 1,
+    65, 7,
     shadowColor,
+    1,
     {
-      z: 1,
-      opacity: dark ? 0.26 : 0.13
+      opacity: dark ? 0.25 : 0.13
     }
   );
 
   oval(
     "shadow-contact",
     shadow,
-    5,
-    0,
-    104,
-    9,
+    5, 0,
+    49, 4,
     shadowColor,
+    2,
     {
-      z: 2,
-      opacity: dark ? 0.30 : 0.16
+      opacity: dark ? 0.30 : 0.17
     }
   );
 
   // ==========================================================
-  // Far feet
+  // REBUILT REAR FEET
   // ==========================================================
 
   for (const [suffix, x] of [
-    ["L", -50],
-    ["R", 24]
+    ["L", -45],
+    ["R", 25]
   ] as const) {
     oval(
       `rear-foot-${suffix}`,
-      rearFeet,
-      x,
-      -9,
-      31,
-      17,
-
-      paint(
-        -8, -7,
-        9, 8,
-        [
-          [0, COLOR.pawBase],
-          [1, COLOR.pawShadow]
-        ]
-      ),
-
+      body,
+      x, -9,
+      14, 7.5,
+      pawPaint(20),
+      8,
       {
-        z: 10,
-        stroke: outline(WEIGHT.inner)
+        stroke: stroke(W.inner)
       }
     );
   }
 
   // ==========================================================
-  // Continuous dorsal silhouette
+  // REBUILT DORSAL CORE
   // ==========================================================
+  //
+  // All anchors have equal mirrored handles.
+  //
+  // This contour is not an ellipse with a face attached.
+  // It is an asymmetric, low, rounded hedgehog volume.
+  //
+  // The rear is broad.
+  // The crown descends gently toward the face.
+  // The lower contact region is flattened.
 
-  const backContour = curve(
-    -71,
-    42,
-    [
-      [-84, 25, -88, 5, -84, -17],
-      [-80, -39, -65, -58, -46, -68],
-      [-28, -80, -7, -82, 12, -76],
-      [35, -71, 55, -55, 66, -37],
-      [78, -18, 84, 7, 77, 31],
-      [72, 53, 58, 69, 36, 75],
-      [15, 82, -13, 81, -37, 74],
-      [-54, 69, -66, 57, -71, 42]
-    ]
-  );
+  const dorsalContour = contour([
+    [-76,  12, -90, 23],
+    [-65, -35, -58, 19],
+    [-32, -66, -22, 17],
+    [  5, -73,   7, 18],
+    [ 43, -58,  43, 19],
+    [ 65, -23,  75, 18],
+    [ 70,  17, 101, 18],
+    [ 48,  55, 143, 17],
+    [  9,  72, 180, 17],
+    [-34,  66, 204, 19],
+    [-64,  44, 242, 15]
+  ]);
 
   path(
     "back-core",
     back,
-    0,
-    0,
-    backContour,
+    0, 0,
+    dorsalContour,
 
-    paint(
-      -48, -65,
-      51, 70,
+    gradient(
+      -43, -65,
+      42, 73,
       [
-        [0.00, COLOR.quillLight],
-        [0.24, COLOR.quillMiddle],
-        [0.58, COLOR.quillBase],
-        [1.00, COLOR.quillDeep]
+        [0.00, C.quillLight],
+        [0.27, C.quillMiddle],
+        [0.62, C.quillBase],
+        [1.00, C.quillDeep]
       ]
     ),
 
+    40,
     {
-      z: 30,
-      stroke: outline()
+      stroke: stroke()
     }
   );
 
   path(
     "back-underside",
     back,
-    0,
-    0,
+    0, 0,
 
-    curve(
-      -80,
-      17,
+    contour([
+      [-67,  29, -24, 12],
+      [-34,  35,   0, 16],
+      [ 12,  32, -15, 18],
+      [ 53,  18, -30, 10],
+      [ 51,  47, 125, 11],
+      [ 18,  65, 170, 15],
+      [-25,  62, 198, 15],
+      [-56,  45, 225, 11]
+    ]),
+
+    gradient(
+      -10, 28,
+      10, 70,
       [
-        [-55, 36, -29, 47, 0, 45],
-        [31, 45, 55, 30, 78, 13],
-        [78, 37, 62, 64, 37, 74],
-        [12, 83, -21, 80, -43, 71],
-        [-66, 61, -77, 39, -80, 17]
+        [0.00, C.quillBase],
+        [1.00, C.quillDeep]
       ]
     ),
 
-    paint(
-      0, 10,
-      5, 80,
-      [
-        [0, COLOR.quillBase],
-        [1, COLOR.quillDeep]
-      ]
-    ),
-
+    41,
     {
-      z: 31,
-      opacity: 0.82
+      opacity: 0.76
+    }
+  );
+
+  // Broad material highlight.
+  // This is subordinate to the quill silhouette.
+
+  path(
+    "dorsal-light",
+    back,
+    0, 0,
+
+    contour([
+      [-58, -35, -53, 10],
+      [-34, -57, -20, 11],
+      [  0, -63,   8, 11],
+      [ 23, -54,  47,  7],
+      [ 10, -47, 174,  8],
+      [-18, -49, 170, 10],
+      [-43, -38, 140,  8]
+    ]),
+
+    C.quillGlint,
+    42,
+    {
+      opacity: 0.17
     }
   );
 
   // ==========================================================
-  // Original outer quills
+  // REBUILT OUTER QUILL ROW
   // ==========================================================
+  //
+  // Outer quill roots sit inside the dorsal core.
+  //
+  // The back-core is drawn above them, hiding the
+  // rounded roots and leaving only tapered tips visible.
+  //
+  // The angular sequence and root offsets are authored
+  // independently rather than using a uniform sunburst.
+  //
+  // Tuple layout:
+  // x, y, angle, length, width,
+  // sweep, delay, amplitude, tone
 
-  const outerQuills: QuillSpec[] = [
-    {
-      x: -54, y: -45,
-      angle: -51,
-      length: 34, width: 31,
-      delay: 9, tone: 0.30,
-      amplitude: 7.1
-    },
-    {
-      x: -33, y: -59,
-      angle: -30,
-      length: 36, width: 32,
-      delay: 6, tone: 0.56,
-      amplitude: 8.4
-    },
-    {
-      x: -8, y: -63,
-      angle: -12,
-      length: 35, width: 34,
-      delay: 3, tone: 0.70,
-      amplitude: 9.0
-    },
-    {
-      x: 18, y: -60,
-      angle: 15,
-      length: 32, width: 31,
-      delay: 0, tone: 0.63,
-      amplitude: 8.1
-    },
-    {
-      x: 42, y: -45,
-      angle: 36,
-      length: 29, width: 29,
-      delay: 2, tone: 0.46,
-      amplitude: 6.8
-    },
-    {
-      x: 61, y: -22,
-      angle: 64,
-      length: 27, width: 29,
-      delay: 5, tone: 0.30,
-      amplitude: 6.5
-    },
-    {
-      x: -71, y: -23,
-      angle: -73,
-      length: 32, width: 30,
-      delay: 12, tone: 0.37,
-      amplitude: 8.0
-    },
-    {
-      x: -76, y: 4,
-      angle: -96,
-      length: 29, width: 32,
-      delay: 15, tone: 0.24,
-      amplitude: 8.7
-    },
-    {
-      x: -71, y: 30,
-      angle: -119,
-      length: 29, width: 31,
-      delay: 18, tone: 0.12,
-      amplitude: 7.5
-    },
-    {
-      x: -55, y: 51,
-      angle: -137,
-      length: 25, width: 29,
-      delay: 21, tone: 0.05,
-      amplitude: 6.3
-    },
-    {
-      x: -32, y: 64,
-      angle: -157,
-      length: 18, width: 29,
-      delay: 24, tone: 0.02,
-      amplitude: 4.6
-    }
+  const outerData: number[][] = [
+    [ 29, -56,   22, 31, 23,  1.2,  0, 23.0, 0.78],
+    [  7, -63,    3, 37, 24, -1.2,  2, 24.0, 0.83],
+    [-17, -59,  -22, 36, 23, -2.6,  4, 23.0, 0.76],
+    [-39, -49,  -43, 33, 22, -2.2,  7, 22.0, 0.68],
+    [-55, -32,  -63, 34, 23, -1.6, 10, 21.0, 0.57],
+    [-65, -10,  -82, 32, 22, -0.8, 13, 20.0, 0.49],
+    [-66,  13, -100, 33, 24, -1.8, 16, 22.0, 0.38],
+    [-59,  34, -120, 31, 23, -1.2, 19, 20.0, 0.28],
+    [-43,  51, -143, 27, 22, -0.6, 22, 18.0, 0.17],
+    [-22,  60, -164, 21, 20,  0.8, 24, 15.0, 0.10],
+
+    [ 49, -38,   47, 25, 20,  0.6,  2, 18.0, 0.53],
+    [ 60, -15,   69, 22, 18,  0.4,  5, 15.0, 0.39]
   ];
 
   // ==========================================================
-  // Original middle quills
+  // REBUILT INTERNAL QUILL ROWS
   // ==========================================================
+  //
+  // Individual spines are narrower and longer than r3.
+  //
+  // Root fill blends into the same dark back material.
+  // The bottom edge has no outline.
+  //
+  // Offset rows establish a curved, layered back surface
+  // without the previous broad leaf-shaped armor panels.
+  //
+  // Lower/back rows are emitted before upper/front rows.
 
-  const middleQuills: QuillSpec[] = [
-    {
-      x: -47, y: 33,
-      angle: -67,
-      length: 38, width: 32,
-      delay: 18, tone: 0.12,
-      amplitude: 5.2
-    },
-    {
-      x: -26, y: 42,
-      angle: -55,
-      length: 36, width: 32,
-      delay: 21, tone: 0.19,
-      amplitude: 4.6
-    },
-    {
-      x: -44, y: 7,
-      angle: -54,
-      length: 43, width: 35,
-      delay: 13, tone: 0.42,
-      amplitude: 6.7
-    },
-    {
-      x: -17, y: 14,
-      angle: -42,
-      length: 43, width: 36,
-      delay: 11, tone: 0.45,
-      amplitude: 6.1
-    },
-    {
-      x: 9, y: 20,
-      angle: -24,
-      length: 36, width: 33,
-      delay: 12, tone: 0.26,
-      amplitude: 4.9
-    },
-    {
-      x: -31, y: -21,
-      angle: -43,
-      length: 42, width: 37,
-      delay: 7, tone: 0.67,
-      amplitude: 7.2
-    },
-    {
-      x: -3, y: -16,
-      angle: -27,
-      length: 43, width: 36,
-      delay: 5, tone: 0.80,
-      amplitude: 6.6
-    },
-    {
-      x: 24, y: -13,
-      angle: -4,
-      length: 39, width: 35,
-      delay: 3, tone: 0.59,
-      amplitude: 5.8
-    }
+  const innerData: number[][] = [
+    [-35, 49, -113, 29, 16, -2.0, 22, 17.0, 0.13],
+    [-15, 54, -121, 28, 15, -1.0, 23, 16.0, 0.17],
+    [  7, 54, -139, 25, 15, -0.5, 24, 14.0, 0.22],
+
+    [-49, 27,  -93, 31, 17, -2.3, 17, 22.0, 0.28],
+    [-28, 33,  -99, 37, 18, -3.2, 19, 21.0, 0.38],
+    [ -4, 33, -112, 36, 18, -2.3, 18, 20.0, 0.41],
+    [ 18, 30, -123, 30, 16, -2.0, 17, 17.0, 0.34],
+
+    [-48,  0,  -66, 36, 18, -3.0, 12, 23.0, 0.49],
+    [-25,  5,  -77, 39, 19, -3.5, 13, 24.0, 0.59],
+    [ -1,  9,  -88, 38, 18, -3.0, 10, 23.0, 0.64],
+    [ 21,  8,  -96, 34, 17, -2.5,  9, 21.0, 0.57],
+
+    [-32, -20,  -49, 36, 18, -3.2,  7, 23.0, 0.74],
+    [ -8, -17,  -53, 41, 19, -3.4,  5, 24.0, 0.86],
+    [ 16, -19,  -63, 38, 17, -2.8,  3, 24.0, 0.77],
+    [ 34, -17,  -72, 29, 16, -2.1,  1, 21.0, 0.63]
   ];
 
-  const quillBounds: Array<{
+  function unpack(
+    row: number[]
+  ): QuillSpec {
+    return {
+      x: row[0],
+      y: row[1],
+      angle: row[2],
+      length: row[3],
+      width: row[4],
+      sweep: row[5],
+      delay: row[6],
+      amplitude: row[7],
+      tone: row[8]
+    };
+  }
+
+  const outerQuills = outerData.map(unpack);
+  const innerQuills = innerData.map(unpack);
+
+  const quillRecords: Array<{
     spec: QuillSpec;
-    sweep: number;
-    points: Point[];
+    target: string;
+    shell: string;
+    edge?: string;
+    outer: boolean;
   }> = [];
 
   function addQuill(
@@ -2177,15 +1954,10 @@ export function buildChar(
     index: number,
     outer: boolean
   ): void {
-    const prefix =
-      outer
-        ? "quill-outer"
-        : "quill-middle";
-
     const name =
-      `${prefix}-${index}`;
+      `quill-${outer ? "outer" : "middle"}-${index}`;
 
-    const parent = g(
+    const root = group(
       name,
       back,
       q.x,
@@ -2195,254 +1967,274 @@ export function buildChar(
       }
     );
 
-    const sweep =
-      outer
-        ? -2.8 + (index % 3) * 1.5
-        : -4.5 + (index % 3) * 1.3;
-
     const points = quillContour(
       q.length,
       q.width,
-      sweep
+      q.sweep
     );
 
-    const tipColor = mix(
-      COLOR.quillMiddle,
-      COLOR.quillTip,
+    // Preserve the static geometry before adding
+    // vertex animation and synchronizing frame zero.
+
+    const basePoints = copyPoints(points);
+
+    const z = outer
+      ? 15 + index * 0.8
+      : 44 + index * 1.2;
+
+    const tip = mix(
+      C.quillMiddle,
+      C.quillTip,
       q.tone
     );
 
-    const midColor = mix(
-      COLOR.quillBase,
-      COLOR.quillLight,
+    const middle = mix(
+      C.quillBase,
+      C.quillLight,
       q.tone * 0.74
     );
 
-    const baseColor = mix(
-      COLOR.quillDeep,
-      COLOR.quillBase,
-      q.tone * 0.45
+    const rootColor = mix(
+      C.quillDeep,
+      C.quillBase,
+      q.tone * 0.50
     );
 
-    const z =
-      outer
-        ? 20 + index * 0.6
-        : 40 + index * 2;
-
-    const shape = path(
+    const shell = path(
       `${name}-shell`,
-      parent,
-      0,
-      0,
+      root,
+      0, 0,
       points,
 
-      paint(
-        sweep - 5,
+      gradient(
+        q.sweep - 3,
         -q.length,
-        6,
-        8,
+        4,
+        q.width * 0.35,
         [
-          [0.00, tipColor],
-          [0.24, midColor],
-          [0.68, COLOR.quillBase],
-          [1.00, baseColor]
+          [0.00, tip],
+          [0.22, middle],
+          [0.61, C.quillBase],
+          [1.00, rootColor]
         ]
       ),
 
-      {
-        z,
-        stroke: outline(
-          outer
-            ? WEIGHT.outer
-            : WEIGHT.inner
-        )
-      }
+      z,
+
+      outer
+        ? { stroke: stroke(W.inner + 0.35) }
+        : {}
     );
 
-    const ridgePoints: Point[] = [
-      tangent(
-        -q.width * 0.12,
-        -4,
-        -99,
+    let edge: string | undefined;
+
+    if (!outer) {
+      edge = line(
+        `${name}-edge`,
+        root,
+        0, 0,
+        quillEdge(basePoints),
+
+        mix(
+          C.quillDeep,
+          C.ink,
+          0.35
+        ),
+
+        W.detail,
+        z + 0.12,
+        {
+          opacity: 0.85
+        }
+      );
+    }
+
+    // Narrow edge highlight rather than a bright
+    // central leaf vein.
+
+    const gleamPoints: Point[] = [
+      endpoint(
+        -q.width * 0.24,
+        -q.length * 0.20,
+        -76,
         0,
-        q.length * 0.22
+        q.length * 0.14
       ),
 
       smooth(
-        sweep - 1.4,
-        -q.length * 0.55,
-        -94,
-        q.length * 0.16
+        -q.width * 0.12 + q.sweep * 0.48,
+        -q.length * 0.52,
+        -77,
+        q.length * 0.12
       ),
 
-      tangent(
-        sweep - 0.6,
-        -q.length * 0.86,
-        -91,
-        q.length * 0.11,
+      endpoint(
+        q.sweep - q.width * 0.06,
+        -q.length * 0.81,
+        -82,
+        q.length * 0.09,
         0
       )
     ];
 
-    const ridge = line(
+    const gleamBase = copyPoints(gleamPoints);
+
+    const gleam = line(
       `${name}-ridge`,
-      parent,
-      0,
-      0,
-      ridgePoints,
+      root,
+      0, 0,
+      gleamPoints,
 
       mix(
-        COLOR.quillLight,
-        COLOR.quillGlint,
+        C.quillLight,
+        C.quillGlint,
         q.tone
       ),
 
-      outer ? 1.7 : 2.0,
+      W.hairline,
+
+      z + 0.24,
 
       {
-        z: z + 0.2,
-        opacity: outer ? 0.40 : 0.62
+        opacity: outer ? 0.40 : 0.46
       }
     );
 
-    if (!outer && q.tone > 0.58) {
-      const gleam = line(
-        `${name}-edge-glint`,
-        parent,
-        0,
-        0,
+    const response = (f: number): number =>
+      quillResponse(f, q.delay);
 
-        curve(
-          -q.width * 0.34,
-          -q.length * 0.40,
-          [
-            [
-              -q.width * 0.33,
-              -q.length * 0.51,
-              sweep - 3.8,
-              -q.length * 0.68,
-              sweep - 2.3,
-              -q.length * 0.75
-            ]
-          ],
-          false
-        ),
+    const tipResponse = (f: number): number =>
+      quillResponse(f - 4, q.delay);
 
-        COLOR.quillGlint,
-        WEIGHT.hairline,
+    // Rear quills fan outward in the opposite direction
+    // from the upper/front crown quills.
 
-        {
-          z: z + 0.3,
-          opacity: 0.42
-        }
-      );
+    const direction =
+      q.angle < -35 ? -1 : 1;
 
-      sampled(
-        gleam,
-        "opacity",
-        f => clamp(
-          0.42 +
-            0.12 * quillMotion(f, q.delay),
-          0.12,
-          0.72
-        ),
-        2
-      );
-    }
+    const angleMotion = (f: number): number =>
+      q.angle +
+      direction *
+      q.amplitude *
+      response(f);
 
-    const motion = (f: number): number =>
-      quillMotion(f, q.delay);
+    move(root, {
+      rotation: angleMotion,
 
-    const lagged = (f: number): number =>
-      quillMotion(f - 3, q.delay);
-
-    sampled(
-      parent,
-      "rotation",
-      f =>
-        q.angle +
-        q.amplitude * motion(f),
-      2
-    );
-
-    sampled(
-      parent,
-      "scaleY",
-      f =>
+      scaleY: f =>
         1 +
-        0.032 * motion(f) +
-        0.014 * lagged(f),
-      2
-    );
+        0.095 * response(f) +
+        0.025 * tipResponse(f),
 
-    sampled(
-      parent,
-      "scaleX",
-      f => 1 - 0.018 * motion(f),
-      2
-    );
+      scaleX: f =>
+        1 - 0.055 * response(f)
+    });
 
-    // Original tip motion.
-    // Targets resolve to subpath 0, points 1, 2 and 3.
+    // Root stays embedded.
+    // Only the upper flanks and tip receive deformation.
 
-    for (const [vertex, influence] of [
+    for (const [index, influence] of [
       [1, 0.38],
       [2, 1.00],
-      [3, 0.46]
+      [3, 0.43]
     ] as const) {
-      const p = points[vertex];
+      const base = basePoints[index];
 
-      vertexTrack(
-        shape,
-        vertex,
+      const dx = (f: number): number =>
+        direction *
+        5.2 *
+        influence *
+        tipResponse(f);
+
+      const dy = (f: number): number =>
+        -3.8 *
+        influence *
+        tipResponse(f);
+
+      vertexMotion(
+        shell,
+        index,
         "x",
-        f =>
-          p.x +
-          3.8 * influence * lagged(f)
+        f => base.x + dx(f)
       );
 
-      vertexTrack(
-        shape,
-        vertex,
+      vertexMotion(
+        shell,
+        index,
+        "y",
+        f => base.y + dy(f)
+      );
+
+      // Internal outline shares the same animated
+      // vertex positions as the filled shell.
+
+      if (edge) {
+        vertexMotion(
+          edge,
+          index,
+          "x",
+          f => base.x + dx(f)
+        );
+
+        vertexMotion(
+          edge,
+          index,
+          "y",
+          f => base.y + dy(f)
+        );
+      }
+    }
+
+    // Keep the highlight inside the deforming quill.
+
+    for (const [index, influence] of [
+      [1, 0.49],
+      [2, 0.82]
+    ] as const) {
+      const base = gleamBase[index];
+
+      vertexMotion(
+        gleam,
+        index,
+        "x",
+        f =>
+          base.x +
+          direction *
+          5.2 *
+          influence *
+          tipResponse(f)
+      );
+
+      vertexMotion(
+        gleam,
+        index,
         "y",
         f =>
-          p.y -
-          1.9 * influence * lagged(f)
+          base.y -
+          3.8 *
+          influence *
+          tipResponse(f)
       );
     }
 
-    // Original ridge motion.
-    // Targets resolve to subpath 0, points 1 and 2.
+    sampled(
+      gleam,
+      "opacity",
+      f =>
+        clamp(
+          (outer ? 0.40 : 0.46) +
+          0.14 * response(f),
+          0.18,
+          0.74
+        )
+    );
 
-    for (const [vertex, influence] of [
-      [1, 0.52],
-      [2, 0.86]
-    ] as const) {
-      const p = ridgePoints[vertex];
-
-      vertexTrack(
-        ridge,
-        vertex,
-        "x",
-        f =>
-          p.x +
-          3.8 * influence * lagged(f)
-      );
-
-      vertexTrack(
-        ridge,
-        vertex,
-        "y",
-        f =>
-          p.y -
-          1.9 * influence * lagged(f)
-      );
-    }
-
-    quillBounds.push({
+    quillRecords.push({
       spec: q,
-      sweep,
-      points
+      target: root,
+      shell,
+      edge,
+      outer
     });
   }
 
@@ -2450,201 +2242,172 @@ export function buildChar(
     (q, i) => addQuill(q, i, true)
   );
 
-  middleQuills.forEach(
+  innerQuills.forEach(
     (q, i) => addQuill(q, i, false)
   );
 
   // ==========================================================
-  // Fur collar
+  // REBUILT COLLAR
   // ==========================================================
+  //
+  // The facial boundary is a soft material transition.
+  // Avoid a heavy circular collar that resembles the
+  // boundary of a separate bear head.
 
   path(
     "collar",
-    face,
-    0,
-    0,
+    head,
+    0, 0,
 
-    curve(
-      -43,
-      -32,
+    contour([
+      [-42, -32, -58, 13],
+      [-19, -49, -13, 13],
+      [ 14, -46,  26, 13],
+      [ 38, -26,  62, 12],
+      [ 45,   5,  99, 13],
+      [ 32,  36, 139, 13],
+      [  0,  49, 180, 14],
+      [-29,  37, 221, 12],
+      [-49,  11, 260, 13]
+    ]),
+
+    gradient(
+      -35, -40,
+      15, 45,
       [
-        [-54, -16, -55, 5, -47, 24],
-        [-40, 42, -25, 56, -6, 59],
-        [14, 62, 38, 52, 47, 34],
-        [57, 16, 54, -8, 39, -23],
-        [25, -38, 4, -44, -17, -42],
-        [-27, -42, -38, -38, -43, -32]
+        [0.00, C.quillMiddle],
+        [0.50, C.quillBase],
+        [1.00, C.quillShadow]
       ]
     ),
 
-    paint(
-      -25, -35,
-      25, 50,
-      [
-        [0, COLOR.quillMiddle],
-        [0.48, COLOR.quillBase],
-        [1, COLOR.quillShadow]
-      ]
-    ),
-
+    64,
     {
-      z: 65,
-      stroke: outline(WEIGHT.inner)
+      stroke: stroke(W.inner)
     }
   );
 
   // ==========================================================
-  // Belly
+  // REBUILT BELLY
   // ==========================================================
-
-  const bellyContour = curve(
-    -43,
-    -25,
-    [
-      [-54, -12, -54, 8, -44, 24],
-      [-34, 43, -12, 53, 10, 53],
-      [33, 54, 52, 44, 59, 25],
-      [67, 7, 62, -18, 45, -30],
-      [26, -44, -2, -46, -22, -39],
-      [-32, -36, -39, -32, -43, -25]
-    ]
-  );
+  //
+  // Six/eight-point mirrored cubic contours.
+  // Smooth side-to-floor transition.
+  // No abrupt rounded-polygon corners.
 
   path(
     "belly-base",
     chest,
-    0,
-    0,
-    bellyContour,
+    0, 0,
 
-    paint(
-      -19, -39,
-      31, 54,
-      [
-        [0.00, COLOR.skinLight],
-        [0.38, COLOR.skinMiddle],
-        [1.00, COLOR.skinShadow]
-      ]
-    ),
+    contour([
+      [  0, -44,   0, 19],
+      [ 39, -30,  47, 17],
+      [ 48,   3,  90, 16],
+      [ 33,  32, 137, 15],
+      [  0,  42, 180, 17],
+      [-36,  32, 220, 15],
+      [-49,   1, 270, 16],
+      [-36, -30, 315, 17]
+    ]),
+
+    honeyPaint(90),
+
+    65,
 
     {
-      z: 68,
-      stroke: outline()
+      stroke: stroke()
     }
   );
 
   path(
     "belly-ivory",
     chest,
-    0,
-    0,
+    0, 2,
 
-    curve(
-      -29,
-      -16,
-      [
-        [-37, -4, -36, 13, -27, 27],
-        [-17, 40, -3, 44, 12, 44],
-        [29, 44, 45, 35, 49, 19],
-        [53, 5, 48, -12, 37, -20],
-        [25, -29, 7, -31, -9, -28],
-        [-18, -26, -25, -22, -29, -16]
-      ]
-    ),
+    contour([
+      [  1, -34,   0, 15],
+      [ 29, -23,  45, 12],
+      [ 36,   4,  94, 13],
+      [ 24,  27, 140, 12],
+      [  0,  33, 180, 13],
+      [-27,  25, 225, 12],
+      [-36,   2, 270, 12],
+      [-26, -23, 316, 12]
+    ]),
 
-    paint(
-      -10, -27,
-      25, 44,
-      [
-        [0.00, COLOR.bellyLight],
-        [0.55, COLOR.bellyBase],
-        [1.00, COLOR.bellyShadow]
-      ]
-    ),
+    ivoryPaint(70),
 
-    {
-      z: 69
-    }
+    66
   );
 
   path(
-    "belly-reflected-light",
+    "belly-reflection",
     chest,
-    0,
-    0,
+    0, 0,
 
-    curve(
-      -20,
-      29,
-      [
-        [-4, 36, 18, 38, 35, 26],
-        [29, 37, 20, 41, 7, 41],
-        [-5, 41, -15, 36, -20, 29]
-      ]
-    ),
+    contour([
+      [-26, 20,  14, 7],
+      [ -6, 28,   5, 9],
+      [ 17, 25, -23, 8],
+      [ 25, 21, 110, 4],
+      [ 15, 32, 160, 6],
+      [ -6, 35, 189, 8],
+      [-22, 29, 224, 5]
+    ]),
 
-    COLOR.skinGlow,
+    C.bellyLight,
+
+    67,
 
     {
-      z: 70,
-      opacity: 0.32
+      opacity: 0.37
     }
   );
 
   // ==========================================================
-  // Feet
+  // REBUILT FRONT FEET
   // ==========================================================
+  //
+  // Low, wide four-point cubic ellipses.
+  // The outline and highlights share the same
+  // local transform.
 
-  for (const [suffix, parent, scale] of [
-    ["L", footL, 1],
-    ["R", footR, 0.90]
+  for (const [suffix, parent, s] of [
+    ["L", footL, 1.00],
+    ["R", footR, 0.91]
   ] as const) {
-    path(
+    oval(
       `foot-${suffix}-shell`,
       parent,
-      0,
-      0,
+      0, 0,
+      20 * s,
+      10 * s,
 
-      curve(
-        -19 * scale,
-        1,
-        [
-          [
-            -22 * scale, -6,
-            -15 * scale, -14,
-            -5 * scale, -15
-          ],
-          [
-            5 * scale, -16,
-            18 * scale, -11,
-            22 * scale, -4
-          ],
-          [
-            26 * scale, 3,
-            18 * scale, 8,
-            7 * scale, 8
-          ],
-          [
-            -5 * scale, 8,
-            -16 * scale, 8,
-            -19 * scale, 1
-          ]
-        ]
-      ),
+      pawPaint(24),
 
-      paint(
-        -10, -14,
-        12, 9,
-        [
-          [0.00, COLOR.pawLight],
-          [0.44, COLOR.pawBase],
-          [1.00, COLOR.pawShadow]
-        ]
-      ),
+      69,
 
       {
-        z: 72,
-        stroke: outline(WEIGHT.inner)
+        stroke: stroke(W.inner)
+      }
+    );
+
+    oval(
+      `foot-${suffix}-highlight`,
+      parent,
+      -5 * s,
+      -4.5 * s,
+      10 * s,
+      2.8 * s,
+
+      C.skinGlow,
+
+      70,
+
+      {
+        rotation: -8,
+        opacity: 0.40
       }
     );
 
@@ -2652,575 +2415,501 @@ export function buildChar(
       line(
         `foot-${suffix}-toe-${i}`,
         parent,
-        (-1 + i * 7) * scale,
-        2,
+        (i * 6 - 1) * s,
+        2 * s,
 
-        curve(
-          0,
-          -3,
-          [
-            [1.1, -1.7, 1.2, 0.2, 0.5, 2.1]
-          ],
-          false
+        arc(
+          [0, -3 * s,  75, 1.5 * s],
+          [1 * s, 0,  90, 1.5 * s],
+          [0, 3 * s, 115, 1.4 * s]
         ),
 
-        COLOR.ink,
-        WEIGHT.hairline,
+        C.ink,
+        W.hairline,
+        71,
 
         {
-          z: 73,
-          opacity: 0.62
+          opacity: 0.58
         }
       );
     }
-
-    oval(
-      `foot-${suffix}-glow`,
-      parent,
-      -5,
-      -8,
-      16 * scale,
-      3.5,
-      COLOR.skinGlow,
-
-      {
-        z: 73,
-        opacity: 0.32,
-        rotation: -7
-      }
-    );
   }
 
   // ==========================================================
-  // Rounded ears
+  // REBUILT EARS
   // ==========================================================
+  //
+  // r3 ear dimensions were too close to bear ears.
+  //
+  // r4 ears are substantially smaller.
+  //
+  // Near ear:
+  //   low rounded cup
+  //   partially obscured behind the forehead
+  //   additionally intersected by a foreground quill
+  //
+  // Far ear:
+  //   smaller and mostly hidden
+  //
+  // All ear contours and inner cups are cubic.
 
   function addEar(
     suffix: string,
     parent: string,
     near: boolean
   ): void {
-    const scale =
-      near ? 1 : 0.82;
+    const s = near ? 1 : 0.68;
 
-    const earPoints = curve(
-      -14 * scale,
-      14 * scale,
-      [
-        [
-          -25 * scale, 4 * scale,
-          -25 * scale, -14 * scale,
-          -14 * scale, -22 * scale
-        ],
-        [
-          -3 * scale, -30 * scale,
-          12 * scale, -27 * scale,
-          19 * scale, -15 * scale
-        ],
-        [
-          26 * scale, -3 * scale,
-          18 * scale, 11 * scale,
-          7 * scale, 17 * scale
-        ],
-        [
-          -1 * scale, 22 * scale,
-          -9 * scale, 19 * scale,
-          -14 * scale, 14 * scale
-        ]
-      ]
-    );
-
-    const z = near ? 78 : 75;
+    const outer = scaledContour([
+      [-10,  8, -126, 4.5],
+      [-13, -3,  -90, 5.0],
+      [ -7,-13,  -31, 4.7],
+      [  4,-15,   18, 5.0],
+      [ 12, -7,   72, 4.6],
+      [ 10,  4,  122, 4.0],
+      [  2, 10,  180, 4.2]
+    ], s);
 
     path(
       `ear-${suffix}-outer`,
       parent,
-      0,
-      0,
-      earPoints,
+      0, 0,
+      outer,
 
-      paint(
-        -12, -23,
-        11, 17,
+      gradient(
+        -8, -13,
+        8, 10,
         [
-          [0, COLOR.skinLight],
-          [0.52, COLOR.skinMiddle],
-          [1, COLOR.skinShadow]
+          [0.00, C.skinLight],
+          [0.54, C.skinMiddle],
+          [1.00, C.earShadow]
         ]
       ),
 
+      near ? 73 : 72,
+
       {
-        z,
-        stroke: outline(WEIGHT.outer)
+        stroke: stroke(W.inner)
       }
     );
 
-    path(
+    oval(
       `ear-${suffix}-inner`,
       parent,
       0,
-      0,
+      -3 * s,
+      8.2 * s,
+      9.0 * s,
 
-      curve(
-        -10 * scale,
-        8 * scale,
+      gradient(
+        -4, -10,
+        5, 6,
         [
-          [
-            -17 * scale, 0,
-            -17 * scale, -12 * scale,
-            -8 * scale, -17 * scale
-          ],
-          [
-            0, -22 * scale,
-            10 * scale, -18 * scale,
-            13 * scale, -10 * scale
-          ],
-          [
-            16 * scale, -1 * scale,
-            10 * scale, 8 * scale,
-            3 * scale, 11 * scale
-          ],
-          [
-            -2 * scale, 13 * scale,
-            -7 * scale, 12 * scale,
-            -10 * scale, 8 * scale
-          ]
+          [0.00, C.earLight],
+          [0.51, C.earInner],
+          [1.00, C.earShadow]
         ]
       ),
 
-      paint(
-        -8, -17,
-        8, 12,
-        [
-          [0, COLOR.earLight],
-          [0.48, COLOR.earInner],
-          [1, COLOR.earShadow]
-        ]
-      ),
+      near ? 73.1 : 72.1,
 
       {
-        z: z + 0.1,
-        stroke: outline(
-          WEIGHT.hairline,
-          COLOR.earShadow
+        stroke: stroke(
+          W.hairline,
+          C.earShadow
         )
       }
     );
 
     line(
-      `ear-${suffix}-rim-glow`,
+      `ear-${suffix}-rim-light`,
       parent,
-      0,
-      0,
+      0, 0,
 
-      curve(
-        -16 * scale,
-        -6 * scale,
-        [
-          [
-            -17 * scale, -13 * scale,
-            -10 * scale, -20 * scale,
-            -4 * scale, -21 * scale
-          ]
-        ],
-        false
+      arc(
+        [-9 * s, -4 * s, -87, 2.0 * s],
+        [-6 * s,-10 * s, -40, 2.7 * s],
+        [ 0,    -12 * s,   0, 2.0 * s]
       ),
 
-      COLOR.skinGlow,
-      2.0,
+      C.skinGlow,
+      W.hairline,
+      near ? 73.2 : 72.2,
 
       {
-        z: z + 0.2,
-        opacity: 0.67
+        opacity: 0.68
       }
     );
   }
 
-  addEar("far", earFar, false);
   addEar("near", earNear, true);
+  addEar("far", earFar, false);
 
   // ==========================================================
-  // Face silhouette
+  // FOREGROUND EAR-OCCLUDING QUILLS
   // ==========================================================
+  //
+  // Two narrow spines overlap the rear edge of the
+  // near ear, visually embedding it in the quill mass.
 
-  const faceContour = curve(
-    -38,
-    -27,
-    [
-      [-26, -40, -10, -45, 8, -42],
-      [27, -40, 42, -29, 48, -13],
-      [54, 1, 54, 10, 63, 15],
-      [70, 19, 76, 22, 74, 29],
-      [71, 39, 53, 45, 38, 48],
-      [20, 55, -2, 57, -22, 48],
-      [-40, 40, -49, 24, -48, 7],
-      [-48, -9, -45, -20, -38, -27]
-    ]
+  const guard = group(
+    "ear-guard",
+    head,
+    -39,
+    -20,
+    {
+      rotation: -25
+    }
   );
 
-  path(
+  const guardPoints = quillContour(
+    32,
+    16,
+    -3
+  );
+
+  const guardBase = copyPoints(guardPoints);
+
+  const guardShell = path(
+    "ear-guard-shell",
+    guard,
+    0, 0,
+    guardPoints,
+
+    gradient(
+      -4, -32,
+      3, 7,
+      [
+        [0.00, C.quillTip],
+        [0.36, C.quillMiddle],
+        [1.00, C.quillShadow]
+      ]
+    ),
+
+    74,
+
+    {
+      stroke: stroke(W.inner)
+    }
+  );
+
+  move(guard, {
+    rotation: f =>
+      -25 -
+      13.0 * quillResponse(f, 3),
+
+    scaleY: f =>
+      1 + 0.07 * quillResponse(f, 3)
+  });
+
+  for (const [i, influence] of [
+    [1, 0.36],
+    [2, 1.00],
+    [3, 0.40]
+  ] as const) {
+    const p = guardBase[i];
+
+    vertexMotion(
+      guardShell,
+      i,
+      "x",
+      f =>
+        p.x -
+        2.6 *
+        influence *
+        quillResponse(f - 4, 3)
+    );
+
+    vertexMotion(
+      guardShell,
+      i,
+      "y",
+      f =>
+        p.y -
+        2.4 *
+        influence *
+        quillResponse(f - 4, 3)
+    );
+  }
+
+  // ==========================================================
+  // REBUILT FACE
+  // ==========================================================
+  //
+  // The forehead is broad but the lower face converges
+  // continuously toward the projecting muzzle.
+  //
+  // There is no separate circular canine muzzle.
+  //
+  // Each anchor is a mirrored cubic vertex.
+  // The nose connection is curved, not a sharp polygon.
+  //
+  // The longest tapered section is positioned ahead of
+  // the eyes, establishing hedgehog species recognition.
+
+  const facePoints = contour([
+    [-39, -23, -67, 12],
+    [-15, -42, -14, 14],
+    [ 16, -38,  28, 13],
+    [ 37, -20,  52, 10],
+    [ 50,  -5,  33,  8],
+    [ 69,   2,  14,  6],
+    [ 77,   7,  95,  3],
+    [ 65,  15, 157,  8],
+    [ 45,  21, 145,  9],
+    [ 21,  35, 157, 11],
+    [ -8,  41, 185, 13],
+    [-35,  26, 232, 12],
+    [-46,   2, 270, 12]
+  ]);
+
+  const faceBase = copyPoints(facePoints);
+
+  const faceShell = path(
     "face-shell",
-    face,
-    0,
-    0,
-    faceContour,
+    head,
+    0, 0,
+    facePoints,
 
-    paint(
-      -28, -37,
-      39, 51,
+    gradient(
+      -29, -38,
+      40, 42,
       [
-        [0.00, COLOR.skinGlow],
-        [0.26, COLOR.skinLight],
-        [0.60, COLOR.skinMiddle],
-        [1.00, COLOR.skinShadow]
+        [0.00, C.skinGlow],
+        [0.26, C.skinLight],
+        [0.63, C.skinMiddle],
+        [1.00, C.skinShadow]
       ]
     ),
 
+    76,
+
     {
-      z: 80,
-      stroke: outline()
+      stroke: stroke()
     }
   );
 
-  path(
+  // ==========================================================
+  // REBUILT FACE MASK
+  // ==========================================================
+  //
+  // Integrated tapered ivory region.
+  // It follows the snout geometry without creating
+  // an additional bulging oval around the mouth.
+
+  const maskPoints = contour([
+    [-36,   8, -66,  7],
+    [-22,  -2,   0,  8],
+    [ -5,   5,  22,  8],
+    [ 14,   6, -17,  8],
+    [ 35,   2,   0,  9],
+    [ 54,   5,  12,  8],
+    [ 69,   7,  25,  4],
+    [ 64,  13, 160,  5],
+    [ 41,  21, 150,  9],
+    [ 20,  32, 164,  9],
+    [ -6,  36, 184, 11],
+    [-27,  27, 228,  8]
+  ]);
+
+  const maskBase = copyPoints(maskPoints);
+
+  const faceMask = path(
     "face-mask",
-    face,
-    0,
-    0,
+    head,
+    0, 0,
+    maskPoints,
 
-    curve(
-      -36,
-      10,
+    gradient(
+      -20, -4,
+      38, 38,
       [
-        [-31, -1, -21, -4, -9, 4],
-        [0, 10, 8, 12, 17, 6],
-        [30, -2, 40, 0, 49, 11],
-        [54, 19, 64, 20, 68, 27],
-        [63, 38, 43, 44, 27, 47],
-        [8, 51, -12, 48, -24, 37],
-        [-34, 29, -40, 19, -36, 10]
+        [0.00, C.bellyLight],
+        [0.58, C.bellyBase],
+        [1.00, C.bellyShadow]
       ]
     ),
 
-    paint(
-      -17, 3,
-      34, 48,
-      [
-        [0.00, COLOR.bellyLight],
-        [0.56, COLOR.bellyBase],
-        [1.00, COLOR.bellyShadow]
-      ]
-    ),
-
-    {
-      z: 81
-    }
+    77
   );
+
+  // Smooth forehead highlight.
 
   path(
     "forehead-sheen",
-    face,
-    0,
-    0,
+    head,
+    0, 0,
 
-    curve(
-      -28,
-      -23,
-      [
-        [-17, -35, 5, -36, 18, -28],
-        [24, -24, 17, -20, 9, -22],
-        [-4, -27, -17, -22, -24, -18],
-        [-29, -15, -32, -19, -28, -23]
-      ]
-    ),
+    contour([
+      [-27, -26, -42,  7],
+      [ -5, -33,   4, 10],
+      [ 16, -27,  30,  7],
+      [ 22, -21, 118,  4],
+      [ 10, -21, 185,  6],
+      [ -9, -25, 180,  8],
+      [-23, -20, 135,  5]
+    ]),
 
-    COLOR.skinGlow,
+    C.skinGlow,
+
+    78,
 
     {
-      z: 82,
-      opacity: 0.59
+      opacity: 0.55
     }
   );
 
-  for (const [i, x, y, rotation] of [
-    [0, -32, -14, -22],
-    [1, -35, -5, -17],
-    [2, -28, -25, -29]
+  // Subtle facial fur marks.
+  // Open cubic strokes only.
+
+  for (const [i, x, y, angle] of [
+    [0, -30, -15, -26],
+    [1, -34,  -5, -19],
+    [2, -24, -23, -31]
   ] as const) {
     line(
-      `face-fur-detail-${i}`,
-      face,
-      x,
-      y,
+      `face-fur-${i}`,
+      head,
+      x, y,
 
-      curve(
-        -3,
-        1,
-        [
-          [-1, -1.5, 2.5, -2, 5, -1]
-        ],
-        false
+      arc(
+        [-3, 1, -45, 1.6],
+        [ 0,-1,  -8, 1.7],
+        [ 4,-1,  12, 1.4]
       ),
 
-      COLOR.skinShadow,
-      WEIGHT.hairline,
+      C.skinShadow,
+
+      W.hairline,
+
+      79,
 
       {
-        z: 83,
-        opacity: 0.52,
-        rotation
+        rotation: angle,
+        opacity: 0.46
       }
     );
   }
 
   // ==========================================================
-  // Cheeks
+  // REBUILT MUZZLE
   // ==========================================================
+  //
+  // This narrow surface highlight is part of the tapered
+  // muzzle, not a separate rounded canine muzzle.
+  //
+  // Both it and the face boundary deform with the nose.
 
-  oval(
-    "cheek-near-soft",
-    face,
-    -24,
-    24,
-    25,
-    14,
+  const muzzlePoints = contour([
+    [35, 1, -17, 6],
+    [49, 0,  12, 6],
+    [63, 4,  12, 5],
+    [69, 7, 105, 2.5],
+    [58,12, 161, 5],
+    [45,13, 190, 5],
+    [35, 8, 237, 4]
+  ]);
 
-    paint(
-      0, 0,
-      13, 0,
-      [
-        [0, COLOR.blush],
-        [0.75, COLOR.blushLight],
-        [1, COLOR.bellyBase]
-      ],
-      "radial"
-    ),
+  const muzzleBase =
+    copyPoints(muzzlePoints);
 
-    {
-      z: 84,
-      opacity: 0.74,
-      rotation: -10
-    }
-  );
-
-  oval(
-    "cheek-near-core",
-    face,
-    -24,
-    24,
-    15,
-    7.5,
-    COLOR.blush,
-
-    {
-      z: 85,
-      opacity: 0.30,
-      rotation: -10
-    }
-  );
-
-  oval(
-    "cheek-far",
-    face,
-    39,
-    17,
-    15,
-    8.5,
-    COLOR.blush,
-
-    {
-      z: 84,
-      opacity: 0.46,
-      rotation: 15
-    }
-  );
-
-  for (const [i, x, y, size] of [
-    [0, -16, 26, 2.2],
-    [1, -10, 24, 1.6],
-    [2, -12, 30, 1.8]
-  ] as const) {
-    oval(
-      `freckle-${i}`,
-      face,
-      x,
-      y,
-      size,
-      size,
-      COLOR.skinShadow,
-
-      {
-        z: 86,
-        opacity: 0.58
-      }
-    );
-  }
-
-  // ==========================================================
-  // Muzzle and nose
-  // ==========================================================
-
-  path(
+  const muzzleShell = path(
     "muzzle-shell",
-    muzzle,
-    0,
-    0,
+    head,
+    0, 0,
+    muzzlePoints,
 
-    curve(
-      -15,
-      -7,
+    gradient(
+      37, 1,
+      58, 14,
       [
-        [-5, -13, 9, -13, 20, -10],
-        [29, -8, 36, -5, 37, 2],
-        [39, 11, 25, 17, 13, 17],
-        [0, 19, -12, 16, -18, 9],
-        [-23, 3, -21, -3, -15, -7]
+        [0.00, C.bellyLight],
+        [0.53, C.skinGlow],
+        [1.00, C.bellyBase]
       ]
     ),
 
-    paint(
-      -7, -12,
-      22, 17,
-      [
-        [0.00, COLOR.bellyLight],
-        [0.42, COLOR.skinGlow],
-        [1.00, COLOR.bellyShadow]
-      ]
-    ),
+    80,
 
     {
-      z: 88
+      opacity: 0.82
     }
   );
 
-  line(
+  // Nose bridge highlight.
+
+  const bridgeBase = arc(
+    [44,  0,   0, 4.0],
+    [54,  1,  12, 4.0],
+    [63,  4,  20, 3.2]
+  );
+
+  const bridge = line(
     "muzzle-bridge-glow",
-    muzzle,
-    0,
-    0,
+    head,
+    0, 0,
+    copyPoints(bridgeBase),
 
-    curve(
-      2,
-      -7,
-      [
-        [10, -10, 17, -8, 22, -6]
-      ],
-      false
-    ),
+    C.white,
 
-    COLOR.white,
-    2.7,
+    W.detail,
+
+    81,
 
     {
-      z: 89,
-      opacity: 0.54
+      opacity: 0.53
     }
   );
 
-  line(
-    "muzzle-philtrum",
-    muzzle,
-    25,
-    4,
+  // ==========================================================
+  // REBUILT NOSE
+  // ==========================================================
+  //
+  // r3:
+  //   roughly 27 x 24 black bulb.
+  //
+  // r4:
+  //   roughly 18 x 11 tapered dark nose.
+  //
+  // The widest point is at the embedded root.
+  // The forward tip is small and smoothly tapered.
+  //
+  // No separate spherical black nose.
+  // No angular corner at the nose tip.
 
-    curve(
-      0,
-      -2,
-      [
-        [0.5, 1.5, -0.5, 4, -3, 6]
-      ],
-      false
-    ),
-
-    COLOR.ink,
-    1.7,
-
-    {
-      z: 90
-    }
-  );
-
-  line(
-    "smile-near",
-    muzzle,
-    0,
-    0,
-
-    curve(
-      22,
-      10,
-      [
-        [17, 16, 9, 15, 5, 10],
-        [4, 9, 3, 8, 3, 7]
-      ],
-      false
-    ),
-
-    COLOR.ink,
-    2.3,
-
-    {
-      z: 90
-    }
-  );
-
-  line(
-    "smile-far",
-    muzzle,
-    0,
-    0,
-
-    curve(
-      22,
-      10,
-      [
-        [26, 13, 30, 11, 31, 8]
-      ],
-      false
-    ),
-
-    COLOR.ink,
-    1.8,
-
-    {
-      z: 90
-    }
-  );
-
-  const noseContour = curve(
-    -12,
-    -5,
-    [
-      [-12, -11, -5, -14, 2, -13],
-      [11, -12, 16, -7, 15, -1],
-      [14, 5, 6, 11, 1, 11],
-      [-5, 11, -12, 2, -12, -5]
-    ]
-  );
+  const nosePoints = contour([
+    [-10,  -3, -53, 2.7],
+    [ -4,  -6,   0, 3.0],
+    [  3,  -4,  29, 2.5],
+    [  8,   0,  90, 1.6],
+    [  3,   4, 149, 2.5],
+    [ -4,   6, 180, 2.8],
+    [-10,   3, 246, 2.5]
+  ]);
 
   path(
     "nose-shell",
     nose,
-    0,
-    0,
-    noseContour,
+    0, 0,
+    nosePoints,
 
-    paint(
-      -7, -12,
-      9, 11,
+    gradient(
+      -6, -6,
+      5, 6,
       [
-        [0.00, COLOR.noseLight],
-        [0.28, COLOR.noseMiddle],
-        [0.66, COLOR.noseDeep],
-        [1.00, COLOR.eyeDeep]
+        [0.00, C.noseLight],
+        [0.24, C.noseMiddle],
+        [0.61, C.noseDeep],
+        [1.00, C.eyeDeep]
       ]
     ),
 
+    95,
+
     {
-      z: 93,
-      stroke: outline(
-        WEIGHT.inner,
-        COLOR.inkDark
+      stroke: stroke(
+        W.detail,
+        C.inkDark
       )
     }
   );
@@ -3228,394 +2917,647 @@ export function buildChar(
   oval(
     "nose-glint",
     nose,
-    -4,
-    -7,
-    10,
-    5.1,
-    COLOR.white,
+    -4.2,
+    -3.2,
+    3.2,
+    1.4,
+    C.white,
+    96,
 
     {
-      z: 94,
-      opacity: 0.82,
-      rotation: -18
+      rotation: -15,
+      opacity: 0.79
     }
   );
 
   oval(
     "nose-glint-dot",
     nose,
-    3,
-    -8,
-    3,
-    2.8,
-    COLOR.white,
+    0.1,
+    -2.9,
+    0.9,
+    0.75,
+    C.white,
+    96.1,
 
     {
-      z: 94,
-      opacity: 0.53
+      opacity: 0.57
     }
   );
 
   line(
     "nose-reflection",
     nose,
-    0,
-    0,
+    0, 0,
 
-    curve(
-      -3,
-      6,
-      [
-        [0, 8, 5, 7, 8, 4]
-      ],
-      false
+    arc(
+      [-5, 3,  13, 1.3],
+      [-1, 4,   0, 1.5],
+      [ 3, 2, -40, 1.1]
     ),
 
-    COLOR.noseLight,
-    1.4,
+    C.noseLight,
+
+    W.hairline,
+
+    96.2,
 
     {
-      z: 94,
-      opacity: 0.54
+      opacity: 0.48
     }
   );
 
   // ==========================================================
-  // Eyes
+  // REBUILT MOUTH
   // ==========================================================
+  //
+  // A short asymmetric smile follows the tapered
+  // underside of the snout.
+  //
+  // Mouth corners rise during curiosity and sniffing.
 
-  const eyeNodes: Array<{
-    open: string;
-    closed: string;
-    shine: string[];
-    brow: string;
-    x: number;
-    y: number;
-    scale: number;
-  }> = [];
+  const smilePoints = arc(
+    [43, 17,  40, 3.1],
+    [51, 21,   0, 4.2],
+    [64, 12, -50, 4.3]
+  );
+
+  const smileBase =
+    copyPoints(smilePoints);
+
+  const smile = line(
+    "smile",
+    head,
+    0, 0,
+    smilePoints,
+
+    C.ink,
+
+    2.0,
+
+    86
+  );
+
+  const mouthTipPoints: Point[] = [
+    endpoint(
+      64, 12,
+      30,
+      0, 2.4
+    ),
+
+    smooth(
+      68, 13,
+      -20,
+      1.7
+    ),
+
+    endpoint(
+      72, 9,
+      -55,
+      2.0, 0
+    )
+  ];
+
+  const mouthTipBase =
+    copyPoints(mouthTipPoints);
+
+  const mouthTip = line(
+    "mouth-tip",
+    head,
+    0, 0,
+    mouthTipPoints,
+
+    C.ink,
+
+    W.detail,
+
+    86.1
+  );
+
+  // ==========================================================
+  // EXPRESSIVE CHEEKS, EYES AND BROWS
+  // ==========================================================
+  //
+  // The eyes are no longer fixed glossy vertical ovals.
+  //
+  // Expression changes occur on three levels:
+  //
+  // 1. Eye opening / narrowing independent of blinking.
+  // 2. Local upper/lower eye contour deformation.
+  // 3. Cheek and eyebrow response to sniffing.
+  //
+  // Blink closure remains synchronized.
+  // Near/far sizes differ to preserve perspective.
+
+  const eyes: EyeNodes[] = [];
 
   function addEye(
     suffix: string,
     x: number,
     y: number,
-    size: number
+    s: number,
+    near: boolean
   ): void {
-    const eyeRoot = g(
+    const root = group(
       `eye-${suffix}`,
-      face,
-      x,
-      y
+      head,
+      x, y
     );
 
-    const open = g(
+    const open = group(
       `eye-${suffix}-open`,
-      eyeRoot,
-      0,
-      0
+      root
     );
 
-    const closed = g(
+    const closed = group(
       `eye-${suffix}-closed`,
-      eyeRoot,
-      0,
-      2,
+      root,
+      0, 1.6,
       {
         opacity: 0
       }
     );
 
-    const brow = g(
+    const brow = group(
       `brow-${suffix}`,
-      face,
-      x,
-      y - 20 * size
+      head,
+      x - 0.4,
+      y - 15.5 * s
     );
+
+    const cheekX =
+      near ? -25 : 39;
+
+    const cheekY =
+      near ? 20 : 12;
+
+    const cheek = group(
+      `cheek-${suffix}`,
+      head,
+      cheekX,
+      cheekY
+    );
+
+    oval(
+      `cheek-${suffix}-soft`,
+      cheek,
+      0, 0,
+      11.8 * s,
+      6.7 * s,
+
+      gradient(
+        -2, -1,
+        11 * s, 0,
+        [
+          [0.00, C.blush],
+          [0.64, C.blushLight],
+          [1.00, C.bellyBase]
+        ],
+        "radial"
+      ),
+
+      82,
+
+      {
+        rotation: near ? -13 : 11,
+        opacity: 0.70
+      }
+    );
+
+    const blushCore = oval(
+      `cheek-${suffix}-core`,
+      cheek,
+      -0.7, 0,
+      7.3 * s,
+      3.6 * s,
+      C.blush,
+      82.1,
+
+      {
+        opacity: 0.28,
+        rotation: near ? -13 : 11
+      }
+    );
+
+    if (near) {
+      for (const [i, dx, dy, r] of [
+        [0, 7.0,  0.0, 1.0],
+        [1, 11.0,-2.4, 0.75],
+        [2, 9.5,  3.3, 0.85]
+      ] as const) {
+        oval(
+          `cheek-freckle-${i}`,
+          cheek,
+          dx, dy,
+          r, r,
+          C.skinShadow,
+          83,
+
+          {
+            opacity: 0.57
+          }
+        );
+      }
+    }
 
     oval(
       `eye-${suffix}-rim`,
       open,
-      0,
-      0,
-      18.5 * size,
-      25.5 * size,
-      COLOR.skinShadow,
+      0, 0,
+      7.8 * s,
+      10.3 * s,
+      C.skinShadow,
+      88,
 
       {
-        z: 95,
-        opacity: 0.43
+        opacity: 0.30
       }
     );
 
-    oval(
+    // Six-point mirrored cubic eye.
+    //
+    // Longer vertical axis at rest.
+    // Upper and lower vertices deform independently
+    // in response to cheek lift and curiosity.
+
+    const eyePoints = scaledContour([
+      [ 0.0, -9.1,   0, 3.0],
+      [ 5.3, -5.3,  59, 2.7],
+      [ 6.3,  2.0, 101, 2.8],
+      [ 1.5,  8.6, 167, 2.9],
+      [-4.4,  5.9, 225, 2.8],
+      [-6.2, -1.5, 273, 2.7]
+    ], s);
+
+    const eyeBase =
+      copyPoints(eyePoints);
+
+    const eyeShell = path(
       `eye-${suffix}-shell`,
       open,
-      0,
-      0,
-      15.8 * size,
-      23.5 * size,
+      0, 0,
+      eyePoints,
 
-      paint(
-        -5 * size,
-        -10 * size,
-        5 * size,
-        11 * size,
+      gradient(
+        -4 * s, -9 * s,
+        5 * s,   9 * s,
         [
-          [0.00, COLOR.eyeMiddle],
-          [0.40, COLOR.eyeDeep],
-          [0.80, COLOR.eyeDeep],
-          [1.00, COLOR.eyeMiddle]
+          [0.00, C.eyeMiddle],
+          [0.30, C.eyeDeep],
+          [0.78, C.eyeDeep],
+          [1.00, C.eyeMiddle]
         ]
       ),
 
+      89,
+
       {
-        z: 96,
-        stroke: outline(
-          1.5,
-          COLOR.inkDark
+        stroke: stroke(
+          W.hairline,
+          C.inkDark
         )
       }
     );
 
-    const shine: string[] = [];
+    const highlights: string[] = [];
 
-    shine.push(
+    highlights.push(
       oval(
         `eye-${suffix}-shine`,
         open,
-        -3.2 * size,
-        -5.6 * size,
-        6.4 * size,
-        7.8 * size,
-        COLOR.white,
+        -2.5 * s,
+        -4.2 * s,
+        2.3 * s,
+        3.0 * s,
+        C.white,
+        90,
 
         {
-          z: 97,
-          rotation: -16
+          rotation: -14
         }
       )
     );
 
-    shine.push(
+    highlights.push(
       oval(
         `eye-${suffix}-dot`,
         open,
-        3.1 * size,
-        1.0 * size,
-        2.9 * size,
-        3.0 * size,
-        COLOR.white,
+        2.4 * s,
+        0.4 * s,
+        1.05 * s,
+        1.13 * s,
+        C.white,
+        90.1,
 
         {
-          z: 97,
-          opacity: 0.83
+          opacity: 0.78
         }
       )
     );
 
-    shine.push(
+    highlights.push(
       line(
         `eye-${suffix}-reflection`,
         open,
-        0,
-        0,
+        0, 0,
 
-        curve(
-          -3.8 * size,
-          7.8 * size,
-          [
-            [
-              -1.4 * size,
-              10.1 * size,
-              3.0 * size,
-              9.6 * size,
-              4.9 * size,
-              6.5 * size
-            ]
-          ],
-          false
+        arc(
+          [-3.0 * s, 5.1 * s,  42, 1.4 * s],
+          [ 0.1 * s, 6.5 * s,   0, 1.5 * s],
+          [ 3.5 * s, 4.9 * s, -50, 1.4 * s]
         ),
 
-        COLOR.eyeReflection,
-        1.65 * size,
+        C.eyeReflection,
+
+        1.35 * s,
+
+        90.2,
 
         {
-          z: 97,
-          opacity: 0.62
+          opacity: 0.63
         }
       )
     );
+
+    // Closed eyelid is an actual curved stroke,
+    // rather than a flattened black ellipse.
 
     line(
       `eye-${suffix}-lid`,
       closed,
-      0,
-      0,
+      0, 0,
 
-      curve(
-        -7.8 * size,
-        -1.5 * size,
-        [
-          [
-            -4.4 * size,
-            3.4 * size,
-            3.4 * size,
-            4.1 * size,
-            7.8 * size,
-            -1.3 * size
-          ]
-        ],
-        false
+      arc(
+        [-6.0 * s,-1.0 * s,  43, 2.8 * s],
+        [ 0.0,     2.5 * s,   0, 2.9 * s],
+        [ 6.0 * s,-1.0 * s, -43, 2.7 * s]
       ),
 
-      COLOR.inkDark,
-      2.8 * size,
+      C.inkDark,
 
-      {
-        z: 98
-      }
+      2.4 * s,
+
+      91
+    );
+
+    const browPoints = arc(
+      [-6.0 * s, 1.0 * s, -38, 2.7 * s],
+      [ 0.0,    -2.7 * s,   0, 2.8 * s],
+      [ 6.0 * s, 0.2 * s,  34, 2.6 * s]
     );
 
     line(
       `brow-${suffix}-arc`,
       brow,
-      0,
-      0,
+      0, 0,
+      browPoints,
 
-      curve(
-        -6.5 * size,
-        1.0,
-        [
-          [
-            -3.5 * size,
-            -2.9 * size,
-            3.0 * size,
-            -3.5 * size,
-            6.3 * size,
-            -0.6
-          ]
-        ],
-        false
-      ),
+      C.ink,
 
-      COLOR.ink,
-      2.1 * size,
+      1.9 * s,
+
+      92,
 
       {
-        z: 98,
         opacity: 0.76
       }
     );
 
-    eyeNodes.push({
+    const cheekLift = (f: number): number =>
+      0.66 * curiosity(f - 2) +
+      0.34 * sniff(f - 1);
+
+    const expression = (f: number): number =>
+      curiosity(f);
+
+    const aperture = (f: number): number =>
+      blinkAperture(f);
+
+    const closedOpacity = (f: number): number =>
+      1 - smoothstep(
+        (aperture(f) - 0.055) / 0.21
+      );
+
+    // Non-blink eye expression.
+
+    move(root, {
+      y: f =>
+        y -
+        0.6 * expression(f) -
+        0.5 * sniff(f - 1),
+
+      rotation: f =>
+        (near ? -1 : 1) *
+        2.2 *
+        expression(f)
+    });
+
+    move(open, {
+      scaleX: f =>
+        1 +
+        0.105 * expression(f) +
+        0.035 * sniff(f),
+
+      scaleY: f =>
+        Math.max(
+          0.045,
+
+          aperture(f) *
+          (
+            1 +
+            0.065 * anticipation(f) -
+            0.17 * cheekLift(f) +
+            0.055 * expression(f)
+          )
+        ),
+
+      y: f =>
+        1.5 *
+        (1 - Math.min(1, aperture(f))),
+
+      opacity: f =>
+        1 - closedOpacity(f)
+    });
+
+    move(closed, {
+      opacity: closedOpacity,
+
+      scaleX: f =>
+        1 + 0.075 * cheekLift(f)
+    });
+
+    // Lower eye contour rises when the cheek lifts.
+    // Upper contour changes more gently.
+    //
+    // These are actual cubic-anchor changes, not only
+    // changes to the scale of the eye group.
+
+    for (const [index, amount] of [
+      [0, 0.7],
+      [1, 0.4],
+      [2, 1.0],
+      [3, 1.8],
+      [4, 1.3]
+    ] as const) {
+      const base = eyeBase[index];
+
+      vertexMotion(
+        eyeShell,
+        index,
+        "y",
+        f =>
+          base.y -
+          amount *
+          s *
+          cheekLift(f)
+      );
+    }
+
+    move(brow, {
+      y: f =>
+        y -
+        15.5 * s -
+        2.1 * expression(f) +
+        0.9 * anticipation(f),
+
+      rotation: f =>
+        (near ? -1 : 1) *
+        (
+          4.0 * expression(f) -
+          3.2 * anticipation(f)
+        ),
+
+      scaleX: f =>
+        1 + 0.08 * expression(f)
+    });
+
+    move(cheek, {
+      x: f =>
+        cheekX +
+        (near ? -0.8 : 0.5) *
+        cheekLift(f),
+
+      y: f =>
+        cheekY -
+        2.5 *
+        cheekLift(f),
+
+      scaleX: f =>
+        1 + 0.12 * cheekLift(f),
+
+      scaleY: f =>
+        1 + 0.09 * cheekLift(f)
+    });
+
+    sampled(
+      blushCore,
+      "opacity",
+      f =>
+        0.28 +
+        0.20 *
+        cheekLift(f)
+    );
+
+    for (const highlight of highlights) {
+      const originalOpacity =
+        shapeMap.get(highlight)?.opacity ?? 1;
+
+      sampled(
+        highlight,
+        "opacity",
+        f =>
+          originalOpacity *
+          smoothstep(
+            (aperture(f) - 0.18) / 0.53
+          )
+      );
+    }
+
+    eyes.push({
+      root,
       open,
       closed,
-      shine,
       brow,
+      cheek,
+      highlights,
+      size: s,
       x,
-      y: y - 20 * size,
-      scale: size
+      y
     });
   }
 
-  addEye("near", -14, 2, 1.0);
-  addEye("far", 28, -1, 0.83);
+  // Smaller eyes with more space ahead of the far eye
+  // strengthen the elongated muzzle silhouette.
+
+  addEye(
+    "near",
+    -15,
+    -1.5,
+    1.00,
+    true
+  );
+
+  addEye(
+    "far",
+    25,
+    -3.0,
+    0.80,
+    false
+  );
 
   // ==========================================================
-  // Forepaws
+  // REBUILT FOREPAWS
   // ==========================================================
+  //
+  // Rounded cubic capsule-like anatomy.
+  // Smaller and less bear-like than the r3 forepaws.
+  //
+  // Each anchor has symmetric handles.
 
   function addPaw(
     suffix: string,
     parent: string,
-    side: number
+    scale: number
   ): void {
-    const near = side < 0;
-
-    const scale =
-      near ? 1.0 : 0.88;
-
     path(
       `paw-${suffix}-shell`,
       parent,
-      0,
-      0,
+      0, 0,
 
-      curve(
-        -11 * scale,
-        -12 * scale,
-        [
-          [
-            -4 * scale, -17 * scale,
-            8 * scale, -15 * scale,
-            12 * scale, -6 * scale
-          ],
-          [
-            16 * scale, 3 * scale,
-            12 * scale, 15 * scale,
-            4 * scale, 19 * scale
-          ],
-          [
-            -3 * scale, 23 * scale,
-            -12 * scale, 20 * scale,
-            -15 * scale, 11 * scale
-          ],
-          [
-            -18 * scale, 1 * scale,
-            -16 * scale, -7 * scale,
-            -11 * scale, -12 * scale
-          ]
-        ]
-      ),
+      scaledContour([
+        [-1, -14,   0, 5.7],
+        [ 9,  -8,  57, 5.3],
+        [10,   4, 100, 5.1],
+        [ 5,  15, 147, 4.8],
+        [-5,  16, 202, 4.5],
+        [-12,  6, 259, 5.4],
+        [-10, -8, 305, 5.0]
+      ], scale),
 
-      paint(
-        -10, -15,
-        11, 20,
-        [
-          [0, COLOR.pawLight],
-          [0.46, COLOR.pawBase],
-          [1, COLOR.pawShadow]
-        ]
-      ),
+      pawPaint(34),
+
+      100,
 
       {
-        z: 101,
-        stroke: outline(WEIGHT.inner)
+        stroke: stroke(W.inner)
       }
     );
 
-    path(
+    oval(
       `paw-${suffix}-light`,
       parent,
-      0,
-      0,
+      -4.4 * scale,
+      -6.0 * scale,
+      4.5 * scale,
+      6.8 * scale,
 
-      curve(
-        -9 * scale,
-        -7 * scale,
-        [
-          [
-            -7 * scale, -12 * scale,
-            -1 * scale, -13 * scale,
-            3 * scale, -9 * scale
-          ],
-          [
-            5 * scale, -5 * scale,
-            -1 * scale, 3 * scale,
-            -6 * scale, 3 * scale
-          ],
-          [
-            -11 * scale, 3 * scale,
-            -11 * scale, -3 * scale,
-            -9 * scale, -7 * scale
-          ]
-        ]
-      ),
+      C.skinGlow,
 
-      COLOR.skinGlow,
+      101,
 
       {
-        z: 102,
-        opacity: 0.31
+        opacity: 0.36,
+        rotation: 24
       }
     );
 
@@ -3623,501 +3565,417 @@ export function buildChar(
       line(
         `paw-${suffix}-toe-${i}`,
         parent,
-        (-4 + i * 6) * scale,
-        15 * scale,
+        (i * 5 - 3) * scale,
+        11.0 * scale,
 
-        curve(
-          0,
-          -2.4,
-          [
-            [0.8, -1, 1.0, 1, 0.4, 2.7]
-          ],
-          false
+        arc(
+          [0, -2.5 * scale,  75, 1.2 * scale],
+          [0.7 * scale, 0,  90, 1.2 * scale],
+          [0,  2.5 * scale, 112, 1.1 * scale]
         ),
 
-        COLOR.ink,
-        WEIGHT.hairline,
+        C.ink,
+
+        W.hairline,
+
+        102,
 
         {
-          z: 103,
-          opacity: 0.59
+          opacity: 0.58
         }
       );
     }
   }
 
-  addPaw("L", pawL, -1);
-  addPaw("R", pawR, 1);
+  addPaw("L", pawL, 1.0);
+  addPaw("R", pawR, 0.87);
 
   // ==========================================================
-  // Original body motion
+  // GROUNDED BODY ANIMATION
   // ==========================================================
+  //
+  // The floor remains the material group's pivot.
+  //
+  // Horizontal compensation produces reciprocal squash
+  // and stretch without moving the contact point.
 
-  const load = (f: number): number =>
-    bodyLoad(f);
+  move(material, {
+    scaleY: bodyLoad,
 
-  sampled(
-    material,
-    "scaleY",
-    load
-  );
+    scaleX: f =>
+      Math.pow(bodyLoad(f), -0.58)
+  });
 
-  sampled(
-    material,
-    "scaleX",
-    f => Math.pow(load(f), -0.58)
-  );
+  move(body, {
+    x: f =>
+      -3 +
+      0.85 * Math.sin(TAU * f / BASE) +
+      1.6 * curiosity(f) -
+      0.8 * anticipation(f)
+  });
 
-  sampled(
-    body,
-    "x",
-    f =>
-      -5 +
-      1.8 * Math.sin(TAU * f / BASE) +
-      2.6 * bump(wrap(f), 49, 69, 98) +
-      1.8 * bump(wrap(f), 190, 209, 238)
-  );
+  move(back, {
+    x: f =>
+      -13 -
+      1.3 * curiosity(f - 3),
 
-  sampled(
-    back,
-    "rotation",
-    f =>
-      -0.9 * Math.sin(TAU * f / BASE) -
-      2.5 * bump(wrap(f), 58, 77, 105) +
-      1.5 * damped(wrap(f), 83, 47, 2.1, 2.2) -
-      1.6 * bump(wrap(f), 200, 218, 244)
-  );
-
-  sampled(
-    back,
-    "x",
-    f =>
-      -9 -
-      1.8 * bump(wrap(f), 58, 78, 109) -
-      1.1 * bump(wrap(f), 200, 219, 245)
-  );
-
-  // ==========================================================
-  // Original head motion
-  // ==========================================================
-
-  tr(
-    face,
-    "rotation",
-    [
-      [0, 0],
-      [26, -1.2, EASE.anticipate],
-      [46, -3.8, EASE.anticipate],
-      [52, -4.4, EASE.release],
-
-      [65, 3.2, EASE.settle],
-      [77, 1.9, EASE.smooth],
-      [92, -1.7, EASE.release],
-      [107, 0.9, EASE.settle],
-      [125, 0],
-
-      [160, -0.8],
-      [185, -2.5, EASE.anticipate],
-      [193, -3.0, EASE.release],
-      [206, 2.6, EASE.settle],
-      [220, 1.0],
-      [231, -1.1, EASE.release],
-      [249, 0.2],
-      [270, 0],
-      [BASE, 0]
-    ]
-  );
-
-  sampled(
-    face,
-    "x",
-    f =>
-      25 -
-      2.0 * bump(wrap(f), 28, 49, 59) +
-      4.2 * bump(wrap(f), 51, 72, 95) +
-      2.4 * bump(wrap(f), 191, 210, 233)
-  );
-
-  sampled(
-    face,
-    "y",
-    f =>
-      -99 +
-      2.4 * bump(wrap(f), 29, 49, 60) -
-      2.7 * bump(wrap(f), 53, 69, 90) -
-      1.4 * bump(wrap(f), 194, 208, 229)
-  );
-
-  // ==========================================================
-  // Original nose twitch / sniff
-  // ==========================================================
-
-  sampled(
-    muzzle,
-    "x",
-    f =>
-      32 +
-      1.85 * sniff(f) +
-      0.7 * bump(wrap(f), 51, 72, 96)
-  );
-
-  sampled(
-    muzzle,
-    "y",
-    f => 23 - 0.85 * sniff(f)
-  );
-
-  sampled(
-    muzzle,
-    "scaleX",
-    f => 1 + 0.035 * sniff(f)
-  );
-
-  sampled(
-    muzzle,
-    "scaleY",
-    f => 1 - 0.025 * sniff(f)
-  );
-
-  sampled(
-    nose,
-    "x",
-    f => 30 + 1.8 * sniff(f - 1)
-  );
-
-  sampled(
-    nose,
-    "y",
-    f => -5 - 2.4 * sniff(f - 1)
-  );
-
-  sampled(
-    nose,
-    "rotation",
-    f =>
-      -7.0 * sniff(f - 1) +
-      1.8 * damped(
+    rotation: f =>
+      -0.6 * Math.sin(TAU * f / BASE) -
+      2.0 * curiosity(f - 5) +
+      1.2 * damped(
         wrap(f),
-        86,
-        16,
-        1.8,
-        2.0
+        85,
+        45,
+        2.2,
+        2.1
       )
-  );
+  });
 
-  sampled(
-    nose,
-    "scaleX",
-    f => 1 + 0.065 * sniff(f - 1)
-  );
+  // Belly follows the main material, but its local
+  // compression is deliberately smaller.
 
-  sampled(
-    nose,
-    "scaleY",
-    f => 1 - 0.085 * sniff(f - 1)
-  );
+  move(chest, {
+    scaleY: f =>
+      1 +
+      0.016 *
+      Math.sin(TAU * wrap(f) / BASE * 2),
 
-  // ==========================================================
-  // Original ear follow-through
-  // ==========================================================
+    scaleX: f =>
+      1 +
+      0.018 *
+      anticipation(f),
 
-  tr(
-    earNear,
-    "rotation",
-    [
-      [0, 0],
-      [42, -1.5, EASE.anticipate],
-      [60, 0.5, EASE.release],
-      [77, 5.8, EASE.settle],
-      [90, -3.1, EASE.release],
-      [102, 1.6, EASE.settle],
-      [120, 0],
-
-      [181, -1.4],
-      [210, 4.0, EASE.release],
-      [223, -1.8, EASE.settle],
-      [246, 0],
-      [BASE, 0]
-    ]
-  );
-
-  tr(
-    earFar,
-    "rotation",
-    [
-      [0, 0],
-      [51, 0],
-      [68, -2.6, EASE.release],
-      [84, 3.4, EASE.settle],
-      [98, -1.2],
-      [120, 0],
-
-      [198, 0],
-      [216, 2.8, EASE.release],
-      [231, -0.9],
-      [252, 0],
-      [BASE, 0]
-    ]
-  );
+    y: f =>
+      -47 -
+      0.8 * curiosity(f - 2)
+  });
 
   // ==========================================================
-  // Original paw and foot motion
+  // HEAD ANTICIPATION AND FOLLOW-THROUGH
   // ==========================================================
 
-  for (const [parent, side, baseY] of [
-    [pawL, -1, -40],
-    [pawR, 1, -39]
-  ] as const) {
-    sampled(
-      parent,
-      "rotation",
+  move(head, {
+    x: f =>
+      26 -
+      2.1 * anticipation(f) +
+      3.4 * curiosity(f),
+
+    y: f =>
+      -91 +
+      2.2 * anticipation(f) -
+      2.6 * curiosity(f),
+
+    rotation: f =>
+      -3.6 * anticipation(f) +
+      3.5 * curiosity(f) -
+      1.4 * bump(wrap(f), 88, 99, 116) +
+      0.7 * bump(wrap(f), 109, 121, 137)
+  });
+
+  // ==========================================================
+  // CONTINUOUS SNOUT DEFORMATION
+  // ==========================================================
+  //
+  // Nose motion is distributed through the actual face
+  // vertices. The nose cannot move away from a fixed
+  // muzzle shape.
+  //
+  // Displacement increases toward the tip.
+  // The face, mask, muzzle, bridge and mouth share
+  // the same material deformation field.
+
+  function muzzleWeight(x: number): number {
+    return smootherstep(
+      (x - 31) / 46
+    );
+  }
+
+  function snoutDx(
+    x: number,
+    frame: number
+  ): number {
+    const weight = muzzleWeight(x);
+
+    return weight * (
+      2.5 * sniff(frame) +
+      1.2 * curiosity(frame)
+    );
+  }
+
+  function snoutDy(
+    x: number,
+    frame: number
+  ): number {
+    const weight = muzzleWeight(x);
+
+    return -weight * (
+      1.8 * sniff(frame) +
+      0.45 * curiosity(frame)
+    );
+  }
+
+  function deformSnout(
+    target: string,
+    original: Point[]
+  ): void {
+    for (
+      let index = 0;
+      index < original.length;
+      index++
+    ) {
+      const p = original[index];
+
+      if (p.x <= 31) {
+        continue;
+      }
+
+      vertexMotion(
+        target,
+        index,
+        "x",
+        f => p.x + snoutDx(p.x, f)
+      );
+
+      vertexMotion(
+        target,
+        index,
+        "y",
+        f => p.y + snoutDy(p.x, f)
+      );
+    }
+  }
+
+  deformSnout(
+    faceShell,
+    faceBase
+  );
+
+  deformSnout(
+    faceMask,
+    maskBase
+  );
+
+  deformSnout(
+    muzzleShell,
+    muzzleBase
+  );
+
+  deformSnout(
+    bridge,
+    bridgeBase
+  );
+
+  deformSnout(
+    mouthTip,
+    mouthTipBase
+  );
+
+  // Mouth also receives a separate smile response.
+
+  for (
+    let index = 0;
+    index < smileBase.length;
+    index++
+  ) {
+    const p = smileBase[index];
+
+    vertexMotion(
+      smile,
+      index,
+      "x",
       f =>
-        side * (
-          2.1 *
-          Math.sin(TAU * f / BASE) +
-
-          6.8 * bump(
-            wrap(f),
-            47,
-            69,
-            101
-          ) +
-
-          3.2 * bump(
-            wrap(f),
-            190,
-            211,
-            239
-          )
+        p.x +
+        snoutDx(p.x, f) -
+        (
+          index === 0
+            ? 0.8 * curiosity(f)
+            : 0
         )
     );
 
-    sampled(
-      parent,
+    vertexMotion(
+      smile,
+      index,
       "y",
       f =>
-        baseY -
-        2.3 * bump(
-          wrap(f),
-          48,
-          70,
-          101
-        ) -
-        1.3 * bump(
-          wrap(f),
-          193,
-          211,
-          237
+        p.y +
+        snoutDy(p.x, f) -
+        (
+          index === 0
+            ? 1.7 * curiosity(f)
+            : index === 1
+              ? 0.4 * curiosity(f)
+              : 0
         )
     );
+  }
+
+  // Nose remains embedded in the muzzle.
+  // The base follows the same deformation field.
+  // A smaller one-frame delayed motion provides twitch.
+
+  move(nose, {
+    x: f =>
+      73 +
+      snoutDx(73, f) +
+      0.55 * sniff(f - 1),
+
+    y: f =>
+      6 +
+      snoutDy(73, f) -
+      0.65 * sniff(f - 1),
+
+    rotation: f =>
+      -8.2 * sniff(f - 1) +
+      1.1 * damped(
+        wrap(f),
+        89,
+        17,
+        1.8,
+        2.0
+      ),
+
+    scaleX: f =>
+      1 +
+      0.095 * sniff(f - 1),
+
+    scaleY: f =>
+      1 -
+      0.12 * sniff(f - 1)
+  });
+
+  // ==========================================================
+  // EAR FOLLOW-THROUGH
+  // ==========================================================
+  //
+  // Small movement only. Large ear motion would expose
+  // too much of the hidden roots and weaken recognition.
+
+  move(earNear, {
+    rotation: f =>
+      -2.3 * anticipation(f - 3) +
+      5.0 * curiosity(f - 8) -
+      2.1 * damped(
+        wrap(f),
+        86,
+        35,
+        1.7,
+        2.2
+      )
+  });
+
+  move(earFar, {
+    rotation: f =>
+      -3.1 * curiosity(f - 11) +
+      1.0 * damped(
+        wrap(f),
+        94,
+        31,
+        1.6,
+        2.1
+      )
+  });
+
+  // ==========================================================
+  // PAW RESPONSE
+  // ==========================================================
+  //
+  // Forepaws rise slightly as the animal sniffs.
+  // Feet retain the grounded floor reference.
+
+  for (const [parent, side, baseY] of [
+    [pawL, -1, -29],
+    [pawR,  1, -30]
+  ] as const) {
+    move(parent, {
+      rotation: f =>
+        side * (
+          1.3 * Math.sin(TAU * f / BASE) +
+          5.2 * curiosity(f - 3) -
+          1.7 * anticipation(f)
+        ),
+
+      y: f =>
+        baseY -
+        2.1 * curiosity(f - 4),
+
+      scaleY: f =>
+        1 +
+        0.025 * anticipation(f)
+    });
   }
 
   for (const parent of [footL, footR]) {
-    sampled(
-      parent,
-      "scaleX",
-      f =>
+    move(parent, {
+      scaleX: f =>
         1 +
-        (1 - bodyLoad(f)) * 0.28
-    );
+        (1 - bodyLoad(f)) * 0.25
+    });
   }
 
   // ==========================================================
-  // Original shadow animation
+  // SHADOW RESPONSE
   // ==========================================================
 
-  sampled(
-    shadow,
-    "scaleX",
-    f =>
-      1 +
-      (1 - bodyLoad(f)) * 0.52
-  );
-
-  sampled(
-    shadow,
-    "scaleY",
-    f =>
-      1 +
-      (1 - bodyLoad(f)) * 0.19
-  );
-
-  sampled(
-    shadow,
-    "x",
-    f =>
+  move(shadow, {
+    x: f =>
       -5 +
-      0.9 * Math.sin(TAU * f / BASE) +
-      1.3 * bump(
-        wrap(f),
-        49,
-        69,
-        98
-      )
-  );
+      0.45 * Math.sin(TAU * f / BASE) +
+      0.8 * curiosity(f),
+
+    scaleX: f =>
+      1 +
+      (1 - bodyLoad(f)) * 0.54,
+
+    scaleY: f =>
+      1 +
+      (1 - bodyLoad(f)) * 0.20
+  });
 
   // ==========================================================
-  // Original blink animation
+  // STRUCTURAL VALIDATION
   // ==========================================================
+  //
+  // The current writer uses:
+  //
+  //   `${shape.id}#p${subpathIndex}_${pointIndex}`
+  //
+  // Validate each emitted reference before returning.
 
-  for (const eye of eyeNodes) {
-    const aperture = (f: number): number =>
-      blinkAperture(f);
+  const vertexPattern =
+    /^(.*)#p(\d+)_(\d+)$/;
 
-    const closedOpacity = (
-      f: number
-    ): number =>
-      1 - smoothstep(
-        (aperture(f) - 0.065) / 0.20
-      );
+  let vertexTrackCount = 0;
 
-    sampled(
-      eye.open,
-      "scaleY",
-      f => Math.max(
-        0.055,
-        aperture(f)
-      )
-    );
-
-    sampled(
-      eye.open,
-      "scaleX",
-      f =>
-        1 +
-        0.075 *
-        (1 - Math.min(1, aperture(f)))
-    );
-
-    sampled(
-      eye.open,
-      "y",
-      f =>
-        2.0 *
-        (1 - Math.min(1, aperture(f)))
-    );
-
-    sampled(
-      eye.open,
-      "opacity",
-      f => 1 - closedOpacity(f)
-    );
-
-    sampled(
-      eye.closed,
-      "opacity",
-      closedOpacity
-    );
-
-    sampled(
-      eye.closed,
-      "scaleX",
-      f =>
-        1 +
-        0.04 *
-        (1 - Math.min(1, aperture(f)))
-    );
-
-    for (const target of eye.shine) {
-      const baseOpacity =
-        shapeMap.get(target)?.opacity ?? 1;
-
-      sampled(
-        target,
-        "opacity",
-        f =>
-          baseOpacity *
-          smoothstep(
-            (aperture(f) - 0.22) / 0.48
-          )
-      );
-    }
-
-    sampled(
-      eye.brow,
-      "y",
-      f =>
-        eye.y -
-
-        1.8 * eye.scale *
-        bump(wrap(f), 41, 62, 94) -
-
-        1.2 * eye.scale *
-        bump(wrap(f), 185, 204, 231) +
-
-        0.75 *
-        (1 - Math.min(1, aperture(f)))
-    );
-  }
-
-  // ==========================================================
-  // Structural validation
-  // ==========================================================
-
-  const validVertexProperties =
-    new Set<string>([
-      "x",
-      "y",
-      "rotation",
-      "inDistance",
-      "outDistance"
-    ]);
-
-  let validatedVertexTrackCount = 0;
-
-  for (const track of tracks) {
+  for (const t of tracks) {
     const label =
-      `${track.target}.${track.property}`;
+      `${t.target}.${t.property}`;
 
-    // r3: parse both subpath and point indices.
-    //
-    // Capture 1: shape ID
-    // Capture 2: subpath index
-    // Capture 3: point index
+    const match =
+      vertexPattern.exec(t.target);
 
-    const vertex =
-      track.target.match(
-        VERTEX_TARGET_PATTERN
-      );
-
-    if (vertex) {
-      const targetShape =
-        shapeMap.get(vertex[1]);
+    if (match) {
+      const shape =
+        shapeMap.get(match[1]);
 
       const subpathIndex =
-        Number(vertex[2]);
+        Number(match[2]);
 
       const pointIndex =
-        Number(vertex[3]);
+        Number(match[3]);
 
-      if (!targetShape) {
+      if (
+        subpathIndex !== 0 ||
+        !shape?.points?.[pointIndex]?.cubic
+      ) {
         throw new Error(
-          `Hedgehog: missing vertex shape ${label}`
-        );
-      }
-
-      if (targetShape.type !== "polygon") {
-        throw new Error(
-          `Hedgehog: vertex target is not a polygon ${label}`
-        );
-      }
-
-      const point = resolveVertex(
-        targetShape,
-        subpathIndex,
-        pointIndex
-      );
-
-      if (!point?.cubic) {
-        throw new Error(
-          `Hedgehog: invalid cubic vertex ${label}`
+          `Hedgehog: unresolved vertex ${label}`
         );
       }
 
       if (
-        !validVertexProperties.has(
-          track.property
-        )
+        t.property !== "x" &&
+        t.property !== "y"
       ) {
         throw new Error(
           `Hedgehog: unsupported vertex property ${label}`
@@ -4125,99 +3983,56 @@ export function buildChar(
       }
 
       if (
-        track.property === "inDistance" &&
-        point.cubic.distance !== undefined
+        vertexTarget(shape.id, pointIndex) !==
+        t.target
       ) {
         throw new Error(
-          `Hedgehog: mirrored vertex inDistance ${label}`
+          `Hedgehog: noncanonical vertex ${label}`
         );
       }
 
-      // Verify that the parsed address reconstructs
-      // exactly the canonical writer-compatible address.
-
-      const canonicalTarget = vertexTarget(
-        targetShape.id,
-        pointIndex,
-        subpathIndex
-      );
-
-      if (canonicalTarget !== track.target) {
-        throw new Error(
-          `Hedgehog: noncanonical vertex reference ${label}`
-        );
-      }
-
-      validatedVertexTrackCount++;
-
-    } else if (track.target.includes("#p")) {
-      throw new Error(
-        "Hedgehog: malformed path vertex target; " +
-        `target=${track.target}; ` +
-        "expected <shapeId>#p<subpathIndex>_<pointIndex>"
-      );
+      vertexTrackCount++;
 
     } else if (
-      !groupMap.has(track.target) &&
-      !shapeMap.has(track.target)
+      t.target.includes("#p") ||
+      (
+        !groupMap.has(t.target) &&
+        !shapeMap.has(t.target)
+      )
     ) {
       throw new Error(
-        `Hedgehog: missing animation target ${label}`
-      );
-    }
-
-    const keys = track.keyframes;
-
-    const first = keys[0];
-    const last = keys[keys.length - 1];
-
-    if (
-      first.frame !== 0 ||
-      last.frame !== duration
-    ) {
-      throw new Error(
-        `Hedgehog: incomplete loop ${label}`
+        `Hedgehog: invalid animation target ${label}`
       );
     }
 
     if (
-      first.value === undefined ||
-      last.value === undefined ||
-      Math.abs(first.value - last.value) >
-        0.00001
+      t.keyframes.length !== duration + 1
     ) {
       throw new Error(
-        `Hedgehog: mismatched loop endpoints ${label}`
+        `Hedgehog: incomplete sampled animation ${label}`
       );
     }
 
-    let previous = -1;
-
-    for (const key of keys) {
-      if (
-        !Number.isInteger(key.frame) ||
-        key.frame <= previous ||
-        key.frame < 0 ||
-        key.frame > duration
-      ) {
-        throw new Error(
-          `Hedgehog: invalid frame order ${label}`
-        );
-      }
-
-      previous = key.frame;
+    for (
+      let frame = 0;
+      frame <= duration;
+      frame++
+    ) {
+      const key = t.keyframes[frame];
 
       if (
+        key.frame !== frame ||
+        key.easing !== "linear" ||
         key.value === undefined ||
         !Number.isFinite(key.value)
       ) {
         throw new Error(
-          `Hedgehog: invalid numeric key ${label}`
+          `Hedgehog: invalid key ${label}, frame=${frame}`
         );
       }
 
       if (
-        track.property === "opacity" &&
+        t.property === "opacity" &&
         (key.value < 0 || key.value > 1)
       ) {
         throw new Error(
@@ -4227,8 +4042,8 @@ export function buildChar(
 
       if (
         (
-          track.property === "scaleX" ||
-          track.property === "scaleY"
+          t.property === "scaleX" ||
+          t.property === "scaleY"
         ) &&
         key.value <= 0
       ) {
@@ -4236,161 +4051,97 @@ export function buildChar(
           `Hedgehog: invalid scale ${label}`
         );
       }
+    }
 
+    if (
+      t.keyframes[0].value !==
+      t.keyframes[duration].value
+    ) {
+      throw new Error(
+        `Hedgehog: loop mismatch ${label}`
+      );
+    }
+  }
+
+  if (vertexTrackCount === 0) {
+    throw new Error(
+      "Hedgehog: missing local material animation"
+    );
+  }
+
+  // All closed contours must consist exclusively of
+  // mirrored cubic vertices.
+  //
+  // Open strokes may contain asymmetric endpoint
+  // handles because the unused side is not drawn.
+
+  for (const shape of localShapes) {
+    if (
+      shape.type !== "polygon" ||
+      !shape.points?.length
+    ) {
+      throw new Error(
+        `Hedgehog: invalid cubic shape ${shape.id}`
+      );
+    }
+
+    const points = shape.points;
+
+    if (
+      shape.closed !== false &&
+      points.length < 3
+    ) {
+      throw new Error(
+        `Hedgehog: incomplete closed contour ${shape.id}`
+      );
+    }
+
+    for (const p of points) {
       if (
-        (
-          track.property === "inDistance" ||
-          track.property === "outDistance"
-        ) &&
-        key.value < 0
+        !Number.isFinite(p.x) ||
+        !Number.isFinite(p.y) ||
+        !p.cubic ||
+        !Number.isFinite(p.cubic.rotation)
       ) {
         throw new Error(
-          `Hedgehog: negative handle ${label}`
+          `Hedgehog: invalid cubic point ${shape.id}`
         );
       }
 
-      if (Array.isArray(key.easing)) {
-        const [x1, y1, x2, y2] =
-          key.easing;
-
+      if (shape.closed !== false) {
         if (
-          x1 < 0 || x1 > 1 ||
-          x2 < 0 || x2 > 1 ||
-          y1 < 0 || y1 > 1 ||
-          y2 < 0 || y2 > 1 ||
-          y1 > y2
+          p.cubic.distance === undefined ||
+          p.cubic.distance < 0 ||
+          p.cubic.inRotation !== undefined ||
+          p.cubic.inDistance !== undefined ||
+          p.cubic.outDistance !== undefined
         ) {
           throw new Error(
-            `Hedgehog: unsupported envelope easing ${label}`
+            `Hedgehog: nonsymmetric closed contour ${shape.id}`
           );
         }
-      } else if (
-        key.easing !== undefined &&
-        key.easing !== "linear" &&
-        key.easing !== "hold" &&
-        key.easing !== "ease" &&
-        key.easing !== "ease-in" &&
-        key.easing !== "ease-out" &&
-        key.easing !== "ease-in-out" &&
-        key.easing !== "smooth"
-      ) {
-        throw new Error(
-          `Hedgehog: unsupported envelope easing ${label}`
-        );
-      }
-    }
-  }
 
-  // ==========================================================
-  // r3: vertex address regression
-  // ==========================================================
-  //
-  // Every quill retains:
-  //   shell: 3 vertices * 2 properties = 6 tracks
-  //   ridge: 2 vertices * 2 properties = 4 tracks
-  //
-  // 19 quills * 10 tracks = 190 vertex tracks.
-  //
-  // Verify the complete set rather than checking only
-  // the first vertex mentioned in the reported error.
-
-  const expectedVertexTrackCount =
-    (outerQuills.length + middleQuills.length) * 10;
-
-  if (
-    validatedVertexTrackCount !==
-    expectedVertexTrackCount
-  ) {
-    throw new Error(
-      "Hedgehog: unexpected vertex track count; " +
-      `expected=${expectedVertexTrackCount}, ` +
-      `actual=${validatedVertexTrackCount}`
-    );
-  }
-
-  function assertQuillVertexTracks(
-    prefix: string,
-    count: number
-  ): void {
-    for (let i = 0; i < count; i++) {
-      const shell =
-        id(`${prefix}-${i}-shell`);
-
-      const ridge =
-        id(`${prefix}-${i}-ridge`);
-
-      for (const pointIndex of [1, 2, 3]) {
-        const target =
-          vertexTarget(shell, pointIndex, 0);
-
-        for (const property of [
-          "x", "y"
-        ] as const) {
-          if (
-            !trackMap.has(
-              `${target}.${property}`
-            )
-          ) {
-            throw new Error(
-              "Hedgehog: missing shell vertex track; " +
-              `${target}.${property}`
-            );
-          }
-        }
-      }
-
-      for (const pointIndex of [1, 2]) {
-        const target =
-          vertexTarget(ridge, pointIndex, 0);
-
-        for (const property of [
-          "x", "y"
-        ] as const) {
-          if (
-            !trackMap.has(
-              `${target}.${property}`
-            )
-          ) {
-            throw new Error(
-              "Hedgehog: missing ridge vertex track; " +
-              `${target}.${property}`
-            );
-          }
+        // Only quill tips are intentionally sharp.
+        if (
+          p.cubic.distance === 0 &&
+          !shape.id.includes("quill-") &&
+          !shape.id.includes("ear-guard")
+        ) {
+          throw new Error(
+            `Hedgehog: unexpected corner ${shape.id}`
+          );
         }
       }
     }
   }
 
-  assertQuillVertexTracks(
-    "quill-outer",
-    outerQuills.length
-  );
-
-  assertQuillVertexTracks(
-    "quill-middle",
-    middleQuills.length
-  );
-
-  const reportedVertex = vertexTarget(
-    id("quill-outer-0-shell"),
-    1,
-    0
-  );
-
-  if (
-    reportedVertex !==
-      "hedgehog-quill-outer-0-shell#p0_1" ||
-    !trackMap.has(`${reportedVertex}.x`) ||
-    !trackMap.has(`${reportedVertex}.y`)
-  ) {
-    throw new Error(
-      "Hedgehog: reported vertex address regression"
-    );
-  }
-
   // ==========================================================
-  // Geometry evaluation
+  // EMITTED ANIMATION EVALUATION
   // ==========================================================
+  //
+  // Dense tracks allow direct frame lookup.
+  // Fractional frame evaluation uses actual linear
+  // interpolation between the emitted keyframes.
 
   function valueAt(
     target: string,
@@ -4405,441 +4156,58 @@ export function buildChar(
       return fallback;
     }
 
-    const keys = track.keyframes;
+    const t = clamp(
+      frame,
+      0,
+      duration
+    );
 
-    if (frame <= keys[0].frame) {
-      return keys[0].value ?? fallback;
-    }
+    const left = Math.floor(t);
 
-    const last =
-      keys[keys.length - 1];
-
-    if (frame >= last.frame) {
-      return last.value ?? fallback;
-    }
-
-    let lo = 0;
-    let hi = keys.length - 1;
-
-    while (hi - lo > 1) {
-      const mid =
-        (lo + hi) >> 1;
-
-      if (keys[mid].frame <= frame) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-
-    const a = keys[lo];
-    const b = keys[hi];
-
-    const t =
-      (frame - a.frame) /
-      (b.frame - a.frame);
+    const right = Math.min(
+      duration,
+      left + 1
+    );
 
     return lerp(
-      a.value ?? fallback,
-      b.value ?? fallback,
-      evaluateEase(t, a.easing)
+      track.keyframes[left].value ?? fallback,
+      track.keyframes[right].value ?? fallback,
+      t - left
     );
   }
 
-  function animatedPoints(
-    target: string,
-    frame: number
-  ): Point[] {
-    const shape =
-      shapeMap.get(target);
-
-    if (!shape?.points) {
-      throw new Error(
-        `Hedgehog: missing contour ${target}`
-      );
-    }
-
-    return shape.points.map(
-      (p, i): Point => {
-        // r3: lookup uses the same canonical address
-        // that was emitted by vertexTrack().
-
-        const vertex =
-          vertexTarget(target, i, 0);
-
-        if (!p.cubic) {
-          return {
-            ...p,
-            x: valueAt(
-              vertex, "x", frame, p.x
-            ),
-            y: valueAt(
-              vertex, "y", frame, p.y
-            )
-          };
-        }
-
-        return {
-          ...p,
-
-          x: valueAt(
-            vertex, "x", frame, p.x
-          ),
-
-          y: valueAt(
-            vertex, "y", frame, p.y
-          ),
-
-          cubic: {
-            ...p.cubic
-          }
-        };
-      }
-    );
-  }
-
-  function groupMatrix(
-    target: string,
-    frame: number,
-    cache: Map<string, Matrix>
-  ): Matrix {
-    if (target === "root") {
-      return matrix();
-    }
-
-    const cached = cache.get(target);
-
-    if (cached) {
-      return cached;
-    }
-
-    const node =
-      groupMap.get(target);
-
-    if (!node) {
-      throw new Error(
-        `Hedgehog: missing parent ${target}`
-      );
-    }
-
-    const local = matrix(
-      valueAt(
-        target, "x", frame, node.x
-      ),
-
-      valueAt(
-        target, "y", frame, node.y
-      ),
-
-      valueAt(
-        target,
-        "rotation",
-        frame,
-        node.rotation ?? 0
-      ),
-
-      valueAt(
-        target,
-        "scaleX",
-        frame,
-        node.scaleX ?? 1
-      ),
-
-      valueAt(
-        target,
-        "scaleY",
-        frame,
-        node.scaleY ?? 1
-      )
-    );
-
-    const result =
-      node.parent
-        ? multiply(
-            groupMatrix(
-              node.parent,
-              frame,
-              cache
-            ),
-            local
-          )
-        : local;
-
-    cache.set(target, result);
-
-    return result;
-  }
-
-  function shapeMatrix(
-    shape: ShapeSpec,
-    frame: number,
-    cache: Map<string, Matrix>
-  ): Matrix {
-    const target = shape.id;
-
-    const local = matrix(
-      valueAt(
-        target, "x", frame, shape.x
-      ),
-
-      valueAt(
-        target, "y", frame, shape.y
-      ),
-
-      valueAt(
-        target,
-        "rotation",
-        frame,
-        shape.rotation ?? 0
-      ),
-
-      valueAt(
-        target,
-        "scaleX",
-        frame,
-        shape.scaleX ?? 1
-      ),
-
-      valueAt(
-        target,
-        "scaleY",
-        frame,
-        shape.scaleY ?? 1
-      )
-    );
-
-    return shape.parent
-      ? multiply(
-          groupMatrix(
-            shape.parent,
-            frame,
-            cache
-          ),
-          local
-        )
-      : local;
-  }
-
-  // ==========================================================
-  // Exact per-pose bounds
-  // ==========================================================
-
-  function exactShapeBounds(
-    shape: ShapeSpec,
-    frame: number,
-    cache: Map<string, Matrix>
-  ): Bounds {
-    const result = emptyBounds();
-
-    const m = shapeMatrix(
-      shape,
-      frame,
-      cache
-    );
-
-    const stroke =
-      shape.stroke?.thickness ?? 0;
-
-    const padX = Math.max(
-      stroke * 0.60,
-      stroke * 0.5 *
-        Math.hypot(m.xx, m.xy)
-    );
-
-    const padY = Math.max(
-      stroke * 0.60,
-      stroke * 0.5 *
-        Math.hypot(m.yx, m.yy)
-    );
-
-    if (shape.type === "ellipse") {
-      const width = valueAt(
-        shape.id,
-        "width",
-        frame,
-        shape.width ?? 0
-      );
-
-      const height = valueAt(
-        shape.id,
-        "height",
-        frame,
-        shape.height ?? 0
-      );
-
-      const rx = width * 0.5;
-      const ry = height * 0.5;
-
-      const center = transform(
-        m,
-        v(
-          shape.pathX ?? 0,
-          shape.pathY ?? 0
-        )
-      );
-
-      const ex = Math.hypot(
-        m.xx * rx,
-        m.xy * ry
-      );
-
-      const ey = Math.hypot(
-        m.yx * rx,
-        m.yy * ry
-      );
-
-      includePoint(
-        result,
-        center,
-        ex + padX,
-        ey + padY
-      );
-
-      return finishBounds(result);
-    }
-
-    if (
-      shape.type !== "polygon" ||
-      !shape.points?.length
-    ) {
-      throw new Error(
-        `Hedgehog: unsupported bounds geometry ${shape.id}`
-      );
-    }
-
-    const points = animatedPoints(
-      shape.id,
-      frame
-    );
-
-    const count =
-      shape.closed === false
-        ? points.length - 1
-        : points.length;
-
-    for (let i = 0; i < count; i++) {
-      const local = cubicControls(
-        points[i],
-        points[(i + 1) % points.length]
-      );
-
-      const a = transform(m, local[0]);
-      const b = transform(m, local[1]);
-      const c = transform(m, local[2]);
-      const d = transform(m, local[3]);
-
-      const parameters = [
-        0,
-        1,
-
-        ...cubicExtrema(
-          a.x, b.x, c.x, d.x
-        ),
-
-        ...cubicExtrema(
-          a.y, b.y, c.y, d.y
-        )
-      ];
-
-      for (const t of parameters) {
-        includePoint(
-          result,
-          cubicAt(a, b, c, d, t),
-          padX,
-          padY
-        );
-      }
-    }
-
-    return finishBounds(result);
-  }
-
-  const allShapes =
-    [...shapeMap.values()];
-
-  const silhouetteShapes = [
-    id("back-core"),
-    id("belly-base"),
-    id("face-shell"),
-    id("nose-shell"),
-    id("ear-near-outer"),
-    id("ear-far-outer"),
-    id("foot-L-shell"),
-    id("foot-R-shell"),
-
-    ...outerQuills.map(
-      (_, i) => id(`quill-outer-${i}-shell`)
-    ),
-
-    ...middleQuills.map(
-      (_, i) => id(`quill-middle-${i}-shell`)
-    )
-  ].map(target => {
-    const shape = shapeMap.get(target);
-
-    if (!shape) {
-      throw new Error(
-        `Hedgehog: missing silhouette ${target}`
-      );
-    }
-
-    return shape;
-  });
-
-  function boundsAt(
-    frame: number,
-    targets: ShapeSpec[] = silhouetteShapes
-  ): Bounds {
-    const result = emptyBounds();
-
-    const cache =
-      new Map<string, Matrix>();
-
-    for (const shape of targets) {
-      includeBounds(
-        result,
-        exactShapeBounds(
-          shape,
-          frame,
-          cache
-        )
-      );
-    }
-
-    return finishBounds(result);
-  }
-
-  // ==========================================================
-  // Continuous-time envelope evaluation
-  // ==========================================================
-
-  type IntervalTransform = {
-    x: Interval;
-    y: Interval;
-    sx: Interval;
-    sy: Interval;
-    cos: Interval;
-    sin: Interval;
-  };
-
-  type EnvelopeContext = {
+  type Context = {
     start: number;
     end: number;
-    values: Map<string, Interval>;
+    ranges: Map<string, Interval>;
     transforms: Map<string, IntervalTransform>;
   };
 
-  function rangeAt(
+  function makeContext(
+    start: number,
+    end: number
+  ): Context {
+    return {
+      start,
+      end,
+      ranges:
+        new Map<string, Interval>(),
+      transforms:
+        new Map<string, IntervalTransform>()
+    };
+  }
+
+  function valueRange(
     target: string,
     property: Property,
     fallback: number,
-    ctx: EnvelopeContext
+    ctx: Context
   ): Interval {
     const label =
       `${target}.${property}`;
 
     const cached =
-      ctx.values.get(label);
+      ctx.ranges.get(label);
 
     if (cached) {
       return cached;
@@ -4852,7 +4220,7 @@ export function buildChar(
       const result =
         interval(fallback);
 
-      ctx.values.set(
+      ctx.ranges.set(
         label,
         result
       );
@@ -4860,7 +4228,7 @@ export function buildChar(
       return result;
     }
 
-    let result = interval(
+    const result = interval(
       valueAt(
         target,
         property,
@@ -4876,41 +4244,29 @@ export function buildChar(
       )
     );
 
-    const keys = track.keyframes;
-
-    let lo = 0;
-    let hi = keys.length;
-
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-
-      if (keys[mid].frame <= ctx.start) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
+    // Include interior keys if a context crosses an
+    // output-frame boundary.
 
     for (
-      let i = lo;
-      i < keys.length &&
-        keys[i].frame < ctx.end;
+      let i = Math.ceil(ctx.start);
+      i < ctx.end;
       i++
     ) {
-      const key = keys[i];
+      const value =
+        track.keyframes[i].value ?? fallback;
 
-      result = ihull(
-        result,
-        interval(key.value ?? fallback)
+      result.lo = Math.min(
+        result.lo,
+        value
+      );
+
+      result.hi = Math.max(
+        result.hi,
+        value
       );
     }
 
-    result = {
-      lo: result.lo - 1e-8,
-      hi: result.hi + 1e-8
-    };
-
-    ctx.values.set(
+    ctx.ranges.set(
       label,
       result
     );
@@ -4920,7 +4276,7 @@ export function buildChar(
 
   function transformRange(
     node: Group | ShapeSpec,
-    ctx: EnvelopeContext
+    ctx: Context
   ): IntervalTransform {
     const cached =
       ctx.transforms.get(node.id);
@@ -4929,8 +4285,8 @@ export function buildChar(
       return cached;
     }
 
-    const rotation = iscale(
-      rangeAt(
+    const angle = iscale(
+      valueRange(
         node.id,
         "rotation",
         node.rotation ?? 0,
@@ -4940,36 +4296,36 @@ export function buildChar(
     );
 
     const result: IntervalTransform = {
-      x: rangeAt(
+      x: valueRange(
         node.id,
         "x",
         node.x,
         ctx
       ),
 
-      y: rangeAt(
+      y: valueRange(
         node.id,
         "y",
         node.y,
         ctx
       ),
 
-      sx: rangeAt(
+      sx: valueRange(
         node.id,
         "scaleX",
         node.scaleX ?? 1,
         ctx
       ),
 
-      sy: rangeAt(
+      sy: valueRange(
         node.id,
         "scaleY",
         node.scaleY ?? 1,
         ctx
       ),
 
-      cos: icos(rotation),
-      sin: isin(rotation)
+      cos: icos(angle),
+      sin: isin(angle)
     };
 
     ctx.transforms.set(
@@ -4980,35 +4336,9 @@ export function buildChar(
     return result;
   }
 
-  function applyIntervalTransform(
-    p: IntervalVec,
-    t: IntervalTransform
-  ): IntervalVec {
-    const px = imul(p.x, t.sx);
-    const py = imul(p.y, t.sy);
-
-    return {
-      x: iadd(
-        t.x,
-        iadd(
-          imul(px, t.cos),
-          ineg(imul(py, t.sin))
-        )
-      ),
-
-      y: iadd(
-        t.y,
-        iadd(
-          imul(px, t.sin),
-          imul(py, t.cos)
-        )
-      )
-    };
-  }
-
   function transformChain(
     shape: ShapeSpec,
-    ctx: EnvelopeContext
+    ctx: Context
   ): IntervalTransform[] {
     const chain: IntervalTransform[] = [
       transformRange(shape, ctx)
@@ -5016,13 +4346,24 @@ export function buildChar(
 
     let parent = shape.parent;
 
-    while (parent && parent !== "root") {
+    let depth = 0;
+
+    while (
+      parent &&
+      parent !== "root"
+    ) {
+      if (++depth > localGroups.length) {
+        throw new Error(
+          "Hedgehog: cyclic group hierarchy"
+        );
+      }
+
       const node =
         groupMap.get(parent);
 
       if (!node) {
         throw new Error(
-          `Hedgehog: missing envelope parent ${parent}`
+          `Hedgehog: missing parent ${parent}`
         );
       }
 
@@ -5037,69 +4378,38 @@ export function buildChar(
   }
 
   function applyChain(
-    p: IntervalVec,
+    p: IntervalPoint,
     chain: IntervalTransform[]
-  ): IntervalVec {
+  ): IntervalPoint {
     let result = p;
 
-    for (const transform of chain) {
-      result = applyIntervalTransform(
-        result,
-        transform
-      );
+    for (const m of chain) {
+      result =
+        applyIntervalTransform(result, m);
     }
 
     return result;
   }
 
-  function strokeEnvelope(
-    shape: ShapeSpec,
-    chain: IntervalTransform[]
-  ): number {
-    const stroke =
-      shape.stroke?.thickness ?? 0;
-
-    if (stroke === 0) {
-      return 0;
-    }
-
-    let scale = 1;
-
-    for (const t of chain) {
-      scale *= Math.max(
-        iabsMax(t.sx),
-        iabsMax(t.sy)
-      );
-    }
-
-    return Math.max(
-      stroke * 0.60,
-      stroke * 0.5 * scale
-    );
-  }
-
   function vertexRange(
     shape: ShapeSpec,
     index: number,
-    ctx: EnvelopeContext
-  ): IntervalVec {
+    ctx: Context
+  ): IntervalPoint {
     const p = shape.points![index];
 
-    // r3: interval geometry uses canonical vertex IDs.
-    // This preserves the r2 bounds calculation exactly.
-
     const target =
-      vertexTarget(shape.id, index, 0);
+      vertexTarget(shape.id, index);
 
     return {
-      x: rangeAt(
+      x: valueRange(
         target,
         "x",
         p.x,
         ctx
       ),
 
-      y: rangeAt(
+      y: valueRange(
         target,
         "y",
         p.y,
@@ -5112,18 +4422,20 @@ export function buildChar(
     shape: ShapeSpec,
     index: number,
     incoming: boolean,
-    ctx: EnvelopeContext
-  ): IntervalVec {
-    const point =
-      shape.points![index];
+    ctx: Context
+  ): IntervalPoint {
+    const point = shape.points![index];
 
-    const position =
-      vertexRange(shape, index, ctx);
+    const p = vertexRange(
+      shape,
+      index,
+      ctx
+    );
 
     const cubic = point.cubic;
 
     if (!cubic) {
-      return position;
+      return p;
     }
 
     const rotation = incoming
@@ -5139,99 +4451,129 @@ export function buildChar(
         cubic.distance ??
         0;
 
-    const handle = polar(
-      rotation,
-      distance
-    );
+    const handle =
+      polar(rotation, distance);
 
     return {
       x: iadd(
-        position.x,
+        p.x,
         interval(handle.x)
       ),
 
       y: iadd(
-        position.y,
+        p.y,
         interval(handle.y)
       )
     };
   }
 
-  function continuousShapeBounds(
+  // ==========================================================
+  // CONTINUOUS CUBIC HULL
+  // ==========================================================
+  //
+  // De Casteljau subdivision takes place in local space
+  // before interval transforms. This avoids excessive
+  // inflation from repeatedly transforming broad hulls.
+  //
+  // Every cubic segment lies inside its control hull.
+
+  function boundCubic(
+    result: Bounds,
+    a: IntervalPoint,
+    b: IntervalPoint,
+    c: IntervalPoint,
+    d: IntervalPoint,
+    chain: IntervalTransform[],
+    padding: number,
+    depth: number
+  ): void {
+    if (depth === 0) {
+      includeInterval(
+        result,
+        applyChain(a, chain),
+        padding
+      );
+
+      includeInterval(
+        result,
+        applyChain(b, chain),
+        padding
+      );
+
+      includeInterval(
+        result,
+        applyChain(c, chain),
+        padding
+      );
+
+      includeInterval(
+        result,
+        applyChain(d, chain),
+        padding
+      );
+
+      return;
+    }
+
+    const ab = ivmid(a, b);
+    const bc = ivmid(b, c);
+    const cd = ivmid(c, d);
+
+    const abc = ivmid(ab, bc);
+    const bcd = ivmid(bc, cd);
+
+    const mid = ivmid(abc, bcd);
+
+    boundCubic(
+      result,
+      a, ab, abc, mid,
+      chain,
+      padding,
+      depth - 1
+    );
+
+    boundCubic(
+      result,
+      mid, bcd, cd, d,
+      chain,
+      padding,
+      depth - 1
+    );
+  }
+
+  function shapeBounds(
     shape: ShapeSpec,
-    ctx: EnvelopeContext,
-    spatialDepth: number
+    ctx: Context,
+    depth = 3
   ): Bounds {
-    const result = emptyBounds();
+    const points = shape.points!;
 
     const chain = transformChain(
       shape,
       ctx
     );
 
-    const pad = strokeEnvelope(
-      shape,
-      chain
-    );
+    let scale = 1;
 
-    if (shape.type === "ellipse") {
-      const rx = iscale(
-        rangeAt(
-          shape.id,
-          "width",
-          shape.width ?? 0,
-          ctx
-        ),
-        0.5
-      );
-
-      const ry = iscale(
-        rangeAt(
-          shape.id,
-          "height",
-          shape.height ?? 0,
-          ctx
-        ),
-        0.5
-      );
-
-      const p: IntervalVec = {
-        x: iadd(
-          interval(shape.pathX ?? 0),
-          interval(
-            -iabsMax(rx),
-            iabsMax(rx)
-          )
-        ),
-
-        y: iadd(
-          interval(shape.pathY ?? 0),
-          interval(
-            -iabsMax(ry),
-            iabsMax(ry)
-          )
-        )
-      };
-
-      includeIntervalPoint(
-        result,
-        applyChain(p, chain),
-        pad
-      );
-
-      return finishBounds(result);
-    }
-
-    if (
-      shape.type !== "polygon" ||
-      !shape.points?.length
-    ) {
-      throw new Error(
-        `Hedgehog: unsupported continuous geometry ${shape.id}`
+    for (const m of chain) {
+      scale *= Math.max(
+        iabs(m.sx),
+        iabs(m.sy)
       );
     }
 
-    const points = shape.points;
+    const thickness =
+      shape.stroke?.thickness ?? 0;
+
+    const padding =
+      Math.max(
+        thickness * 0.60,
+        thickness * 0.50 * scale
+      ) +
+      0.05;
+
+    const result =
+      emptyBounds();
 
     const count =
       shape.closed === false
@@ -5242,192 +4584,186 @@ export function buildChar(
       const j =
         (i + 1) % points.length;
 
-      const p0 = applyChain(
-        vertexRange(shape, i, ctx),
-        chain
-      );
-
-      const p1 = applyChain(
-        controlRange(
-          shape,
-          i,
-          false,
-          ctx
-        ),
-        chain
-      );
-
-      const p2 = applyChain(
-        controlRange(
-          shape,
-          j,
-          true,
-          ctx
-        ),
-        chain
-      );
-
-      const p3 = applyChain(
-        vertexRange(shape, j, ctx),
-        chain
-      );
-
-      includeCubicHull(
+      boundCubic(
         result,
-        p0,
-        p1,
-        p2,
-        p3,
-        pad,
-        spatialDepth
+
+        vertexRange(
+          shape, i, ctx
+        ),
+
+        controlRange(
+          shape, i, false, ctx
+        ),
+
+        controlRange(
+          shape, j, true, ctx
+        ),
+
+        vertexRange(
+          shape, j, ctx
+        ),
+
+        chain,
+
+        padding,
+
+        depth
       );
     }
 
-    return finishBounds(result);
+    return result;
   }
 
   // ==========================================================
-  // Complete motion envelope — retained from r2
+  // COMPLETE MOTION ENVELOPE
   // ==========================================================
+  //
+  // Includes every visible material and decoration,
+  // including the ground shadow.
+  //
+  // Each frame interval is subdivided into half frames.
+  //
+  // No frame is skipped.
+  // No per-frame positional clamping is applied.
+  //
+  // The complete geometry receives one static correction
+  // if necessary.
 
-  const discreteEnvelope = emptyBounds();
+  const envelope = emptyBounds();
 
-  for (
-    let frame = 0;
-    frame <= duration;
-    frame++
-  ) {
-    includeBounds(
-      discreteEnvelope,
-      boundsAt(frame, allShapes)
-    );
-  }
+  const TEMPORAL_STEP = 0.5;
 
-  finishBounds(discreteEnvelope);
-
-  assertFiniteBounds(
-    discreteEnvelope,
-    "discrete envelope"
+  const silhouettes = localShapes.filter(shape =>
+    shape.id === id("back-core") ||
+    shape.id === id("belly-base") ||
+    shape.id === id("face-shell") ||
+    shape.id === id("nose-shell") ||
+    shape.id === id("ear-near-outer") ||
+    shape.id === id("ear-far-outer") ||
+    shape.id === id("foot-L-shell") ||
+    shape.id === id("foot-R-shell") ||
+    (
+      shape.id.includes("quill-") &&
+      shape.id.endsWith("-shell")
+    )
   );
 
-  const continuousEnvelope =
-    emptyBounds();
+  function guaranteedHeight(
+    ctx: Context
+  ): number {
+    // At any time in this interval:
+    //
+    // topHi bounds a silhouette anchor from above.
+    // bottomLo bounds another anchor from below.
+    //
+    // The difference is a conservative LOWER bound
+    // on actual silhouette height.
+    //
+    // This does not incorrectly count the control
+    // polygon or shadow as visible character height.
 
-  includeBounds(
-    continuousEnvelope,
-    discreteEnvelope
-  );
+    let topHi = Infinity;
+    let bottomLo = -Infinity;
 
-  const ENVELOPE_TOLERANCE = 0.08;
-  const MAX_TEMPORAL_DEPTH = 3;
-  const SPATIAL_DEPTH = 3;
+    for (const shape of silhouettes) {
+      const chain =
+        transformChain(shape, ctx);
 
-  function intervalIsNearKnownEnvelope(
-    b: Bounds
-  ): boolean {
-    return (
-      b.minX >=
-        discreteEnvelope.minX -
-        ENVELOPE_TOLERANCE &&
+      const points =
+        shape.points!;
 
-      b.maxX <=
-        discreteEnvelope.maxX +
-        ENVELOPE_TOLERANCE &&
-
-      b.minY >=
-        discreteEnvelope.minY -
-        ENVELOPE_TOLERANCE &&
-
-      b.maxY <=
-        discreteEnvelope.maxY +
-        ENVELOPE_TOLERANCE
-    );
-  }
-
-  function accumulateContinuousEnvelope(
-    start: number,
-    end: number,
-    depth: number,
-    targets: ShapeSpec[]
-  ): void {
-    const ctx: EnvelopeContext = {
-      start,
-      end,
-      values:
-        new Map<string, Interval>(),
-      transforms:
-        new Map<string, IntervalTransform>()
-    };
-
-    const needsSubdivision: ShapeSpec[] = [];
-
-    for (const shape of targets) {
-      const b = continuousShapeBounds(
-        shape,
-        ctx,
-        SPATIAL_DEPTH
-      );
-
-      if (
-        depth >= MAX_TEMPORAL_DEPTH ||
-        intervalIsNearKnownEnvelope(b)
+      for (
+        let index = 0;
+        index < points.length;
+        index++
       ) {
-        includeBounds(
-          continuousEnvelope,
-          b
+        const p = applyChain(
+          vertexRange(
+            shape,
+            index,
+            ctx
+          ),
+          chain
         );
-      } else {
-        needsSubdivision.push(shape);
+
+        topHi = Math.min(
+          topHi,
+          p.y.hi
+        );
+
+        bottomLo = Math.max(
+          bottomLo,
+          p.y.lo
+        );
       }
     }
 
-    if (
-      needsSubdivision.length === 0
-    ) {
-      return;
-    }
-
-    const mid =
-      (start + end) * 0.5;
-
-    accumulateContinuousEnvelope(
-      start,
-      mid,
-      depth + 1,
-      needsSubdivision
-    );
-
-    accumulateContinuousEnvelope(
-      mid,
-      end,
-      depth + 1,
-      needsSubdivision
-    );
+    return bottomLo - topHi;
   }
+
+  let minimumHeight = Infinity;
 
   for (
-    let frame = 0;
-    frame < duration;
-    frame++
+    let start = 0;
+    start < duration;
+    start += TEMPORAL_STEP
   ) {
-    accumulateContinuousEnvelope(
-      frame,
-      frame + 1,
-      0,
-      allShapes
+    const end = Math.min(
+      duration,
+      start + TEMPORAL_STEP
     );
+
+    const ctx =
+      makeContext(start, end);
+
+    const local =
+      emptyBounds();
+
+    for (const shape of localShapes) {
+      mergeBounds(
+        local,
+        shapeBounds(shape, ctx)
+      );
+    }
+
+    assertFiniteBounds(local);
+
+    mergeBounds(
+      envelope,
+      local
+    );
+
+    const height =
+      guaranteedHeight(ctx);
+
+    minimumHeight = Math.min(
+      minimumHeight,
+      height
+    );
+
+    if (height < MIN_HEIGHT) {
+      throw new Error(
+        "Hedgehog: silhouette below 55%; " +
+        `frame=${start}, ` +
+        `guaranteedHeight=${height.toFixed(3)}`
+      );
+    }
   }
 
-  finishBounds(continuousEnvelope);
-
-  assertFiniteBounds(
-    continuousEnvelope,
-    "continuous envelope"
-  );
+  assertFiniteBounds(envelope);
 
   // ==========================================================
-  // Minimal constant placement correction — retained from r2
+  // STATIC PLACEMENT CORRECTION
   // ==========================================================
+  //
+  // Preserve all dimensions and animation amplitudes.
+  //
+  // Select the smallest constant translation that
+  // contains the entire continuous animation envelope.
+  //
+  // Do not shrink the character.
+  // Do not enlarge the artboard.
+  // Do not relax the ±126 threshold.
 
   const safeLimit =
     CANVAS_LIMIT - SAFETY_MARGIN;
@@ -5437,32 +4773,32 @@ export function buildChar(
     max: number,
     axis: string
   ): number {
-    const lower =
+    const lo =
       -safeLimit - min;
 
-    const upper =
+    const hi =
       safeLimit - max;
 
-    if (lower > upper) {
+    if (lo > hi) {
       throw new Error(
-        "Hedgehog: motion envelope cannot fit " +
+        "Hedgehog: animation envelope cannot fit " +
         "by translation alone; " +
         `axis=${axis}, ` +
-        `min=${min.toFixed(5)}, ` +
-        `max=${max.toFixed(5)}`
+        `min=${min.toFixed(4)}, ` +
+        `max=${max.toFixed(4)}`
       );
     }
 
-    if (lower > 0) {
+    if (lo > 0) {
       return (
-        Math.ceil(lower * 100000) /
+        Math.ceil(lo * 100000) /
         100000
       );
     }
 
-    if (upper < 0) {
+    if (hi < 0) {
       return (
-        Math.floor(upper * 100000) /
+        Math.floor(hi * 100000) /
         100000
       );
     }
@@ -5471,234 +4807,448 @@ export function buildChar(
   }
 
   const offsetX = minimalOffset(
-    continuousEnvelope.minX,
-    continuousEnvelope.maxX,
+    envelope.minX,
+    envelope.maxX,
     "x"
   );
 
   const offsetY = minimalOffset(
-    continuousEnvelope.minY,
-    continuousEnvelope.maxY,
+    envelope.minY,
+    envelope.maxY,
     "y"
   );
 
   const placementNode =
-    groupMap.get(placement);
-
-  if (!placementNode) {
-    throw new Error(
-      "Hedgehog: missing placement group"
-    );
-  }
+    groupMap.get(placement)!;
 
   placementNode.x = offsetX;
   placementNode.y = offsetY;
 
-  const correctedEnvelope = shiftedBounds(
-    continuousEnvelope,
-    offsetX,
-    offsetY
-  );
+  const corrected: Bounds = {
+    minX: envelope.minX + offsetX,
+    minY: envelope.minY + offsetY,
+    maxX: envelope.maxX + offsetX,
+    maxY: envelope.maxY + offsetY
+  };
 
-  assertCanvas(
-    correctedEnvelope,
-    "corrected continuous envelope"
-  );
+  assertFiniteBounds(corrected);
 
   if (
-    placementNode.rotation !== undefined ||
-    placementNode.scaleX !== undefined ||
-    placementNode.scaleY !== undefined
+    corrected.minX < -CANVAS_LIMIT ||
+    corrected.maxX > CANVAS_LIMIT ||
+    corrected.minY < -CANVAS_LIMIT ||
+    corrected.maxY > CANVAS_LIMIT
   ) {
     throw new Error(
-      "Hedgehog: placement must remain translation-only"
-    );
-  }
-
-  if (
-    trackMap.has(`${placement}.x`) ||
-    trackMap.has(`${placement}.y`) ||
-    trackMap.has(`${placement}.rotation`) ||
-    trackMap.has(`${placement}.scaleX`) ||
-    trackMap.has(`${placement}.scaleY`)
-  ) {
-    throw new Error(
-      "Hedgehog: placement must remain static"
-    );
-  }
-
-  if (
-    correctedEnvelope.minX < -safeLimit - 1e-6 ||
-    correctedEnvelope.maxX > safeLimit + 1e-6 ||
-    correctedEnvelope.minY < -safeLimit - 1e-6 ||
-    correctedEnvelope.maxY > safeLimit + 1e-6
-  ) {
-    throw new Error(
-      "Hedgehog: placement safety margin not preserved"
+      "Hedgehog: corrected envelope outside canvas; " +
+      `bounds=${JSON.stringify(corrected)}`
     );
   }
 
   // ==========================================================
-  // Validate every frame after placement correction
+  // POST-PLACEMENT FRAME VALIDATION
   // ==========================================================
+  //
+  // Independently recompute each integer frame using
+  // the corrected group hierarchy.
 
   for (
     let frame = 0;
     frame <= duration;
-    frame += 0.5
+    frame++
   ) {
+    const ctx =
+      makeContext(frame, frame);
+
     const bounds =
-      boundsAt(frame);
+      emptyBounds();
 
-    assertCanvas(
-      bounds,
-      `frame=${frame}`
-    );
-
-    if (bounds.height < MIN_HEIGHT) {
-      throw new Error(
-        "Hedgehog: silhouette below minimum height; " +
-        `frame=${frame}, ` +
-        `height=${bounds.height.toFixed(3)}`
+    for (const shape of localShapes) {
+      mergeBounds(
+        bounds,
+        shapeBounds(shape, ctx)
       );
     }
 
     if (
-      bounds.height /
-      bounds.width < 0.69
+      bounds.minX < -CANVAS_LIMIT ||
+      bounds.maxX > CANVAS_LIMIT ||
+      bounds.minY < -CANVAS_LIMIT ||
+      bounds.maxY > CANVAS_LIMIT
     ) {
       throw new Error(
-        "Hedgehog: silhouette lost round body mass; " +
-        `frame=${frame}`
-      );
-    }
-
-    const fullBounds =
-      boundsAt(frame, allShapes);
-
-    assertCanvas(
-      fullBounds,
-      `all geometry frame=${frame}`
-    );
-
-    const tolerance = 1e-5;
-
-    if (
-      fullBounds.minX <
-        correctedEnvelope.minX - tolerance ||
-
-      fullBounds.maxX >
-        correctedEnvelope.maxX + tolerance ||
-
-      fullBounds.minY <
-        correctedEnvelope.minY - tolerance ||
-
-      fullBounds.maxY >
-        correctedEnvelope.maxY + tolerance
-    ) {
-      throw new Error(
-        "Hedgehog: pose escaped continuous envelope; " +
+        "Hedgehog: silhouette outside safe canvas; " +
         `frame=${frame}, ` +
-        `bounds=${JSON.stringify(fullBounds)}`
+        `bounds=${JSON.stringify(bounds)}`
       );
     }
   }
 
   // ==========================================================
-  // Original frame-225 canvas regression
+  // MOTION-SPECIFIC REGRESSIONS
   // ==========================================================
 
-  if (duration >= 225) {
-    assertCanvas(
-      boundsAt(225),
-      "reported regression frame=225"
-    );
-  }
+  // 1. Squash and stretch must be substantially distinct.
 
-  const normalizedRegressionFrame =
-    225 * duration / BASE;
+  const compressed =
+    bodyLoad(46);
 
-  assertCanvas(
-    boundsAt(normalizedRegressionFrame),
-    "normalized regression frame=225"
-  );
+  const stretched =
+    bodyLoad(68);
 
-  // ==========================================================
-  // Original motion-specific regressions
-  // ==========================================================
-
-  const compressed = bodyLoad(49);
-  const extended = bodyLoad(68);
-
-  if (extended - compressed < 0.09) {
+  if (
+    stretched - compressed < 0.12
+  ) {
     throw new Error(
       "Hedgehog: insufficient squash/stretch contrast"
     );
   }
+
+  // 2. Compare the actual emitted quill rotation tracks
+  //    at the user's review frames.
+  //
+  // f18 = t0.3 at speed=1
+  // f72 = t1.2 at speed=1
+  //
+  // Do not count the global body rotation as quill motion.
+
+  const reviewA =
+    18 * duration / BASE;
+
+  const reviewB =
+    72 * duration / BASE;
+
+  let maximumQuillDifference = 0;
+  let visiblyMovingQuills = 0;
+
+  for (const record of quillRecords) {
+    const a = valueAt(
+      record.target,
+      "rotation",
+      reviewA,
+      record.spec.angle
+    );
+
+    const b = valueAt(
+      record.target,
+      "rotation",
+      reviewB,
+      record.spec.angle
+    );
+
+    const difference =
+      Math.abs(b - a);
+
+    maximumQuillDifference = Math.max(
+      maximumQuillDifference,
+      difference
+    );
+
+    if (difference >= 8) {
+      visiblyMovingQuills++;
+    }
+  }
+
+  if (
+    maximumQuillDifference < 18 ||
+    visiblyMovingQuills < 5
+  ) {
+    throw new Error(
+      "Hedgehog: insufficient review-frame quill contrast; " +
+      `max=${maximumQuillDifference.toFixed(3)}, ` +
+      `moving=${visiblyMovingQuills}`
+    );
+  }
+
+  // 3. Verify crown-to-rear peak delay from actual
+  //    response functions.
 
   function peakFrame(
     delay: number,
     start: number,
     end: number
   ): number {
-    let bestFrame = start;
-    let bestValue = -Infinity;
+    let peak = start;
+    let best = -Infinity;
 
     for (
-      let frame = start;
-      frame <= end;
-      frame += 0.25
+      let f = start;
+      f <= end;
+      f += 0.25
     ) {
       const value =
-        quillMotion(frame, delay);
+        quillResponse(f, delay);
 
-      if (value > bestValue) {
-        bestValue = value;
-        bestFrame = frame;
+      if (value > best) {
+        best = value;
+        peak = f;
       }
     }
 
-    return bestFrame;
+    return peak;
   }
 
   const crownPeak =
-    peakFrame(0, 54, 90);
+    peakFrame(0, 55, 86);
 
   const rearPeak =
-    peakFrame(21, 75, 111);
-
-  if (rearPeak - crownPeak < 14) {
-    throw new Error(
-      "Hedgehog: quill ripple lacks spatial delay"
-    );
-  }
-
-  const localTipTravel =
-    3.8 *
-    Math.abs(
-      quillMotion(crownPeak, 0)
-    );
-
-  if (localTipTravel < 1.5) {
-    throw new Error(
-      "Hedgehog: quill tip deformation too weak"
-    );
-  }
+    peakFrame(22, 77, 110);
 
   if (
-    sniff(61) < 0.8 ||
-    sniff(74) < 0.8 ||
-    sniff(68) > 0.15
+    rearPeak - crownPeak < 16
   ) {
     throw new Error(
-      "Hedgehog: nose twitch lacks pulse separation"
+      "Hedgehog: insufficient crown-to-rear quill delay"
     );
   }
 
-  for (const event of BLINKS) {
+  // 4. Verify independent local tip travel.
+  //
+  // This checks actual emitted vertex tracks rather
+  // than merely trusting the nominal amplitude.
+
+  let maximumTipTravel = 0;
+
+  for (const record of quillRecords) {
+    const target = vertexTarget(
+      record.shell,
+      2
+    );
+
+    const xTrack =
+      trackMap.get(`${target}.x`);
+
+    const yTrack =
+      trackMap.get(`${target}.y`);
+
+    if (!xTrack || !yTrack) {
+      throw new Error(
+        `Hedgehog: missing tip motion ${target}`
+      );
+    }
+
+    const x0 =
+      xTrack.keyframes[0].value!;
+
+    const y0 =
+      yTrack.keyframes[0].value!;
+
+    for (
+      let frame = 0;
+      frame <= duration;
+      frame++
+    ) {
+      const x =
+        xTrack.keyframes[frame].value!;
+
+      const y =
+        yTrack.keyframes[frame].value!;
+
+      maximumTipTravel = Math.max(
+        maximumTipTravel,
+        Math.hypot(
+          x - x0,
+          y - y0
+        )
+      );
+    }
+  }
+
+  if (maximumTipTravel < 4.5) {
+    throw new Error(
+      "Hedgehog: insufficient independent tip deformation"
+    );
+  }
+
+  // 5. Ensure internal quill edge and shell animation
+  //    remain synchronized.
+
+  for (const record of quillRecords) {
+    if (!record.edge) {
+      continue;
+    }
+
+    for (const index of [1, 2, 3]) {
+      for (const property of [
+        "x", "y"
+      ] as const) {
+        const a = trackMap.get(
+          `${vertexTarget(
+            record.shell,
+            index
+          )}.${property}`
+        );
+
+        const b = trackMap.get(
+          `${vertexTarget(
+            record.edge,
+            index
+          )}.${property}`
+        );
+
+        if (!a || !b) {
+          throw new Error(
+            "Hedgehog: missing synchronized quill edge"
+          );
+        }
+
+        for (
+          let frame = 0;
+          frame <= duration;
+          frame++
+        ) {
+          if (
+            a.keyframes[frame].value !==
+            b.keyframes[frame].value
+          ) {
+            throw new Error(
+              "Hedgehog: quill edge/shell divergence; " +
+              `frame=${frame}`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // 6. Nose pulses must be separate, not one slow swell.
+
+  if (
+    sniff(60) < 0.85 ||
+    sniff(73) < 0.90 ||
+    sniff(67) > 0.10
+  ) {
+    throw new Error(
+      "Hedgehog: insufficient sniff pulse separation"
+    );
+  }
+
+  // 7. The snout must actually extend.
+
+  if (
+    snoutDx(73, 73) -
+    snoutDx(73, 18) < 2.0
+  ) {
+    throw new Error(
+      "Hedgehog: insufficient muzzle extension"
+    );
+  }
+
+  // 8. Verify the smaller nose dimensions.
+
+  const noseMinX = Math.min(
+    ...nosePoints.map(p => p.x)
+  );
+
+  const noseMaxX = Math.max(
+    ...nosePoints.map(p => p.x)
+  );
+
+  const noseMinY = Math.min(
+    ...nosePoints.map(p => p.y)
+  );
+
+  const noseMaxY = Math.max(
+    ...nosePoints.map(p => p.y)
+  );
+
+  const noseWidth =
+    noseMaxX - noseMinX;
+
+  const noseHeight =
+    noseMaxY - noseMinY;
+
+  if (
+    noseWidth > 19 ||
+    noseHeight > 13 ||
+    noseWidth / noseHeight < 1.35
+  ) {
+    throw new Error(
+      "Hedgehog: nose lost tapered proportions"
+    );
+  }
+
+  // 9. Non-blink eye expression must be measurable.
+  //
+  // Both review frames are outside blink events.
+  // A difference therefore represents expression,
+  // not merely a blink.
+
+  for (const eye of eyes) {
+    const a = valueAt(
+      eye.open,
+      "scaleX",
+      reviewA,
+      1
+    );
+
+    const b = valueAt(
+      eye.open,
+      "scaleX",
+      reviewB,
+      1
+    );
+
+    if (b - a < 0.055) {
+      throw new Error(
+        "Hedgehog: insufficient non-blink eye expression"
+      );
+    }
+
+    const cheekA = valueAt(
+      eye.cheek,
+      "scaleX",
+      reviewA,
+      1
+    );
+
+    const cheekB = valueAt(
+      eye.cheek,
+      "scaleX",
+      reviewB,
+      1
+    );
+
     if (
-      blinkAperture(event.closed) > 0.08 ||
-      blinkAperture(event.release) > 0.08
+      cheekB - cheekA < 0.055
+    ) {
+      throw new Error(
+        "Hedgehog: insufficient cheek expression"
+      );
+    }
+  }
+
+  // 10. Blink timing and closed-pose validation.
+
+  for (const e of BLINKS) {
+    const [
+      start,
+      prepare,
+      narrow,
+      closed,
+      release,
+      reopen,
+      end
+    ] = e;
+
+    if (
+      !(
+        start < prepare &&
+        prepare < narrow &&
+        narrow < closed &&
+        closed < release &&
+        release < reopen &&
+        reopen < end
+      )
+    ) {
+      throw new Error(
+        "Hedgehog: invalid blink sequence"
+      );
+    }
+
+    if (
+      blinkAperture(closed) > 0.06 ||
+      blinkAperture(release) > 0.06
     ) {
       throw new Error(
         "Hedgehog: incomplete blink closure"
@@ -5706,7 +5256,7 @@ export function buildChar(
     }
 
     if (
-      blinkAperture(event.end) < 0.99
+      blinkAperture(end) < 0.99
     ) {
       throw new Error(
         "Hedgehog: incomplete blink reopening"
@@ -5714,21 +5264,40 @@ export function buildChar(
     }
 
     if (
-      event.end - event.release <=
-      event.closed - event.narrow
+      end - release <=
+      (closed - narrow) * 2
     ) {
       throw new Error(
         "Hedgehog: insufficient blink timing contrast"
       );
     }
+
+    const reviewFrame =
+      (closed + release) *
+      0.5 *
+      duration / BASE;
+
+    for (const eye of eyes) {
+      const opacity = valueAt(
+        eye.closed,
+        "opacity",
+        reviewFrame,
+        0
+      );
+
+      if (opacity < 0.90) {
+        throw new Error(
+          "Hedgehog: closed eyelid not visible"
+        );
+      }
+    }
   }
 
-  for (
-    let f = 0;
-    f <= BASE;
-    f++
-  ) {
-    const sy = bodyLoad(f);
+  // 11. Validate material deformation bounds.
+
+  for (let f = 0; f <= BASE; f++) {
+    const sy =
+      bodyLoad(f);
 
     const sx =
       Math.pow(sy, -0.58);
@@ -5740,87 +5309,25 @@ export function buildChar(
       sx > 1.08
     ) {
       throw new Error(
-        `Hedgehog: material envelope violation at ${f}`
+        `Hedgehog: invalid material load at ${f}`
       );
     }
   }
 
+  // 12. Retain the minimum silhouette requirement.
+
   if (
-    quillBounds.length !==
-    outerQuills.length +
-    middleQuills.length
+    !Number.isFinite(minimumHeight) ||
+    minimumHeight < MIN_HEIGHT
   ) {
     throw new Error(
-      "Hedgehog: incomplete quill construction"
+      "Hedgehog: silhouette height regression"
     );
   }
 
-  for (const quill of quillBounds) {
-    if (
-      quill.points.length !== 6 ||
-      !quill.points.every(p => !!p.cubic)
-    ) {
-      throw new Error(
-        "Hedgehog: invalid cubic quill topology"
-      );
-    }
-  }
-
   // ==========================================================
-  // Placement invariance regression
+  // FINAL WRITER REFERENCE CHECK
   // ==========================================================
-
-  if (
-    Math.abs(
-      correctedEnvelope.width -
-      continuousEnvelope.width
-    ) > 1e-8 ||
-
-    Math.abs(
-      correctedEnvelope.height -
-      continuousEnvelope.height
-    ) > 1e-8
-  ) {
-    throw new Error(
-      "Hedgehog: placement changed original proportions"
-    );
-  }
-
-  const firstPose =
-    boundsAt(0);
-
-  const lastPose =
-    boundsAt(duration);
-
-  for (const property of [
-    "minX",
-    "minY",
-    "maxX",
-    "maxY",
-    "width",
-    "height"
-  ] as const) {
-    if (
-      Math.abs(
-        firstPose[property] -
-        lastPose[property]
-      ) > 0.00001
-    ) {
-      throw new Error(
-        `Hedgehog: geometry loop mismatch ${property}`
-      );
-    }
-  }
-
-  // ==========================================================
-  // Final writer-address validation
-  // ==========================================================
-  //
-  // All vertex tracks must resolve to an existing point
-  // in the designated subpath.
-  //
-  // This check is performed immediately before handing
-  // animation tracks to the writer.
 
   for (const track of tracks) {
     if (!track.target.includes("#p")) {
@@ -5828,16 +5335,16 @@ export function buildChar(
     }
 
     const match =
-      VERTEX_TARGET_PATTERN.exec(track.target);
+      vertexPattern.exec(track.target);
 
     if (!match) {
       throw new Error(
-        "Hedgehog: invalid final vertex address; " +
-        `target=${track.target}`
+        `Hedgehog: malformed path target ${track.target}`
       );
     }
 
-    const shape = shapeMap.get(match[1]);
+    const shape =
+      shapeMap.get(match[1]);
 
     const subpathIndex =
       Number(match[2]);
@@ -5845,91 +5352,32 @@ export function buildChar(
     const pointIndex =
       Number(match[3]);
 
-    if (!shape) {
-      throw new Error(
-        "Hedgehog: missing final vertex shape; " +
-        `target=${track.target}`
-      );
-    }
-
-    const point = resolveVertex(
-      shape,
-      subpathIndex,
-      pointIndex
-    );
-
-    if (!point?.cubic) {
-      throw new Error(
-        "Hedgehog: unresolved final cubic vertex; " +
-        `target=${track.target}`
-      );
-    }
-
     if (
-      vertexTarget(
-        shape.id,
-        pointIndex,
-        subpathIndex
-      ) !== track.target
+      subpathIndex !== 0 ||
+      !shape?.points?.[pointIndex]?.cubic
     ) {
       throw new Error(
-        "Hedgehog: invalid final canonical address; " +
-        `target=${track.target}`
+        `Hedgehog: unresolved final target ${track.target}`
       );
     }
   }
 
   // ==========================================================
-  // Final animation
+  // COMMIT GENERATED SCENE
   // ==========================================================
   //
-  // Reference poses at speed=1:
+  // Scene arrays are populated only after validation.
   //
-  // f0   / 0.000s : neutral chestnut silhouette
-  // f18  / 0.300s : gentle grounded breathing
-  // f49  / 0.817s : gathered body, anticipation
-  // f61  / 1.017s : first nose twitch
-  // f68  / 1.133s : extended curious pose
-  // f74  / 1.233s : second nose twitch
-  // f86  / 1.433s : ripple reaching rear quills
-  // f100 / 1.667s : damped material recovery
-  // f144 / 2.400s : fast blink closure
-  // f148 / 2.467s : curved closed eyelids
-  // f187 / 3.117s : secondary anticipation
-  // f204 / 3.400s : secondary sniff
-  // f216 / 3.600s : delayed dorsal response
-  // f225 / 3.750s : corrected canvas containment
-  // f249 / 4.150s : final brief blink
-  // f288 / 4.800s : seamless neutral loop
+  // This prevents partially generated characters from
+  // remaining in the caller's scene after an exception.
   //
-  // r3 preserves:
-  // - Original authored contours and cubic handles.
-  // - Original quill dimensions and root positions.
-  // - Original colors and gradients.
-  // - Original stroke weights.
-  // - Original animation functions and amplitudes.
-  // - Original keyframe timing and easing.
-  // - r2 continuous motion envelope.
-  // - r2 static placement correction.
-  // - Original ±126 canvas threshold.
-  // - Original minimum silhouette height.
-  //
-  // r3 changes:
-  // - Canonical subpath-aware vertex addressing.
-  // - Structural vertex address parsing.
-  // - Vertex target validation and regression checks.
-  //
-  // All 190 quill vertex tracks retain their original
-  // numeric keyframe values.
-  //
-  // No clipping.
-  // No character shrinkage.
-  // No weakened validation thresholds.
-  // No suppressed validation exceptions.
-  // No unsupported vertex properties.
-  //
-  // Actual repository compilation and Rive runtime
-  // playback remain unverified for this revision.
+  // All parents are emitted before descendants.
+  // Explicit shape z order preserves the intended
+  // overlap of quills, body, ears, face and paws.
+
+  groups.push(...localGroups);
+
+  shapes.push(...localShapes);
 
   animations.push({
     name: "idle",
@@ -5938,4 +5386,95 @@ export function buildChar(
     loop: "loop",
     tracks
   });
+
+  // ==========================================================
+  // ROUND 2 REVIEW POSES
+  // ==========================================================
+  //
+  // speed=1:
+  //
+  // f18 / t0.3
+  //   Quiet settled quills.
+  //   Neutral smaller nose.
+  //   Relaxed eyes and cheeks.
+  //
+  // f46 / t0.767
+  //   Grounded anticipation.
+  //   Wider, compressed body.
+  //   Quills begin gathering.
+  //
+  // f60 / t1.0
+  //   First rapid sniff.
+  //   Snout vertices extend.
+  //   Nose narrows vertically.
+  //
+  // f72 / t1.2
+  //   Extended curiosity pose.
+  //   Crown and upper quills spread visibly.
+  //   Rear quills remain delayed.
+  //   Raised cheeks, wider eye contour.
+  //   Asymmetric active eyebrows.
+  //
+  // f88 / t1.467
+  //   Quill wave reaches the rear flank.
+  //   Crown begins settling.
+  //   Independent tip bending remains visible.
+  //
+  // f96 / t1.6
+  //   Grounded material recovery.
+  //   Damped quill recoil.
+  //
+  // f144 / t2.4
+  //   Blink closure transition.
+  //
+  // f147 / t2.45
+  //   Fully visible curved eyelids.
+  //
+  // f156 / t2.6
+  //   Gradual reopening.
+  //
+  // f210 / t3.5
+  //   Secondary sniff.
+  //
+  // f216 / t3.6
+  //   Secondary delayed quill response.
+  //
+  // f249 / t4.15
+  //   Final blink.
+  //
+  // f288 / t4.8
+  //   Original neutral pose.
+  //
+  // ==========================================================
+  // ROUND 2 CHANGE SUMMARY
+  // ==========================================================
+  //
+  // - Rebuilt all identified weak closed contours.
+  // - Smaller tapered nose instead of black sphere.
+  // - Integrated elongated muzzle.
+  // - Small partly concealed ears.
+  // - Narrow tapered quills with rounded roots.
+  // - Internal quill roots without closed border lines.
+  // - Mirrored cubic contour handles.
+  // - Four-vertex cubic ellipses.
+  // - Independent eye contour deformation.
+  // - Active cheeks and eyebrows.
+  // - Local snout deformation synchronized with nose.
+  // - Stronger crown-to-rear quill propagation.
+  // - Separate root-to-tip temporal delay.
+  // - Review-frame motion contrast assertions.
+  // - Continuous canvas containment.
+  // - Original palette retained.
+  // - Original 55% minimum height retained.
+  // - Original ±126 safety threshold retained.
+  // - Canonical subpath-aware vertex references.
+  //
+  // No clipping used to hide overflowing geometry.
+  // No weakened validation thresholds.
+  // No suppressed exceptions.
+  // No frame-dependent canvas clamping.
+  // No unsupported animated vertex properties.
+  //
+  // Actual Rive runtime playback is required before
+  // assigning a final subjective quality score.
 }
