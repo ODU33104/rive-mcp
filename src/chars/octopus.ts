@@ -1,9 +1,9 @@
 // rive-mcp by ODU33104. Original vector octopus.
 // See LICENSE and AGENTS.md.
 //
-// Octopus r6 — Coral Drifter
-// Source commit: 1269106
-// Source blob: 235909cc626ee18025de3c41dc582ac8d7e1fe19
+// Octopus r6.1 — Coral Drifter
+// Source commit: b46e64d
+// Source blob: 6cb2105a04c094dbe3d569c9a9ea5f8b6cb379fb
 //
 // External palette keys consumed: none.
 // Actual Rive runtime rendering remains unverified.
@@ -179,14 +179,14 @@ const INK_MOTION = {
 
   initialScale: 0.08,
 
-  expandedScaleX: 0.84,
+  expandedScaleX: 0.87,
   expandedScaleY: 0.68,
 
   finalScaleX: 1.12,
   finalScaleY: 0.92,
 
-  mantleClearance: 2.4,
-  emissionTravel: 1.0,
+  mantleClearance: 0.40,
+  emissionTravel: 0.30,
 
   driftX: 6.0,
   driftY: 20.0,
@@ -194,7 +194,9 @@ const INK_MOTION = {
 
   detachedRotation: 11,
 
+  attachedClearanceGuard: 0.45,
   clearanceGuard: 3.2,
+  clearanceTransitionFrames: 8,
 
   dropletTravelScale: 0.84,
   dropletSizeScale: 0.90
@@ -335,7 +337,10 @@ function unwrap(value: number, reference: number): number {
 }
 
 function angleDifference(a: Vec, b: Vec): number {
-  return Math.atan2(cross(a, b), dot(a, b)) / DEG;
+  return Math.atan2(
+    cross(a, b),
+    dot(a, b)
+  ) / DEG;
 }
 
 function pulse(
@@ -721,7 +726,8 @@ function armLength(
   arm: ArmSpec,
   f: number
 ): number {
-  const delayed = f - MOTION.armLengthDelay;
+  const delayed =
+    f - MOTION.armLengthDelay;
 
   return (
     arm.length *
@@ -4081,9 +4087,6 @@ export function buildChar(
       includeControlPoint(d);
     }
 
-    // Include the internal decorative shapes as well.
-    // The control-hull bound is conservative.
-
     const internalExtent = [
       { x: -1, y: -0.6, rx: 8.8, ry: 6.2 },
       { x: -4.5, y: 2.0, rx: 7.1, ry: 4.6 },
@@ -4107,6 +4110,21 @@ export function buildChar(
     return top;
   }
 
+  function cloudClearanceGuardAt(
+    f: number
+  ): number {
+    const separation = smootherstep(
+      (f - INK_DETACH) /
+      INK_MOTION.clearanceTransitionFrames
+    );
+
+    return lerp(
+      INK_MOTION.attachedClearanceGuard,
+      INK_MOTION.clearanceGuard,
+      separation
+    );
+  }
+
   function enforceCloudClearance(
     p: Vec,
     f: number
@@ -4124,7 +4142,7 @@ export function buildChar(
     const minimumCenterY =
       mantleBottomInCarrier(state) +
       mantleStrokePadding(state) +
-      INK_MOTION.clearanceGuard -
+      cloudClearanceGuardAt(f) -
       topOffset;
 
     return carrierPoint(
@@ -5080,7 +5098,6 @@ export function buildChar(
           MANTLE_PIVOT_Y -
           MANTLE_CY
         ) / MANTLE_RY,
-
         2
       );
 
@@ -6216,22 +6233,31 @@ export function buildChar(
 
     if (
       gap < -0.001 ||
-      gap > 1.5
+      gap > 0.50
     ) {
       throw new Error(
         "Octopus: detached ink during emission"
       );
     }
 
-    if (
+    const mantleGap =
       localPosition.y +
-      topOffset <
-      mantleExterior +
+      topOffset -
+      mantleExterior;
+
+    if (
+      mantleGap <
       INK_MOTION.mantleClearance -
       1e-6
     ) {
       throw new Error(
         "Octopus: ink overlaps mantle during emission"
+      );
+    }
+
+    if (mantleGap > 0.85) {
+      throw new Error(
+        "Octopus: excessive attached ink separation"
       );
     }
 
@@ -6288,15 +6314,6 @@ export function buildChar(
   // ==========================================================
   // ACTUAL EMITTED INK / MANTLE CLEARANCE
   // ==========================================================
-  //
-  // Validate the emitted keyframe interpolation rather
-  // than only the analytical motion functions.
-  //
-  // A separating plane below the mantle's stroked
-  // lower boundary is used in carrier coordinates.
-  //
-  // All ink cubic control points must remain on the
-  // exterior side of this plane while visible.
 
   function applyShapeTransform(
     p: Vec,
@@ -6436,6 +6453,64 @@ export function buildChar(
     return bounds;
   }
 
+  function emittedInkShellBounds(
+    outputFrame: number,
+    state: MotionState
+  ): Bounds {
+    const bounds = emptyBounds();
+
+    const tx = emittedTransform(
+      cloud,
+      "x",
+      outputFrame
+    );
+
+    const ty = emittedTransform(
+      cloud,
+      "y",
+      outputFrame
+    );
+
+    const sx = emittedTransform(
+      cloud,
+      "scaleX",
+      outputFrame
+    );
+
+    const sy = emittedTransform(
+      cloud,
+      "scaleY",
+      outputFrame
+    );
+
+    const rotation = emittedTransform(
+      cloud,
+      "rotation",
+      outputFrame
+    );
+
+    sampleContour(
+      cloudContour,
+      bounds,
+
+      (p) =>
+        worldToCarrier(
+          add(
+            rotate(
+              v(p.x * sx, p.y * sy),
+              rotation
+            ),
+
+            v(tx, ty)
+          ),
+
+          state
+        )
+    );
+
+    return bounds;
+  }
+
   const inkTargets = [
     cloud,
     ...inkDropletRecords.map(
@@ -6457,6 +6532,8 @@ export function buildChar(
     const mantleExterior =
       mantleBottomInCarrier(state) +
       mantleStrokePadding(state);
+
+    const f = sourceFrame(outputFrame);
 
     for (const target of inkTargets) {
       const opacity = emittedTransform(
@@ -6492,7 +6569,12 @@ export function buildChar(
         clearance
       );
 
-      if (clearance < 0.5) {
+      const minimumRequiredClearance =
+        target === cloud
+          ? 0.12
+          : 0.50;
+
+      if (clearance < minimumRequiredClearance) {
         throw new Error(
           "Octopus: visible ink overlaps mantle " +
           `${target}; ` +
@@ -6500,12 +6582,40 @@ export function buildChar(
           `clearance=${clearance.toFixed(4)}`
         );
       }
+
+      if (
+        target === cloud &&
+        f >= INK_START + 2 &&
+        f <= INK_DETACH
+      ) {
+        const shellBounds =
+          emittedInkShellBounds(
+            outputFrame,
+            state
+          );
+
+        const shellGap =
+          shellBounds.minY -
+          mantleExterior;
+
+        if (
+          !Number.isFinite(shellGap) ||
+          shellGap < 0.12 ||
+          shellGap > 1.20
+        ) {
+          throw new Error(
+            "Octopus: invalid attached cloud gap " +
+            `frame=${outputFrame.toFixed(2)}; ` +
+            `gap=${shellGap.toFixed(4)}`
+          );
+        }
+      }
     }
   }
 
   if (
     !Number.isFinite(minimumVisibleInkClearance) ||
-    minimumVisibleInkClearance < 0.5
+    minimumVisibleInkClearance < 0.12
   ) {
     throw new Error(
       "Octopus: invalid visible ink clearance"
@@ -6544,6 +6654,12 @@ export function buildChar(
       reviewState
     );
 
+  const reviewCloudShellBounds =
+    emittedInkShellBounds(
+      inkReviewFrame,
+      reviewState
+    );
+
   if (
     reviewCloudCenter.y <=
     reviewMantleExterior
@@ -6555,10 +6671,23 @@ export function buildChar(
 
   if (
     reviewCloudBounds.minY <
-    reviewMantleExterior + 1.0
+    reviewMantleExterior + 0.12
   ) {
     throw new Error(
       "Octopus: review-frame cloud overlaps mantle"
+    );
+  }
+
+  const reviewShellGap =
+    reviewCloudShellBounds.minY -
+    reviewMantleExterior;
+
+  if (
+    reviewShellGap < 0.12 ||
+    reviewShellGap > 1.20
+  ) {
+    throw new Error(
+      "Octopus: review-frame cloud detached from mantle"
     );
   }
 
