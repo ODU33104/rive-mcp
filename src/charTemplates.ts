@@ -8,8 +8,10 @@ import { buildChar as penguin } from "./chars/penguin.js";
 import { buildChar as dino } from "./chars/dino.js";
 import { buildChar as slime } from "./chars/slime.js";
 import { buildChar as panda } from "./chars/panda.js";
+import { buildChar as octopus } from "./chars/octopus.js";
+import { buildChar as hedgehog } from "./chars/hedgehog.js";
 
-export const charIds = ["bee-buddy", "bunny-buddy", "owl-buddy", "ghost-buddy", "penguin-buddy", "dino-buddy", "slime-buddy", "panda-buddy"] as const;
+export const charIds = ["bee-buddy", "bunny-buddy", "owl-buddy", "ghost-buddy", "penguin-buddy", "dino-buddy", "slime-buddy", "panda-buddy", "octopus-buddy", "hedgehog-buddy"] as const;
 export type CharId = typeof charIds[number];
 export const charRegistry = [
   { id: "bee-buddy", category: "character", color: "#F2B134", input: null },
@@ -20,11 +22,13 @@ export const charRegistry = [
   { id: "dino-buddy", category: "character", color: "#5CB87A", input: null },
   { id: "slime-buddy", category: "character", color: "#4CC9A6", input: null },
   { id: "panda-buddy", category: "character", color: "#6B7280", input: null },
+  { id: "octopus-buddy", category: "character", color: "#F29B88", input: null },
+  { id: "hedgehog-buddy", category: "character", color: "#B9855A", input: null },
 ] as const;
 
 const builders: Record<CharId, (scene: SceneSpec, pal: Record<string, string>, speed: number, theme: "light" | "dark") => void> = {
   "bee-buddy": bee, "bunny-buddy": bunny, "owl-buddy": owl, "ghost-buddy": ghost,
-  "penguin-buddy": penguin, "dino-buddy": dino, "slime-buddy": slime, "panda-buddy": panda,
+  "penguin-buddy": penguin, "dino-buddy": dino, "slime-buddy": slime, "panda-buddy": panda, "octopus-buddy": octopus, "hedgehog-buddy": hedgehog,
 };
 
 // Characters self-check their size against a 256x256 artboard (e.g. height >= 55%).
