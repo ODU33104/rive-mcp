@@ -1,17 +1,205 @@
 // rive-mcp by ODU33104. Original vector frog.
 // See LICENSE and AGENTS.md.
 //
-// Frog r1 — Moss Hopper
+// Frog r2 — Moss Hopper / Vocal Pouch & Grounded Anticipation
 //
-// References:
-//   chars-wip/src/chars/ghost.ts
-//   chars-wip/src/chars/slime.ts
-//   chars-wip/src/chars/octopus.ts
-//   chars-wip/src/rivWriter.ts
-//   chars-wip/src/designTokens.ts
-//   chars-wip/src/charTemplates.ts
+// ============================================================
+// 1. 現状の自己採点（修正前・各5点満点）
+// ============================================================
 //
-// Verified external palette keys:
+// 確認対象:
+//   ODU33104/rive-mcp
+//   branch: chars-wip
+//   commit: 5178cb3
+//   src/chars/frog.ts
+//
+// 添付された t0.3 / t1.2 / t2.4 / t3.6 の実描画画像を確認。
+//
+// (1) 輪郭が滑らか                         3.7 / 5
+//     左右の腰の外縁に曲率の急変があり、膝から足への
+//     接続部分もやや角ばっている。
+//     胴の目の隆起から肩へ移行する部分にも硬さがある。
+//     前脚の先端と水かきのくぼみは滑らかさが不足。
+//
+// (2) パーツのずれ・離れがない             4.3 / 5
+//     明白なパーツの分離は見られない。
+//     ただし後脚と足先の重なり方がやや機械的。
+//     旧実装では前足が胴の変形を継承するため、
+//     強い潰れを追加すると接地位置がずれる構造だった。
+//
+// (3) 外形の高さが画面の55%以上            4.8 / 5
+//     添付384px画像の緑色領域の高さを実測。
+//       t0.3 : 約263px / 384px = 68.5%
+//       t1.2 : 約262px / 384px = 68.2%
+//       t2.4 : 約249px / 384px = 64.8%
+//       t3.6 : 約261px / 384px = 68.0%
+//     緑色領域による近似測定。影は除外。
+//     4枚の画像については基準を満たしている。
+//     全フレームについては旧画像からは判定できない。
+//
+// (4) 表情が生きている                     4.0 / 5
+//     琥珀色の虹彩、横長の瞳孔、頬は有効。
+//     一方、口と目の表情変化が小さく、静止画間の
+//     感情差が不足している。
+//
+// (5) 動きが自然                           2.8 / 5
+//     t0.3 と t1.2 の外形高さの差がわずか約1px。
+//     喉の大きさもほぼ同一に見える。
+//     t2.4 では跳躍を確認できるが、その前段階の
+//     蓄力と筋肉の変形が十分に伝わっていない。
+//
+//     旧コードの根本原因:
+//       t0.3 = f18
+//       t1.2 = f72
+//
+//       主膨張のピークは f38。
+//       f18 はまだ膨張初期。
+//       膨張係数そのものも最大9% / 14.5%と小さい。
+//
+//       本格的なジャンプ前の溜めは f94 以降。
+//       f72 ではほとんど沈み込まない設計だった。
+//
+//     したがって振幅だけでなく、タイミングと
+//     脚の接地構造を変更する必要がある。
+//
+//     なお、4枚の静止画だけでは瞬きの緩急や
+//     フォロースルーの連続性は評価しきれない。
+//
+// (6) 他キャラとシルエットで見分けがつく   4.8 / 5
+//     頭部の二つの大きな隆起、幅広い胴、
+//     折り畳まれた後脚がカエル固有の特徴になっている。
+//
+// 合計: 24.4 / 30
+// 平均: 4.07 / 5
+//
+// ============================================================
+// 2. 輪郭が4.5点未満の部品と再構築対象
+// ============================================================
+//
+//   primary body / shoulder       4.0 / 5
+//   left haunch                   3.5 / 5
+//   right haunch                  3.5 / 5
+//   left forearm                  4.0 / 5
+//   right forearm                 4.0 / 5
+//   left hind foot                3.7 / 5
+//   right hind foot               3.7 / 5
+//   left fore foot                3.8 / 5
+//   right fore foot               3.8 / 5
+//   vocal pouch                   4.2 / 5
+//   smile / mouth corners         4.2 / 5
+//
+// 上記すべての輪郭をゼロから再生成する。
+// 旧輪郭の頂点座標を微調整する方法は採用しない。
+//
+// 胴・腰・前脚・水かき・喉:
+//   周期的な解析曲線から対称 cubic を生成。
+//   接線は曲線の微分から算出。
+//   各頂点の in/out ハンドルは同長。
+//   32〜64頂点で生成する。
+//
+// 円・楕円:
+//   4頂点 cubic。
+//   KAPPA = 0.5523。
+//
+// 口:
+//   単一の解析的な開曲線として再生成。
+//   別々の口角パーツを廃止し、継ぎ目をなくす。
+//
+// 舌についても、旧輪郭を再利用せずに再生成する。
+//
+// ============================================================
+// 3. 今回の修正方針
+// ============================================================
+//
+// f18 / t0.3:
+//   主膨張の最大値。
+//   喉を横方向1.30倍、縦方向1.34倍に拡張。
+//   前脚を外側へ逃がし、膨らんだ喉を露出させる。
+//   単なる色変化ではなく実際の面積変化を作る。
+//
+// f72 / t1.2:
+//   最初の深い蓄力姿勢。
+//   胴の scaleY = 0.81。
+//   胴の scaleX = 1.10。
+//   後脚の膝が広がり、下方へ沈む。
+//   前脚は足先を固定したまま短く折り畳まれる。
+//
+// f90:
+//   わずかに圧力を緩める。
+//   長時間の静止した溜めにしない。
+//
+// f118–122:
+//   最大蓄力。
+//   胴の scaleY = 0.80。
+//   後脚の折り畳みが最大になる。
+//
+// f124:
+//   離陸。
+//
+// f130:
+//   上体の伸びに対して足先が遅れて付いてくる。
+//
+// f145:
+//   跳躍頂点。
+//
+// f166:
+//   着地。
+//
+// f174:
+//   遅れて最大着地圧縮。
+//
+// f187–204:
+//   減衰する弾性回復。
+//
+// f216 / t3.6:
+//   舌が見えるように演出を前倒し。
+//
+// 瞬き:
+//   3回。
+//   閉じる速度と開く速度を分離。
+//   最初と最後のみ左右に小さな時間差を設ける。
+//
+// 重要:
+//   前足と後足を bodyPivot の子から分離。
+//   接地中は足先の位置を固定し、
+//   前脚の肩から手首までの変形を再計算する。
+//
+// ============================================================
+// 4. 検証状況と制約
+// ============================================================
+//
+// 指定コミットの frog.ts、designTokens.ts、rivWriter.ts
+// をGitHub接続で確認済み。
+//
+// 下記は完全な差し替え用コード。
+// リポジトリへの直接変更は行っていない。
+//
+// 修正後の実描画、TypeScriptコンパイル、
+// .rivバイナリの生成・再生は未実施。
+//
+// このため、修正後の視覚的な採点は確定しない。
+// 4.5点以上に到達したとはまだ主張しない。
+//
+// コード内には以下の検査を実装する:
+//
+//   - 頂点の形式とハンドル長
+//   - アニメーショントラックの重複
+//   - 初期状態とループ終端の一致
+//   - 全整数フレームでの制御点包絡境界
+//   - 全整数フレームでの外形高さの下限
+//   - 接地中の足先座標の一致
+//   - f18とf72の喉面積比
+//   - f18とf72の頭部高さの差
+//
+// 整数フレーム間の連続境界については、
+// 実ランタイムでの追加確認が必要。
+//
+// ============================================================
+// VERIFIED EXTERNAL PALETTE KEYS
+// ============================================================
+//
+// src/designTokens.ts @ 5178cb3:
+//
 //   bg
 //   bgDeep
 //   surface
@@ -26,79 +214,66 @@
 //
 // External palette keys consumed: none.
 //
-// As in ghost, slime and octopus, character-specific colors
-// are intentionally authored independently of the caller's
-// seed palette to preserve the identity of the animal.
-//
-// Visual design:
-//   - Broad, low, rounded tree-frog silhouette.
-//   - Two prominent eye turrets integrated into the body.
-//   - Golden irises and horizontal amphibian pupils.
-//   - Celadon skin, moss-green shadows and a cream throat.
-//   - Large folded hind legs and softly webbed feet.
-//   - Soft cheek coloration and restrained skin markings.
-//   - Continuous cubic contours without rounded polygons.
-//
-// Animation:
-//   - Independent throat inflation and deflation.
-//   - Weight-bearing anticipation before jumping.
-//   - Ballistic ascent and descent.
-//   - Delayed leg extension and airborne foot tuck.
-//   - Landing compression and damped elastic recovery.
-//   - Three irregular blinks.
-//   - Small asynchronous eye movements.
-//   - Brief tongue flick with synchronized mouth opening.
-//   - Altitude-dependent soft ground shadow.
-//   - Matching loop endpoints.
-//
-// Contract:
-//   - Self-contained TypeScript module.
-//   - Canonical 256 x 256 coordinate space.
-//   - Existing root group supplied by the caller.
-//   - 240–300 frames at 60 fps.
-//   - Animation name: idle.
-//
-// Repository sources and writer property contracts were inspected.
-// TypeScript compilation, generated .riv validation and actual Rive
-// runtime rendering of this implementation remain unverified.
-//
-// No repository files or character registry entries have been modified.
+// 固定配色はr1の方針を維持する。
+// light/darkによって輪郭と影の色を切り替える。
+// ============================================================
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
 type Point = NonNullable<ShapeSpec["points"]>[number];
 type Fill = NonNullable<ShapeSpec["fill"]>;
 type Stroke = NonNullable<ShapeSpec["stroke"]>;
-type Gradient = NonNullable<Fill["gradient"]>;
 type Group = NonNullable<SceneSpec["groups"]>[number];
 
 type Keyframe = TrackSpec["keyframes"][number];
-type Easing = NonNullable<Keyframe["easing"]>;
-type Property = TrackSpec["property"];
-
-type Anchor = [
-  x: number,
-  y: number,
-  rotation: number,
-  distance: number
-];
-
-type MotionKey = [
-  frame: number,
-  value: number,
-  easing?: Easing
-];
 
 type Side = -1 | 1;
 
-type BlinkEvent = {
-  start: number;
-  narrow: number;
-  closed: number;
-  release: number;
-  halfOpen: number;
-  end: number;
+type Vec = {
+  x: number;
+  y: number;
 };
+
+type Pose = {
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  opacity: number;
+};
+
+type Matrix = {
+  xx: number;
+  xy: number;
+  yx: number;
+  yy: number;
+  tx: number;
+  ty: number;
+};
+
+type Bounds = {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+};
+
+type Curve = (t: number) => Vec;
+
+type Ease =
+  | "smooth"
+  | "smoother"
+  | "accelerate"
+  | "decelerate"
+  | "linear"
+  | "hold";
+
+type ScalarKey = [
+  frame: number,
+  value: number,
+  easing?: Ease
+];
 
 type LegRig = {
   side: Side;
@@ -118,38 +293,49 @@ type EyeRig = {
   lid: string;
 };
 
+type BlinkEvent = {
+  start: number;
+  narrow: number;
+  closed: number;
+  release: number;
+  halfOpen: number;
+  end: number;
+};
+
+type BodyState = {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  rotation: number;
+};
+
 const FPS = 60;
 const BASE = 288;
+
+const PI = Math.PI;
+const TAU = PI * 2;
+const DEG = PI / 180;
 const KAPPA = 0.5523;
-const TAU = Math.PI * 2;
-const DEG = Math.PI / 180;
 
-const EASE = {
-  smooth: [0.42, 0, 0.58, 1],
+const TAKEOFF = 124;
+const LANDING = 166;
+const JUMP_HEIGHT = 27;
 
-  breatheIn: [0.32, 0.04, 0.24, 1],
-  breatheOut: [0.38, 0, 0.64, 1],
+const GROUND_Y = 75;
+const BODY_PIVOT = 87;
 
-  anticipation: [0.38, 0, 0.74, 1],
-  release: [0.36, 0.02, 0.75, 0.72],
+const MIN_HEIGHT = 256 * 0.55;
+const CANVAS_LIMIT = 128;
 
-  // Exact quadratic displacement when x(t) is linear.
-  ascent: [1 / 3, 2 / 3, 2 / 3, 1],
-  descent: [1 / 3, 0, 2 / 3, 1 / 3],
-
-  impact: [0.10, 0.48, 0.28, 1],
-  rebound: [0.20, 0.68, 0.36, 1],
-  settle: [0.34, 0, 0.48, 1],
-
-  blinkClose: [0.48, 0.02, 0.82, 0.54],
-  blinkOpen: [0.16, 0.66, 0.30, 1],
-
-  flick: [0.16, 0.72, 0.28, 1],
-  retract: [0.48, 0.02, 0.76, 0.82],
-
-  hold: "hold",
-  linear: "linear"
-} satisfies Record<string, Easing>;
+const POSE_PROPERTIES = [
+  "x",
+  "y",
+  "rotation",
+  "scaleX",
+  "scaleY",
+  "opacity"
+] as const;
 
 // ============================================================
 // NUMERIC UTILITIES
@@ -164,7 +350,7 @@ function clamp(
 }
 
 function round(value: number): number {
-  return Math.round(value * 100000) / 100000;
+  return Math.round(value * 1000000) / 1000000;
 }
 
 function lerp(
@@ -175,7 +361,76 @@ function lerp(
   return a + (b - a) * t;
 }
 
-function smootherstep(value: number): number {
+function v(
+  x: number,
+  y: number
+): Vec {
+  return { x, y };
+}
+
+function add(
+  a: Vec,
+  b: Vec
+): Vec {
+  return v(
+    a.x + b.x,
+    a.y + b.y
+  );
+}
+
+function sub(
+  a: Vec,
+  b: Vec
+): Vec {
+  return v(
+    a.x - b.x,
+    a.y - b.y
+  );
+}
+
+function mul(
+  a: Vec,
+  scalar: number
+): Vec {
+  return v(
+    a.x * scalar,
+    a.y * scalar
+  );
+}
+
+function magnitude(
+  a: Vec
+): number {
+  return Math.hypot(a.x, a.y);
+}
+
+function angle(
+  a: Vec
+): number {
+  return Math.atan2(a.y, a.x) / DEG;
+}
+
+function polar(
+  degrees: number,
+  distance: number
+): Vec {
+  return v(
+    Math.cos(degrees * DEG) * distance,
+    Math.sin(degrees * DEG) * distance
+  );
+}
+
+function smoothstep(
+  value: number
+): number {
+  const t = clamp(value, 0, 1);
+
+  return t * t * (3 - 2 * t);
+}
+
+function smootherstep(
+  value: number
+): number {
   const t = clamp(value, 0, 1);
 
   return t * t * t * (
@@ -183,39 +438,116 @@ function smootherstep(value: number): number {
   );
 }
 
+function easeValue(
+  t: number,
+  easing: Ease
+): number {
+  const u = clamp(t, 0, 1);
+
+  switch (easing) {
+    case "hold":
+      return u >= 1 ? 1 : 0;
+
+    case "linear":
+      return u;
+
+    case "accelerate":
+      return u * u * u;
+
+    case "decelerate":
+      return 1 - Math.pow(1 - u, 3);
+
+    case "smoother":
+      return smootherstep(u);
+
+    case "smooth":
+    default:
+      return smoothstep(u);
+  }
+}
+
+function scalar(
+  f: number,
+  keys: ScalarKey[]
+): number {
+  if (f <= keys[0][0]) {
+    return keys[0][1];
+  }
+
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [start, a, easing = "smooth"] =
+      keys[i];
+
+    const [end, b] =
+      keys[i + 1];
+
+    if (f <= end) {
+      const t =
+        (f - start) / (end - start);
+
+      return lerp(
+        a,
+        b,
+        easeValue(t, easing)
+      );
+    }
+  }
+
+  return keys[keys.length - 1][1];
+}
+
 function bump(
-  frame: number,
+  f: number,
   start: number,
   peak: number,
   end: number
 ): number {
-  if (frame <= start || frame >= end) {
+  if (f <= start || f >= end) {
     return 0;
   }
 
-  if (frame <= peak) {
+  if (f <= peak) {
     return smootherstep(
-      (frame - start) / (peak - start)
+      (f - start) / (peak - start)
     );
   }
 
   return 1 - smootherstep(
-    (frame - peak) / (end - peak)
+    (f - peak) / (end - peak)
   );
 }
 
-function normalizeAngle(angle: number): number {
-  return ((angle % 360) + 360) % 360;
+function pose(
+  x = 0,
+  y = 0,
+  rotation = 0,
+  scaleX = 1,
+  scaleY = 1,
+  opacity = 1
+): Pose {
+  return {
+    x,
+    y,
+    rotation,
+    scaleX,
+    scaleY,
+    opacity
+  };
 }
 
 // ============================================================
 // CUBIC GEOMETRY
 // ============================================================
-
-// Equal handles deliberately produce CubicMirroredVertex.
 //
-// Animated vertices in this module use x and y only.
-// No incoming-handle animation is applied to mirrored vertices.
+// All vertices are CubicMirroredVertex.
+//
+// No inDistance/outDistance animation.
+// No angle vertices.
+// No polygon corner-radius approximations.
+//
+// Group transforms supply coordinated deformation,
+// retaining opposite and equal tangent handles.
+// ============================================================
 
 function smooth(
   x: number,
@@ -226,28 +558,29 @@ function smooth(
   return {
     x: round(x),
     y: round(y),
+
     cubic: {
-      rotation: round(normalizeAngle(rotation)),
-      distance: round(Math.max(0, distance))
+      rotation: round(rotation),
+      distance: round(distance)
     }
   };
 }
 
-function anchors(data: Anchor[]): Point[] {
-  return data.map((a) => smooth(...a));
-}
-
-function copyPoints(points: Point[]): Point[] {
+function copyPoints(
+  points: Point[]
+): Point[] {
   return points.map((point) => ({
     ...point,
+
     ...(point.cubic
-      ? { cubic: { ...point.cubic } }
+      ? {
+          cubic: {
+            ...point.cubic
+          }
+        }
       : {})
   }));
 }
-
-// Exact four-vertex cubic approximation of an ellipse.
-// Handle lengths are based on the corresponding radius.
 
 function ellipsePoints(
   rx: number,
@@ -286,52 +619,118 @@ function ellipsePoints(
   ];
 }
 
-// Construct a vertically symmetric closed contour.
+// Analytic periodic contour.
 //
-// Input runs clockwise from the upper center vertex,
-// around the right half, to the lower center vertex.
+// Sample the curve at uniform parameter intervals.
+// Estimate the first derivative with a centered difference.
+// Each cubic handle follows the local tangent.
 //
-// Reflection reverses the traversal direction as well as
-// the x coordinate, preserving the tangent orientation.
+// The tangent-derived handle length is analogous to
+// the standard cubic approximation of a circular arc.
 //
-// No duplicated center vertices.
+// This produces a C1-continuous closed contour with
+// equal incoming/outgoing handles.
 
-function symmetricContour(
-  rightHalf: Anchor[]
+function periodicContour(
+  evaluate: Curve,
+  count = 48
 ): Point[] {
-  if (rightHalf.length < 5) {
+  if (count < 8 || count % 2 !== 0) {
     throw new Error(
-      "Frog: symmetric contour requires at least eight vertices"
+      "Frog: periodic contour requires an even count >= 8"
     );
   }
 
-  const first = rightHalf[0];
-  const last = rightHalf[rightHalf.length - 1];
+  const step = TAU / count;
+  const epsilon = 0.00001;
 
-  if (
-    Math.abs(first[0]) > 1e-7 ||
-    Math.abs(last[0]) > 1e-7
-  ) {
-    throw new Error(
-      "Frog: symmetric contour must begin and end on its axis"
+  const handleFactor =
+    (4 / 3) * Math.tan(step / 4);
+
+  const result: Point[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const t = i * step;
+
+    const p = evaluate(t);
+
+    const derivative = mul(
+      sub(
+        evaluate(t + epsilon),
+        evaluate(t - epsilon)
+      ),
+
+      1 / (2 * epsilon)
     );
-  }
 
-  const right = anchors(rightHalf);
+    const length = magnitude(derivative);
 
-  const left = rightHalf
-    .slice(1, -1)
-    .reverse()
-    .map(([x, y, rotation, distance]) =>
+    if (length < 1e-6) {
+      throw new Error(
+        "Frog: degenerate periodic tangent"
+      );
+    }
+
+    result.push(
       smooth(
-        -x,
-        y,
-        -rotation,
-        distance
+        p.x,
+        p.y,
+        angle(derivative),
+        length * handleFactor
       )
     );
+  }
 
-  return [...right, ...left];
+  return result;
+}
+
+// Analytic open contour.
+//
+// Useful for the smile and small curved eyelid strokes.
+// Internal vertices have equal tangent handles.
+
+function openContour(
+  evaluate: Curve,
+  segments = 8
+): Point[] {
+  const h = 1 / segments;
+  const epsilon = 0.00001;
+
+  const result: Point[] = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+
+    const p = evaluate(t);
+
+    const derivative = mul(
+      sub(
+        evaluate(t + epsilon),
+        evaluate(t - epsilon)
+      ),
+
+      1 / (2 * epsilon)
+    );
+
+    result.push(
+      smooth(
+        p.x,
+        p.y,
+        angle(derivative),
+        magnitude(derivative) * h / 3
+      )
+    );
+  }
+
+  return result;
+}
+
+function anchors(
+  data: Array<[number, number, number, number]>
+): Point[] {
+  return data.map((entry) =>
+    smooth(...entry)
+  );
 }
 
 function mirror(
@@ -347,35 +746,341 @@ function mirror(
           cubic: {
             ...point.cubic,
 
-            rotation: normalizeAngle(
+            rotation:
               180 - point.cubic.rotation
-            ),
-
-            ...(point.cubic.inRotation !== undefined
-              ? {
-                  inRotation: normalizeAngle(
-                    180 - point.cubic.inRotation
-                  )
-                }
-              : {})
           }
         }
       : {})
   }));
 }
 
-function vertexTarget(
-  shape: string,
-  index: number
-): string {
-  return `${shape}#p0_${index}`;
+// ============================================================
+// ORIGINAL r2 CONTOURS
+// ============================================================
+//
+// These are newly generated geometric definitions.
+// No r1 anchor positions are reused.
+// ============================================================
+
+// Body:
+//
+// Start with a broad oval base, then construct the two
+// eye turrets by modifying the vertical coordinate.
+//
+// The Gaussian functions are smooth through the crown,
+// eye domes, shoulders and belly.
+//
+// Unlike the previous hand-authored contour, there is
+// no abrupt change from an almost straight shoulder
+// segment into a strongly curved side.
+
+function createBody(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+
+      const valley =
+        40 * Math.exp(
+          -Math.pow(
+            (c - 1) / 0.055,
+            2
+          )
+        );
+
+      const eyeTurrets =
+        24 * Math.exp(
+          -Math.pow(
+            (c - 0.85) / 0.13,
+            2
+          )
+        );
+
+      return v(
+        88 * s * (1 + 0.035 * c),
+
+        -5 -
+        77 * c +
+        valley -
+        eyeTurrets
+      );
+    },
+
+    64
+  );
+}
+
+// Haunch:
+//
+// Continuous pear-like contour.
+// The upper knee is broad, while the lower attachment
+// narrows gently toward the foot.
+//
+// The outer knee is a curved surface from its highest
+// point to its widest point, not a flattened corner.
+
+function createHaunch(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+
+      const width =
+        33 +
+        4.8 * c -
+        1.4 * Math.cos(2 * t);
+
+      return v(
+        width * s,
+
+        -39 * c
+      );
+    },
+
+    48
+  );
+}
+
+// Forearm:
+//
+// A single soft, tapered contour.
+//
+// The shoulder sits near local y=0.
+// The wrist is located near local y=42.
+// Both ends extend past those landmarks so the
+// forearm overlaps its attachments throughout motion.
+
+function createForearm(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+
+      return v(
+        (11.5 + 1.8 * c) * s,
+
+        20 - 26 * c
+      );
+    },
+
+    32
+  );
+}
+
+// Webbed foot:
+//
+// New analytic three-lobed contour.
+//
+// Base ellipse plus a smooth lower-edge modulation.
+// The scallops are introduced only on the underside.
+//
+// The square envelope makes their contribution and
+// first derivative vanish at the side transitions.
+//
+// This avoids the hard tangent changes seen in r1's
+// hand-authored toe and web anchors.
+
+function createFoot(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+
+      const x =
+        24 * Math.sin(t);
+
+      const underside =
+        Math.max(0, -c);
+
+      const envelope =
+        underside * underside;
+
+      const lobes =
+        4.0 *
+        envelope *
+        Math.cos(
+          TAU * x / 17
+        );
+
+      return v(
+        x,
+
+        1 -
+        13 * c +
+        lobes
+      );
+    },
+
+    48
+  );
+}
+
+// Vocal pouch:
+//
+// A narrow upper attachment and fuller lower volume.
+//
+// It is no longer a flattened belly oval.
+// A complete pear-like membrane grows from the
+// underside of the mouth.
+
+function createPouch(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+
+      return v(
+        41.5 *
+        s *
+        (1 - 0.12 * c),
+
+        25 -
+        25 * c
+      );
+    },
+
+    48
+  );
+}
+
+function createTongue(): Point[] {
+  return periodicContour(
+    (t) => {
+      const c = Math.cos(t);
+
+      return v(
+        (7.7 - 1.3 * c) *
+        Math.sin(t),
+
+        12.5 -
+        17.0 * c
+      );
+    },
+
+    32
+  );
+}
+
+// ============================================================
+// MATRIX UTILITIES
+// ============================================================
+
+function matrix(
+  x: number,
+  y: number,
+  rotation = 0,
+  sx = 1,
+  sy = 1
+): Matrix {
+  const c = Math.cos(rotation * DEG);
+  const s = Math.sin(rotation * DEG);
+
+  return {
+    xx: c * sx,
+    xy: -s * sy,
+
+    yx: s * sx,
+    yy: c * sy,
+
+    tx: x,
+    ty: y
+  };
+}
+
+function identity(): Matrix {
+  return matrix(0, 0);
+}
+
+function multiply(
+  a: Matrix,
+  b: Matrix
+): Matrix {
+  return {
+    xx:
+      a.xx * b.xx +
+      a.xy * b.yx,
+
+    xy:
+      a.xx * b.xy +
+      a.xy * b.yy,
+
+    yx:
+      a.yx * b.xx +
+      a.yy * b.yx,
+
+    yy:
+      a.yx * b.xy +
+      a.yy * b.yy,
+
+    tx:
+      a.xx * b.tx +
+      a.xy * b.ty +
+      a.tx,
+
+    ty:
+      a.yx * b.tx +
+      a.yy * b.ty +
+      a.ty
+  };
+}
+
+function transform(
+  m: Matrix,
+  p: Vec
+): Vec {
+  return v(
+    m.xx * p.x +
+    m.xy * p.y +
+    m.tx,
+
+    m.yx * p.x +
+    m.yy * p.y +
+    m.ty
+  );
+}
+
+function poseMatrix(
+  p: Pose
+): Matrix {
+  return matrix(
+    p.x,
+    p.y,
+    p.rotation,
+    p.scaleX,
+    p.scaleY
+  );
+}
+
+function bounds(): Bounds {
+  return {
+    minX: Infinity,
+    minY: Infinity,
+    maxX: -Infinity,
+    maxY: -Infinity
+  };
+}
+
+function include(
+  b: Bounds,
+  p: Vec
+): void {
+  b.minX = Math.min(b.minX, p.x);
+  b.maxX = Math.max(b.maxX, p.x);
+
+  b.minY = Math.min(b.minY, p.y);
+  b.maxY = Math.max(b.maxY, p.y);
+}
+
+function unionBounds(
+  a: Bounds,
+  b: Bounds
+): void {
+  include(a, v(b.minX, b.minY));
+  include(a, v(b.maxX, b.maxY));
 }
 
 // ============================================================
 // PAINT UTILITIES
 // ============================================================
-
-// rivWriter.parseColor accepts #AARRGGBB, not #RRGGBBAA.
 
 function alpha(
   color: string,
@@ -383,43 +1088,21 @@ function alpha(
 ): string {
   return (
     "#" +
-    Math.round(clamp(opacity, 0, 1) * 255)
+
+    Math.round(
+      clamp(opacity, 0, 1) * 255
+    )
       .toString(16)
       .padStart(2, "0") +
+
     color.replace(/^#/, "")
   );
 }
 
-function solid(color: string): Fill {
+function solid(
+  color: string
+): Fill {
   return { color };
-}
-
-function gradient(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  stops: Array<[number, string]>,
-  type: "linear" | "radial" = "linear"
-): Gradient {
-  return {
-    type,
-
-    start: {
-      x: x1,
-      y: y1
-    },
-
-    end: {
-      x: x2,
-      y: y2
-    },
-
-    stops: stops.map(([position, color]) => ({
-      position,
-      color
-    }))
-  };
 }
 
 function paint(
@@ -427,19 +1110,775 @@ function paint(
   y1: number,
   x2: number,
   y2: number,
+
   stops: Array<[number, string]>,
+
   type: "linear" | "radial" = "linear"
 ): Fill {
   return {
-    gradient: gradient(
-      x1,
-      y1,
-      x2,
-      y2,
-      stops,
-      type
-    )
+    gradient: {
+      type,
+
+      start: {
+        x: x1,
+        y: y1
+      },
+
+      end: {
+        x: x2,
+        y: y2
+      },
+
+      stops: stops.map(([position, color]) => ({
+        position,
+        color
+      }))
+    }
   };
+}
+
+// ============================================================
+// MOTION ENVELOPES
+// ============================================================
+
+const CROAK_KEYS: ScalarKey[] = [
+  [0, 0, "decelerate"],
+
+  [9, 0.67, "decelerate"],
+
+  [18, 1.00, "smooth"],
+
+  [26, 0.96, "smooth"],
+
+  [36, 0.62, "smoother"],
+
+  [51, 0, "hold"],
+
+  [238, 0, "smoother"],
+
+  [249, 0.25, "smooth"],
+
+  [261, 0.38, "smooth"],
+
+  [276, 0, "hold"],
+
+  [BASE, 0]
+];
+
+const LOAD_KEYS: ScalarKey[] = [
+  [0, 0, "hold"],
+
+  [44, 0, "smoother"],
+
+  [58, 0.56, "smooth"],
+
+  [72, 0.95, "smooth"],
+
+  [82, 0.78, "smooth"],
+
+  [94, 0.53, "smooth"],
+
+  [107, 0.80, "smooth"],
+
+  [118, 1.00, "hold"],
+
+  [122, 1.00, "decelerate"],
+
+  [130, 0, "hold"],
+
+  [BASE, 0]
+];
+
+const BODY_SX_KEYS: ScalarKey[] = [
+  [0, 1.00, "smooth"],
+
+  [18, 1.006, "smooth"],
+
+  [44, 1.00, "smoother"],
+
+  [58, 1.055, "smooth"],
+
+  [72, 1.10, "smooth"],
+
+  [82, 1.075, "smooth"],
+
+  [94, 1.045, "smooth"],
+
+  [108, 1.085, "smooth"],
+
+  [118, 1.11, "hold"],
+
+  [122, 1.11, "decelerate"],
+
+  [130, 0.94, "smooth"],
+
+  [139, 0.975, "smooth"],
+
+  [145, 1.00, "smooth"],
+
+  [157, 0.985, "smooth"],
+
+  [166, 0.975, "decelerate"],
+
+  [174, 1.11, "smooth"],
+
+  [187, 0.975, "smooth"],
+
+  [196, 1.015, "smooth"],
+
+  [204, 0.996, "smooth"],
+
+  [213, 1.00, "hold"],
+
+  [BASE, 1.00]
+];
+
+const BODY_SY_KEYS: ScalarKey[] = [
+  [0, 1.00, "smooth"],
+
+  [18, 1.008, "smooth"],
+
+  [44, 1.00, "smoother"],
+
+  [58, 0.89, "smooth"],
+
+  [72, 0.81, "smooth"],
+
+  [82, 0.85, "smooth"],
+
+  [94, 0.90, "smooth"],
+
+  [108, 0.84, "smooth"],
+
+  [118, 0.80, "hold"],
+
+  [122, 0.80, "decelerate"],
+
+  [130, 1.065, "smooth"],
+
+  [139, 1.015, "smooth"],
+
+  [145, 0.99, "smooth"],
+
+  [157, 1.01, "smooth"],
+
+  [166, 1.035, "decelerate"],
+
+  [174, 0.805, "smooth"],
+
+  [187, 1.035, "smooth"],
+
+  [196, 0.982, "smooth"],
+
+  [204, 1.006, "smooth"],
+
+  [213, 1.00, "hold"],
+
+  [BASE, 1.00]
+];
+
+function croak(
+  f: number
+): number {
+  return scalar(f, CROAK_KEYS);
+}
+
+function load(
+  f: number
+): number {
+  return scalar(f, LOAD_KEYS);
+}
+
+function altitude(
+  f: number
+): number {
+  if (
+    f <= TAKEOFF ||
+    f >= LANDING
+  ) {
+    return 0;
+  }
+
+  const t =
+    (f - TAKEOFF) /
+    (LANDING - TAKEOFF);
+
+  return (
+    JUMP_HEIGHT *
+    4 *
+    t *
+    (1 - t)
+  );
+}
+
+function impact(
+  f: number
+): number {
+  return bump(
+    f,
+    LANDING,
+    174,
+    190
+  );
+}
+
+function rebound(
+  f: number
+): number {
+  return (
+    bump(f, 174, 187, 196) -
+
+    0.35 *
+    bump(f, 187, 196, 204) +
+
+    0.12 *
+    bump(f, 196, 204, 213)
+  );
+}
+
+function flight(
+  f: number
+): number {
+  return (
+    altitude(f) /
+    JUMP_HEIGHT
+  );
+}
+
+function bodyState(
+  f: number
+): BodyState {
+  const x = scalar(
+    f,
+
+    [
+      [0, 0],
+      [18, -0.30],
+      [44, 0],
+      [72, 0],
+      [118, 0],
+      [124, 0],
+      [145, 0.65],
+      [166, 0],
+      [174, -0.55],
+      [187, 0.25],
+      [213, 0],
+      [BASE, 0]
+    ]
+  );
+
+  const rotation = scalar(
+    f,
+
+    [
+      [0, 0],
+      [44, 0],
+      [72, 0],
+      [118, 0],
+      [124, 0],
+      [134, -0.40],
+      [145, 0.45],
+      [166, -0.25],
+      [174, -0.40],
+      [187, 0.25],
+      [204, -0.06],
+      [213, 0],
+      [BASE, 0]
+    ]
+  );
+
+  return {
+    x,
+
+    y: -altitude(f),
+
+    sx: scalar(
+      f,
+      BODY_SX_KEYS
+    ),
+
+    sy: scalar(
+      f,
+      BODY_SY_KEYS
+    ),
+
+    rotation
+  };
+}
+
+// Convert a body-local landmark into the coordinate
+// system of the independent motion group.
+//
+// The legs use this transform to follow the shoulder
+// without inheriting the body's entire squash.
+
+function bodyLandmark(
+  f: number,
+  x: number,
+  y: number
+): Vec {
+  const b = bodyState(f);
+
+  const m = multiply(
+    matrix(
+      0,
+      BODY_PIVOT,
+      b.rotation,
+      b.sx,
+      b.sy
+    ),
+
+    matrix(
+      0,
+      -BODY_PIVOT
+    )
+  );
+
+  return transform(
+    m,
+    v(x, y)
+  );
+}
+
+// ============================================================
+// GROUNDED LIMB KINEMATICS
+// ============================================================
+//
+// Feet are independent of the squash hierarchy.
+//
+// Contact:
+//   foot.x and foot.y stay constant.
+//
+// Flight:
+//   hind feet tuck first;
+//   forefeet follow a few frames later.
+//
+// Forearms are reconstructed from the moving shoulder
+// and the independent wrist position.
+// ============================================================
+
+function hindFootPose(
+  f: number,
+  side: Side
+): Pose {
+  const lag =
+    side < 0 ? 0 : 2;
+
+  const tuck = bump(
+    f,
+    129 + lag,
+    149 + lag,
+    166
+  );
+
+  const tip = bump(
+    f,
+    124,
+    133 + lag,
+    144 + lag
+  );
+
+  return pose(
+    side * (
+      82 -
+      9.0 * tuck
+    ),
+
+    GROUND_Y -
+    15.0 * tuck,
+
+    side * (
+      -5 -
+      10 * tip +
+      25 * tuck
+    ),
+
+    1.05,
+    0.82,
+    1
+  );
+}
+
+function foreFootPose(
+  f: number,
+  side: Side
+): Pose {
+  const lag =
+    side < 0 ? 0 : 1.5;
+
+  const tuck = bump(
+    f,
+    134 + lag,
+    151 + lag,
+    166
+  );
+
+  const laggedExtension = bump(
+    f,
+    126,
+    133 + lag,
+    145 + lag
+  );
+
+  return pose(
+    side * (
+      46 -
+      6.0 * tuck
+    ),
+
+    GROUND_Y -
+    17.0 * tuck,
+
+    side * (
+      3 +
+      9 * laggedExtension -
+      20 * tuck
+    ),
+
+    0.76,
+    0.79,
+    1
+  );
+}
+
+function haunchPose(
+  f: number,
+  side: Side
+): Pose {
+  const lag =
+    side < 0 ? 0 : 2;
+
+  const pressure =
+    load(f);
+
+  const compression =
+    impact(f - lag * 0.5);
+
+  const release = bump(
+    f,
+    123 + lag,
+    133 + lag,
+    147 + lag
+  );
+
+  const tuck = bump(
+    f,
+    132 + lag,
+    148 + lag,
+    165
+  );
+
+  const recoil =
+    rebound(f - lag);
+
+  return pose(
+    side * (
+      72 +
+
+      5.2 * pressure +
+      5.4 * compression -
+
+      5.5 * tuck -
+      2.2 * release -
+
+      0.8 * recoil
+    ),
+
+    44 +
+
+    10.0 * pressure +
+    10.2 * compression -
+
+    7.0 * tuck -
+    5.0 * release -
+
+    2.0 * recoil,
+
+    side * (
+      14 +
+
+      21 * pressure +
+      23 * compression -
+
+      17 * release -
+      13 * tuck -
+
+      2 * recoil
+    ),
+
+    1 +
+
+    0.10 * pressure +
+    0.10 * compression -
+
+    0.055 * release,
+
+    1 -
+
+    0.23 * pressure -
+    0.24 * compression +
+
+    0.075 * release -
+    0.04 * tuck +
+
+    0.03 * recoil,
+
+    1
+  );
+}
+
+function forearmPose(
+  f: number,
+  side: Side
+): Pose {
+  const pressure =
+    load(f);
+
+  const voice =
+    croak(f);
+
+  const compression =
+    impact(f);
+
+  const foot =
+    foreFootPose(f, side);
+
+  // The shoulder moves outward during the croak,
+  // revealing the expanding vocal membrane.
+  //
+  // It spreads farther during anticipation, causing
+  // the arm to fold inward toward the planted hand.
+
+  const shoulder = bodyLandmark(
+    f,
+
+    side * (
+      39 +
+
+      8.0 * voice +
+
+      12.0 * pressure +
+
+      11.0 * compression
+    ),
+
+    24 +
+    3.0 * pressure +
+    3.0 * compression
+  );
+
+  const wrist = v(
+    foot.x,
+    foot.y - 4
+  );
+
+  const delta =
+    sub(wrist, shoulder);
+
+  const length =
+    magnitude(delta);
+
+  // Local +Y is the long axis of the arm.
+  const rotation =
+    angle(delta) - 90;
+
+  return pose(
+    shoulder.x,
+    shoulder.y,
+
+    rotation,
+
+    1 +
+    0.08 * pressure +
+    0.07 * compression,
+
+    length / 42,
+
+    1
+  );
+}
+
+// ============================================================
+// VOCAL POUCH
+// ============================================================
+
+function pouchPose(
+  f: number
+): Pose {
+  const voice =
+    croak(f);
+
+  const pressure =
+    load(f);
+
+  const compression =
+    impact(f);
+
+  const breath =
+    0.5 -
+    0.5 * Math.cos(
+      TAU * f / BASE * 3
+    );
+
+  return pose(
+    0,
+
+    15.5 -
+    0.4 * voice,
+
+    0,
+
+    0.94 +
+    0.36 * voice -
+
+    0.04 * pressure +
+    0.04 * compression +
+
+    0.003 * breath *
+    (1 - voice),
+
+    0.86 +
+    0.48 * voice -
+
+    0.07 * pressure -
+    0.05 * compression -
+
+    0.05 * flight(f) +
+
+    0.003 * breath *
+    (1 - voice),
+
+    1
+  );
+}
+
+// ============================================================
+// BLINKS
+// ============================================================
+
+const BLINKS: BlinkEvent[] = [
+  {
+    start: 43,
+    narrow: 46,
+    closed: 49,
+    release: 51,
+    halfOpen: 54,
+    end: 59
+  },
+
+  {
+    start: 106,
+    narrow: 110,
+    closed: 114,
+    release: 118,
+    halfOpen: 122,
+    end: 128
+  },
+
+  {
+    start: 253,
+    narrow: 256,
+    closed: 259,
+    release: 261,
+    halfOpen: 265,
+    end: 271
+  }
+];
+
+function blinkClosure(
+  f: number,
+  side: Side
+): number {
+  for (let i = 0; i < BLINKS.length; i++) {
+    const b = BLINKS[i];
+
+    const lag =
+      side > 0 && i !== 1
+        ? 1
+        : 0;
+
+    const t =
+      f - lag;
+
+    if (
+      t < b.start ||
+      t > b.end
+    ) {
+      continue;
+    }
+
+    return scalar(
+      t,
+
+      [
+        [b.start, 0, "smooth"],
+
+        [b.narrow, 0.22, "accelerate"],
+
+        [b.closed, 1, "hold"],
+
+        [b.release, 1, "decelerate"],
+
+        [b.halfOpen, 0.28, "decelerate"],
+
+        [b.end, 0]
+      ]
+    );
+  }
+
+  return 0;
+}
+
+function tongueExtension(
+  f: number
+): number {
+  return scalar(
+    f,
+
+    [
+      [0, 0, "hold"],
+
+      [210, 0, "accelerate"],
+
+      [213, 0.31, "decelerate"],
+
+      [216, 1.00, "smooth"],
+
+      [219, 0.91, "accelerate"],
+
+      [223, 0.38, "decelerate"],
+
+      [227, 0, "hold"],
+
+      [BASE, 0]
+    ]
+  );
+}
+
+function mouthOpening(
+  f: number
+): number {
+  return scalar(
+    f,
+
+    [
+      [0, 0, "hold"],
+
+      [205, 0, "decelerate"],
+
+      [210, 0.75, "smooth"],
+
+      [215, 1.00, "smooth"],
+
+      [221, 0.90, "smooth"],
+
+      [227, 0.52, "smooth"],
+
+      [232, 0, "hold"],
+
+      [BASE, 0]
+    ]
+  );
 }
 
 // ============================================================
@@ -452,52 +1891,73 @@ export function buildChar(
   speed: number,
   theme: "light" | "dark"
 ): void {
-  // Verified palette keys are documented at the top.
-  // No caller palette keys are dereferenced.
   void pal;
 
-  const groups = (scene.groups ??= []);
-  const shapes = (scene.shapes ??= []);
-  const animations = (scene.animations ??= []);
+  const groups =
+    (scene.groups ??= []);
+
+  const shapes =
+    (scene.shapes ??= []);
+
+  const animations =
+    (scene.animations ??= []);
 
   const tracks: TrackSpec[] = [];
 
-  const dark = theme === "dark";
+  const dark =
+    theme === "dark";
+
+  const safeSpeed =
+    Number.isFinite(speed) && speed > 0
+      ? speed
+      : 1;
+
+  const duration = clamp(
+    Math.round(BASE / safeSpeed),
+    240,
+    300
+  );
 
   const occupiedIds = new Set<string>([
-    ...groups.map((group) => group.id),
-    ...shapes.map((shape) => shape.id)
+    ...groups.map((g) => g.id),
+    ...shapes.map((s) => s.id)
   ]);
 
   const groupIds = new Set<string>(
-    groups.map((group) => group.id)
+    groups.map((g) => g.id)
   );
 
-  const shapeMap = new Map<string, ShapeSpec>();
+  const groupMap =
+    new Map<string, Group>();
 
-  const trackIds = new Set<string>();
+  const shapeMap =
+    new Map<string, ShapeSpec>();
+
+  const groupMotion =
+    new Map<string, Pose[]>();
+
+  const trackIds =
+    new Set<string>();
+
+  const silhouetteIds =
+    new Set<string>();
 
   if (!groupIds.has("root")) {
     throw new Error(
-      "Frog: the caller must supply the root group"
+      "Frog: caller must supply root group"
     );
   }
 
   // ==========================================================
-  // CHARACTER PALETTE
-  //
-  // Light yellow-green crown, celadon middle body,
-  // cool moss-green lower planes and golden amber eyes.
-  //
-  // Saturation is concentrated in the eyes and cheek accents.
-  // The body remains soft and comparatively restrained.
+  // CHARACTER MATERIALS
   // ==========================================================
 
   const C = {
-    ink: dark ? "#304D46" : "#324E45",
+    ink: dark
+      ? "#304D46"
+      : "#324E45",
 
     inkSoft: "#54796A",
-    crease: "#639780",
 
     crown: "#D8F1A9",
     crownLight: "#F0F8C5",
@@ -516,13 +1976,14 @@ export function buildChar(
     reflected: "#BCECD0",
     reflectedWarm: "#DBF5B9",
 
-    throatLight: "#FFF6D2",
+    throatLight: "#FFF9D9",
     throatCream: "#F3EDBC",
     throatMid: "#DCE6A9",
     throatDeep: "#B8D28E",
-    throatRim: "#8FB77C",
+    throatRim: "#739C69",
 
     white: "#FFFDF3",
+
     sclera: "#F9FAE8",
     scleraShade: "#DDE8CC",
 
@@ -533,9 +1994,6 @@ export function buildChar(
 
     pupilDark: "#283A35",
     pupilMid: "#394B3D",
-    pupilLight: "#53684D",
-
-    eyeReflection: "#DCEFC1",
 
     blush: "#EDA88B",
     blushLight: "#FFD9B6",
@@ -548,13 +2006,16 @@ export function buildChar(
     tongueDeep: "#C97988",
     tongueLight: "#FFD1BA",
 
-    shadow: dark ? "#0A211D" : "#567A64"
+    shadow: dark
+      ? "#0A211D"
+      : "#567A64"
   };
 
   const W = {
     outline: 2.75,
     face: 2.10,
     eyelid: 2.65,
+    membrane: 1.75,
     detail: 1.55,
     fine: 1.05,
     highlight: 2.30
@@ -576,66 +2037,79 @@ export function buildChar(
   // SCENE HELPERS
   // ==========================================================
 
-  const id = (name: string): string =>
+  const id = (
+    name: string
+  ): string =>
     `frog-${name}`;
 
-  function register(nodeId: string): void {
-    if (occupiedIds.has(nodeId)) {
+  function register(
+    node: string
+  ): void {
+    if (occupiedIds.has(node)) {
       throw new Error(
-        `Frog: duplicate node ${nodeId}`
+        `Frog: duplicate node ${node}`
       );
     }
 
-    occupiedIds.add(nodeId);
+    occupiedIds.add(node);
   }
 
   function group(
     name: string,
     parent = "root",
-    x = 0,
-    y = 0,
-    extra: Partial<Group> = {}
+    initial: Pose = pose()
   ): string {
     if (!groupIds.has(parent)) {
       throw new Error(
-        `Frog: unknown group parent ${parent}`
+        `Frog: missing group parent ${parent}`
       );
     }
 
     const node: Group = {
       id: id(name),
       parent,
-      x,
-      y,
-      rotation: 0,
-      scaleX: 1,
-      scaleY: 1,
-      opacity: 1,
-      ...extra
+      ...initial
     };
 
     register(node.id);
 
     groups.push(node);
+
+    groupMap.set(
+      node.id,
+      node
+    );
+
     groupIds.add(node.id);
 
     return node.id;
   }
 
-  function addShape(shape: ShapeSpec): string {
+  function addShape(
+    shape: ShapeSpec,
+    silhouette = false
+  ): string {
     if (
       shape.parent &&
       !groupIds.has(shape.parent)
     ) {
       throw new Error(
-        `Frog: unknown shape parent ${shape.parent}`
+        `Frog: missing shape parent ${shape.parent}`
       );
     }
 
     register(shape.id);
 
     shapes.push(shape);
-    shapeMap.set(shape.id, shape);
+
+    shapeMap.set(
+      shape.id,
+      shape
+    );
+
+    if (silhouette) {
+      silhouetteIds.add(shape.id);
+    }
 
     return shape.id;
   }
@@ -645,22 +2119,32 @@ export function buildChar(
     parent: string,
     points: Point[],
     fill: Fill,
-    extra: Partial<ShapeSpec> = {}
+
+    extra: Partial<ShapeSpec> = {},
+
+    silhouette = false
   ): string {
-    return addShape({
-      id: id(name),
+    return addShape(
+      {
+        id: id(name),
+        parent,
 
-      parent,
-      type: "polygon",
-      x: 0,
-      y: 0,
-      closed: true,
+        type: "polygon",
 
-      points: copyPoints(points),
-      fill,
+        x: 0,
+        y: 0,
 
-      ...extra
-    });
+        closed: true,
+
+        points: copyPoints(points),
+
+        fill,
+
+        ...extra
+      },
+
+      silhouette
+    );
   }
 
   function oval(
@@ -671,6 +2155,7 @@ export function buildChar(
     width: number,
     height: number,
     fill: Fill,
+
     extra: Partial<ShapeSpec> = {}
   ): string {
     return path(
@@ -696,18 +2181,22 @@ export function buildChar(
     name: string,
     parent: string,
     points: Point[],
+
     color = C.ink,
     thickness = W.face,
     opacity = 1,
+
     extra: Partial<ShapeSpec> = {}
   ): string {
     return addShape({
       id: id(name),
-
       parent,
+
       type: "polygon",
+
       x: 0,
       y: 0,
+
       closed: false,
 
       points: copyPoints(points),
@@ -723,294 +2212,310 @@ export function buildChar(
     });
   }
 
-  // ==========================================================
-  // TIMING HELPERS
-  // ==========================================================
+  function outline(
+    name: string,
+    parent: string,
+    points: Point[],
+    thickness = W.outline
+  ): string {
+    return addShape({
+      id: id(name),
 
-  const safeSpeed =
-    Number.isFinite(speed) && speed > 0
-      ? speed
-      : 1;
+      parent,
+      type: "polygon",
 
-  const duration = clamp(
-    Math.round(BASE / safeSpeed),
-    240,
-    300
-  );
+      x: 0,
+      y: 0,
 
-  function frame(f: number): number {
-    return clamp(
-      Math.round(f * duration / BASE),
-      0,
-      duration
-    );
-  }
+      closed: true,
 
-  function sourceFrame(f: number): number {
-    return f * BASE / duration;
-  }
+      points: copyPoints(points),
 
-  function addTrack(
-    target: string,
-    property: Property,
-    keyframes: Keyframe[]
-  ): void {
-    const label = `${target}.${property}`;
-
-    if (trackIds.has(label)) {
-      throw new Error(
-        `Frog: duplicate animation track ${label}`
-      );
-    }
-
-    if (keyframes.length < 2) {
-      throw new Error(
-        `Frog: insufficient animation keys ${label}`
-      );
-    }
-
-    delete keyframes[keyframes.length - 1].easing;
-
-    trackIds.add(label);
-
-    tracks.push({
-      target,
-      property,
-      keyframes
+      stroke: stroke(
+        C.ink,
+        thickness
+      )
     });
   }
 
-  function tr(
+  // ==========================================================
+  // FRAME SAMPLING
+  // ==========================================================
+  //
+  // All coupled motion is evaluated on the same output-frame
+  // grid. This keeps the body, shoulders, feet and eyes
+  // synchronized even when speed changes.
+  //
+  // Easing is evaluated analytically before sampling.
+  // Linear interpolation between sampled poses avoids
+  // unintended double-easing.
+  //
+  // Redundant constant keys are removed.
+  // ==========================================================
+
+  function sourceFrame(
+    frame: number
+  ): number {
+    return (
+      frame * BASE / duration
+    );
+  }
+
+  function roundPose(
+    p: Pose
+  ): Pose {
+    return {
+      x: round(p.x),
+      y: round(p.y),
+
+      rotation: round(p.rotation),
+
+      scaleX: round(p.scaleX),
+      scaleY: round(p.scaleY),
+
+      opacity: round(p.opacity)
+    };
+  }
+
+  function validatePose(
     target: string,
-    property: Property,
-    keys: MotionKey[]
+    p: Pose
   ): void {
-    const result: Keyframe[] = [];
+    for (const property of POSE_PROPERTIES) {
+      if (!Number.isFinite(p[property])) {
+        throw new Error(
+          `Frog: invalid pose ${target}.${property}`
+        );
+      }
+    }
 
-    let previousSourceFrame = -1;
+    if (
+      p.scaleX <= 0 ||
+      p.scaleY <= 0
+    ) {
+      throw new Error(
+        `Frog: non-positive scale ${target}`
+      );
+    }
 
-    for (const [f, value, easing] of keys) {
+    if (
+      p.opacity < 0 ||
+      p.opacity > 1
+    ) {
+      throw new Error(
+        `Frog: invalid opacity ${target}`
+      );
+    }
+  }
+
+  function drive(
+    target: string,
+    evaluate: (f: number) => Pose
+  ): void {
+    if (groupMotion.has(target)) {
+      throw new Error(
+        `Frog: duplicate group motion ${target}`
+      );
+    }
+
+    const node =
+      groupMap.get(target);
+
+    if (!node) {
+      throw new Error(
+        `Frog: missing driven group ${target}`
+      );
+    }
+
+    const samples: Pose[] = [];
+
+    const first =
+      roundPose(evaluate(0));
+
+    const end =
+      roundPose(evaluate(BASE));
+
+    for (const property of POSE_PROPERTIES) {
       if (
-        !Number.isFinite(f) ||
-        !Number.isFinite(value) ||
-        f < previousSourceFrame ||
-        f < 0 ||
-        f > BASE
+        Math.abs(
+          first[property] -
+          end[property]
+        ) > 0.00001
       ) {
         throw new Error(
-          `Frog: invalid motion key ${target}.${property}`
+          `Frog: authored loop mismatch ${target}.${property}`
+        );
+      }
+    }
+
+    for (
+      let f = 0;
+      f <= duration;
+      f++
+    ) {
+      const p =
+        f === duration
+          ? { ...first }
+          : roundPose(
+              evaluate(sourceFrame(f))
+            );
+
+      validatePose(
+        target,
+        p
+      );
+
+      samples.push(p);
+    }
+
+    groupMotion.set(
+      target,
+      samples
+    );
+
+    Object.assign(
+      node,
+      first
+    );
+
+    for (const property of POSE_PROPERTIES) {
+      const values =
+        samples.map((p) =>
+          p[property]
+        );
+
+      const initial =
+        values[0];
+
+      const varying =
+        values.some((value) =>
+          Math.abs(
+            value - initial
+          ) > 0.000001
+        );
+
+      if (!varying) {
+        continue;
+      }
+
+      const label =
+        `${target}.${property}`;
+
+      if (trackIds.has(label)) {
+        throw new Error(
+          `Frog: duplicate track ${label}`
         );
       }
 
-      previousSourceFrame = f;
+      const keys: Keyframe[] = [];
 
-      const key: Keyframe = {
-        frame: frame(f),
-        value: round(value),
-        easing: easing ?? EASE.smooth
-      };
-
-      const previous =
-        result[result.length - 1];
-
-      // Speed remapping can collapse adjacent source frames.
-      // Keep the later pose instead of writing duplicate keys.
-
-      if (
-        previous &&
-        previous.frame === key.frame
+      for (
+        let f = 0;
+        f <= duration;
+        f++
       ) {
-        result[result.length - 1] = key;
-      } else {
-        result.push(key);
+        const value =
+          values[f];
+
+        const interior =
+          f > 0 &&
+          f < duration;
+
+        // Retain the boundary frames of constant spans.
+        // Remove only a redundant interior constant key.
+
+        if (
+          interior &&
+
+          value === values[f - 1] &&
+
+          value === values[f + 1]
+        ) {
+          continue;
+        }
+
+        keys.push({
+          frame: f,
+          value,
+
+          ...(f < duration
+            ? {
+                easing: "linear" as const
+              }
+            : {})
+        });
       }
-    }
 
-    addTrack(
-      target,
-      property,
-      result
-    );
-  }
+      trackIds.add(label);
 
-  function sampledTrack(
-    target: string,
-    property: Property,
-    evaluate: (f: number) => number,
-    step = 3
-  ): void {
-    const result: Keyframe[] = [];
-
-    const first = round(evaluate(0));
-
-    for (let f = 0; f < duration; f += step) {
-      result.push({
-        frame: f,
-
-        value: round(
-          evaluate(sourceFrame(f))
-        ),
-
-        easing: EASE.linear
+      tracks.push({
+        target,
+        property,
+        keyframes: keys
       });
     }
-
-    result.push({
-      frame: duration,
-      value: first
-    });
-
-    addTrack(
-      target,
-      property,
-      result
-    );
-  }
-
-  // ==========================================================
-  // SHARED MOTION ENVELOPES
-  // ==========================================================
-
-  // Canonical jump:
-  //
-  //   f100–122: anticipation
-  //   f124:     release from the ground
-  //   f145:     apex
-  //   f166:     touchdown
-  //   f174:     maximum landing compression
-  //   f188:     first elastic rebound
-  //   f208:     recovery
-  //
-  // The apex is deliberately modest. This allows the frog
-  // to retain large eye turrets without leaving the canvas.
-
-  const TAKEOFF = 124;
-  const LANDING = 166;
-  const JUMP_HEIGHT = 32;
-
-  function altitude(f: number): number {
-    if (f <= TAKEOFF || f >= LANDING) {
-      return 0;
-    }
-
-    const t =
-      (f - TAKEOFF) /
-      (LANDING - TAKEOFF);
-
-    return JUMP_HEIGHT * 4 * t * (1 - t);
-  }
-
-  function anticipation(f: number): number {
-    return bump(
-      f,
-      94,
-      119,
-      127
-    );
-  }
-
-  function landingPressure(f: number): number {
-    return bump(
-      f,
-      166,
-      174,
-      190
-    );
-  }
-
-  function croak(f: number): number {
-    // Long inflation followed by a smaller secondary pulse.
-    // The second pulse is deliberately not an identical repeat.
-
-    return clamp(
-      0.96 * bump(f, 8, 38, 67) +
-      0.43 * bump(f, 68, 82, 97),
-
-      0,
-      1
-    );
-  }
-
-  function quietBreath(f: number): number {
-    const p = f / BASE * TAU;
-
-    return (
-      0.5 -
-      0.5 * Math.cos(p * 3)
-    );
   }
 
   // ==========================================================
   // HIERARCHY
+  // ==========================================================
   //
   // root
   //   shadow
   //   motion
-  //     hind legs / hind feet
+  //     haunch-L/R
+  //     hind-foot-L/R
   //     body-pivot
   //       body-space
-  //         body skin
   //         throat
-  //         forearms / forefeet
-  //         eye sockets
-  //         facial details
+  //         eye-sockets
+  //         smile
+  //         mouth
   //         tongue
+  //     forearm-L/R
+  //     fore-foot-L/R
   //
-  // body-pivot is near the ground, not the visual center.
-  // Squashing the frog therefore lowers the crown while
-  // keeping its weight near the feet.
+  // All feet are independent from body-pivot.
+  // Front arms are solved from shoulder and wrist.
   // ==========================================================
 
   const shadow = group(
     "shadow",
     "root",
-    0,
-    91,
 
-    {
-      scaleX: 1,
-      scaleY: 0.145
-    }
+    pose(
+      0,
+      94,
+      0,
+      1,
+      0.14
+    )
   );
 
   const motion = group(
-    "motion",
-    "root",
-    0,
-    0
+    "motion"
   );
 
   const legs: LegRig[] = [];
 
-  // Rear appendages are created before the body so their
-  // inner attachment regions are covered by the torso.
-
   for (const side of [-1, 1] as const) {
     const suffix =
-      side < 0 ? "L" : "R";
+      side < 0
+        ? "L"
+        : "R";
 
     const haunch = group(
       `haunch-${suffix}`,
       motion,
-      side * 73,
-      43,
 
-      {
-        rotation: side * 17
-      }
+      haunchPose(0, side)
     );
 
     const hindFoot = group(
       `hind-foot-${suffix}`,
       motion,
-      side * 81,
-      72,
 
-      {
-        rotation: side * -7,
-        scaleX: 1.12,
-        scaleY: 0.88
-      }
+      hindFootPose(0, side)
     );
 
     legs.push({
@@ -1018,57 +2523,58 @@ export function buildChar(
       suffix,
       haunch,
       hindFoot,
+
       forearm: "",
       foreFoot: ""
     });
   }
 
-  const BODY_PIVOT = 73;
-
   const bodyPivot = group(
     "body-pivot",
     motion,
-    0,
-    BODY_PIVOT
+
+    pose(
+      0,
+      BODY_PIVOT
+    )
   );
 
   const body = group(
     "body-space",
     bodyPivot,
-    0,
-    -BODY_PIVOT
+
+    pose(
+      0,
+      -BODY_PIVOT
+    )
   );
 
   const throat = group(
     "throat",
     body,
-    0,
-    18
+
+    pouchPose(0)
   );
 
   for (const leg of legs) {
     leg.forearm = group(
       `forearm-${leg.suffix}`,
-      body,
-      leg.side * 42,
-      47,
+      motion,
 
-      {
-        rotation: leg.side * -12
-      }
+      forearmPose(
+        0,
+        leg.side
+      )
     );
 
     leg.foreFoot = group(
       `fore-foot-${leg.suffix}`,
-      leg.forearm,
-      0,
-      24,
+      motion,
 
-      {
-        rotation: leg.side * 5,
-        scaleX: 0.78,
-        scaleY: 0.82
-      }
+      foreFootPose(
+        0,
+        leg.side
+      )
     );
   }
 
@@ -1076,13 +2582,18 @@ export function buildChar(
 
   for (const side of [-1, 1] as const) {
     const suffix =
-      side < 0 ? "L" : "R";
+      side < 0
+        ? "L"
+        : "R";
 
     const socket = group(
       `eye-socket-${suffix}`,
       body,
-      side * 47,
-      -57
+
+      pose(
+        side * 47,
+        -58
+      )
     );
 
     const aperture = group(
@@ -1092,9 +2603,21 @@ export function buildChar(
 
     const gaze = group(
       `eye-gaze-${suffix}`,
-      aperture,
-      0,
-      0
+      aperture
+    );
+
+    const lid = group(
+      `eye-lid-${suffix}`,
+      socket,
+
+      pose(
+        0,
+        0,
+        0,
+        1,
+        1,
+        0
+      )
     );
 
     eyes.push({
@@ -1103,50 +2626,64 @@ export function buildChar(
       socket,
       aperture,
       gaze,
-      lid: ""
+      lid
     });
   }
 
-  const mouthOpen = group(
-    "mouth-open",
+  const smileGroup = group(
+    "smile-group",
     body,
-    0,
-    14,
 
-    {
-      scaleX: 0.82,
-      scaleY: 0.10,
-      opacity: 0
-    }
+    pose(
+      0,
+      3.5
+    )
+  );
+
+  const mouth = group(
+    "mouth",
+    body,
+
+    pose(
+      0,
+      13.5,
+      0,
+      0.86,
+      0.10,
+      0
+    )
   );
 
   const tongue = group(
     "tongue",
     body,
-    0,
-    15,
 
-    {
-      rotation: -18,
-      scaleX: 0.76,
-      scaleY: 0.06,
-      opacity: 0
-    }
+    pose(
+      0,
+      13.5,
+      -18,
+      0.76,
+      0.05,
+      0
+    )
+  );
+
+  const pouchLight = group(
+    "pouch-light",
+    throat
   );
 
   // ==========================================================
   // 01 — GROUND SHADOW
-  //
-  // Circular radial gradients are flattened through the
-  // shadow group. This avoids rectangular gradient bounds
-  // or visible concentric solid ellipses.
   // ==========================================================
 
   oval(
     "shadow-ambient",
     shadow,
+
     0,
     0,
+
     216,
     216,
 
@@ -1157,9 +2694,9 @@ export function buildChar(
       0,
 
       [
-        [0.00, alpha(C.shadow, dark ? 0.30 : 0.22)],
-        [0.32, alpha(C.shadow, dark ? 0.23 : 0.16)],
-        [0.67, alpha(C.shadow, 0.07)],
+        [0.00, alpha(C.shadow, dark ? 0.29 : 0.23)],
+        [0.34, alpha(C.shadow, dark ? 0.22 : 0.16)],
+        [0.68, alpha(C.shadow, 0.06)],
         [1.00, alpha(C.shadow, 0)]
       ],
 
@@ -1170,20 +2707,22 @@ export function buildChar(
   oval(
     "shadow-contact",
     shadow,
+
     0,
-    -1,
-    151,
-    78,
+    -2,
+
+    174,
+    82,
 
     paint(
       0,
       0,
-      75.5,
+      87,
       0,
 
       [
-        [0.00, alpha(C.shadow, dark ? 0.34 : 0.26)],
-        [0.55, alpha(C.shadow, 0.17)],
+        [0.00, alpha(C.shadow, 0.28)],
+        [0.51, alpha(C.shadow, 0.15)],
         [1.00, alpha(C.shadow, 0)]
       ],
 
@@ -1192,31 +2731,11 @@ export function buildChar(
   );
 
   // ==========================================================
-  // 02 — WEBBED FOOT GEOMETRY
-  //
-  // Three rounded toe lobes connected through a shallow web.
-  // Every anchor is cubic; no straight or radius vertex.
-  //
-  // Upper center -> outer toe -> inner web -> middle toe.
+  // 02 — REBUILT FOOT
   // ==========================================================
 
-  const webbedFootPoints = symmetricContour([
-    [0, -12, 0, 7.0],
-
-    [11, -9, 35, 4.7],
-
-    [19, -2, 43, 4.0],
-
-    [23, 5, 90, 3.0],
-
-    [19, 11, 180, 3.5],
-
-    [11, 8, 180, 2.8],
-
-    [6, 13, 145, 2.8],
-
-    [0, 15, 180, 3.4]
-  ]);
+  const footPoints =
+    createFoot();
 
   function drawFoot(
     name: string,
@@ -1226,357 +2745,373 @@ export function buildChar(
     path(
       `${name}-shell`,
       parent,
-      webbedFootPoints,
+
+      footPoints,
 
       paint(
-        -13,
+        -12,
         -11,
         10,
-        15,
+        18,
 
         [
           [0.00, rear ? C.leaf : C.leafLight],
-          [0.30, rear ? C.jade : C.leaf],
-          [0.72, C.jadeMid],
+          [0.26, C.leaf],
+          [0.67, C.jadeMid],
           [1.00, C.mossDeep]
         ]
       ),
 
       {
         stroke: stroke()
-      }
+      },
+
+      true
     );
 
-    // Rounded reflected light on the toe pads.
+    // Soft toe highlights.
+    //
+    // Repositioned for the new continuous scalloped
+    // underside rather than the old toe anchors.
 
-    for (const x of [-17, 0, 17]) {
-      const center = x === 0;
+    for (const x of [-16, 0, 16]) {
+      const middle =
+        x === 0;
 
       oval(
-        `${name}-pad-${x}`,
+        `${name}-toe-light-${x}`,
         parent,
+
         x,
-        center ? 8.7 : 5.9,
-        center ? 9.0 : 6.8,
-        center ? 5.6 : 4.8,
+
+        middle
+          ? 10.2
+          : 6.8,
+
+        middle
+          ? 10
+          : 7.4,
+
+        middle
+          ? 5.4
+          : 4.4,
 
         solid(
-          alpha(C.reflectedWarm, 0.35)
+          alpha(
+            C.reflectedWarm,
+            0.39
+          )
         ),
 
         {
           rotation:
-            center
-              ? 0
-              : x < 0
-                ? -16
-                : 16
+            x < 0
+              ? -18
+              : x > 0
+                ? 18
+                : 0
         }
       );
     }
-
-    // The web folds begin at the palm rather than
-    // cutting across the entire foot.
 
     for (const side of [-1, 1] as const) {
       line(
         `${name}-web-${side}`,
         parent,
 
-        anchors([
-          [side * 5.5, -1.2, side * 12 + 90, 2.0],
-          [side * 9.7, 5.7, side * -6 + 90, 1.3]
-        ]),
+        openContour(
+          (t) => v(
+            side * (
+              5.0 +
+              3.1 * t +
+              0.7 * Math.sin(PI * t)
+            ),
+
+            -0.5 +
+            7.7 * t
+          ),
+
+          4
+        ),
 
         C.mossDeep,
         W.fine,
-        0.67
+        0.72
       );
     }
 
     line(
-      `${name}-highlight`,
+      `${name}-palm-light`,
       parent,
 
-      anchors([
-        [-9.5, -6.2, -21, 3.0],
-        [0, -8.4, 0, 3.3],
-        [8.5, -6.8, 21, 2.4]
-      ]),
+      openContour(
+        (t) => {
+          const u =
+            2 * t - 1;
+
+          return v(
+            12 * u,
+
+            -7.1 +
+            2.3 * u * u
+          );
+        },
+
+        6
+      ),
 
       C.reflectedWarm,
       W.detail,
-      0.62
+      0.64
     );
   }
 
   // ==========================================================
-  // 03 — FOLDED HIND LEGS
-  //
-  // Large pear-like haunches distinguish the frog from
-  // a generic round creature with attached eye stalks.
+  // 03 — REBUILT HIND LEGS
   // ==========================================================
 
-  const haunchPoints = symmetricContour([
-    [0, -37, 0, 13.5],
-    [19, -30, 39, 10.0],
-    [30, -12, 76, 11.0],
-    [31, 10, 101, 10.0],
-    [22, 28, 137, 9.0],
-    [0, 35, 180, 13.0]
-  ]);
+  const haunchPoints =
+    createHaunch();
+
+  // Paint both haunches before either hind foot.
+  // This keeps the relative layering symmetric.
 
   for (const leg of legs) {
     const {
       side,
       suffix,
-      haunch,
-      hindFoot
+      haunch
     } = leg;
 
     path(
       `haunch-shell-${suffix}`,
       haunch,
+
       haunchPoints,
 
       paint(
-        side * -15,
-        -31,
-        side * 17,
-        34,
+        -17,
+        -36,
+        16,
+        39,
 
         [
           [0.00, C.leafLight],
-          [0.25, C.leaf],
-          [0.62, C.jadeMid],
+          [0.24, C.leaf],
+          [0.60, C.jadeMid],
           [1.00, C.mossDeep]
         ]
       ),
 
-      {
-        stroke: stroke()
-      }
+      {},
+
+      true
     );
 
-    // Restrained lower-plane shading.
-
-    oval(
+    path(
       `haunch-lower-plane-${suffix}`,
       haunch,
-      side * 4,
-      12,
-      44,
-      38,
+
+      haunchPoints,
 
       paint(
         0,
-        -19,
-        0,
-        19,
+        -8,
+        7,
+        39,
 
         [
-          [0.00, alpha(C.mossDeep, 0)],
-          [0.52, alpha(C.mossDeep, 0.18)],
-          [1.00, alpha(C.mossDeep, 0.42)]
+          [0.00, alpha(C.mossShadow, 0)],
+          [0.50, alpha(C.mossShadow, 0.10)],
+          [1.00, alpha(C.mossShadow, 0.30)]
         ]
       )
     );
 
-    // Broad specular patch on the outer knee.
-
     oval(
       `haunch-glow-${suffix}`,
       haunch,
-      side * 10,
-      -19,
+
+      side * 11,
+      -22,
+
       25,
-      12,
+      13,
 
       paint(
-        -4,
-        -3,
+        -6,
+        -5,
         11,
-        5,
+        6,
 
         [
-          [0.00, alpha(C.crownLight, 0.58)],
-          [0.52, alpha(C.crownLight, 0.26)],
+          [0.00, alpha(C.crownLight, 0.67)],
+          [0.45, alpha(C.crownLight, 0.31)],
           [1.00, alpha(C.crownLight, 0)]
         ]
       ),
 
       {
-        rotation: side * 22
+        rotation: side * 24
       }
     );
 
-    const kneeCrease = anchors([
-      [15, -2, 57, 4.5],
-      [21, 8, 92, 4.0],
-      [17, 18, 128, 3.5]
-    ]);
+    const crease = openContour(
+      (t) =>
+        v(
+          19 +
+          4.3 * Math.sin(PI * t),
+
+          1 +
+          23 * t
+        ),
+
+      8
+    );
 
     line(
       `haunch-crease-${suffix}`,
       haunch,
 
       side > 0
-        ? kneeCrease
-        : mirror(kneeCrease),
+        ? crease
+        : mirror(crease),
 
       C.mossDeep,
       W.detail,
-      0.76
+      0.72
     );
 
-    const reflectedRim = anchors([
-      [27, 7, 100, 4.0],
-      [24, 18, 124, 4.1],
-      [17, 25, 145, 2.8]
-    ]);
+    const rim = openContour(
+      (t) =>
+        v(
+          28 -
+          9 * t * t,
+
+          5 +
+          24 * t
+        ),
+
+      8
+    );
 
     line(
-      `haunch-reflection-${suffix}`,
+      `haunch-rim-${suffix}`,
       haunch,
 
       side > 0
-        ? reflectedRim
-        : mirror(reflectedRim),
+        ? rim
+        : mirror(rim),
 
       C.reflected,
       W.highlight,
       0.37
     );
 
+    outline(
+      `haunch-outline-${suffix}`,
+      haunch,
+      haunchPoints
+    );
+  }
+
+  for (const leg of legs) {
     drawFoot(
-      `hind-foot-${suffix}`,
-      hindFoot,
+      `hind-foot-${leg.suffix}`,
+      leg.hindFoot,
       true
     );
   }
 
   // ==========================================================
-  // 04 — PRIMARY BODY SILHOUETTE
-  //
-  // Single continuous 20-vertex cubic contour.
-  //
-  // The two eye turrets emerge directly from the crown.
-  // They are not independent circular attachments.
-  //
-  // Neutral envelope:
-  //   body width: approximately 174 px
-  //   body top:   -86 px
-  //   body base:   72 px
-  //
-  // Hind legs and feet extend the overall silhouette.
+  // 04 — REBUILT PRIMARY BODY
   // ==========================================================
 
-  const bodyPoints = symmetricContour([
-    [0, -48, 0, 9.5],
-
-    [19, -54, -35, 6.2],
-
-    [27, -70, -57, 7.2],
-
-    [47, -86, 0, 12.0],
-
-    [68, -76, 43, 10.0],
-
-    [74, -49, 80, 9.5],
-
-    [84, -25, 58, 10.8],
-
-    [87, 4, 90, 12.5],
-
-    [78, 38, 120, 13.0],
-
-    [51, 63, 151, 14.0],
-
-    [0, 72, 180, 20.5]
-  ]);
+  const bodyPoints =
+    createBody();
 
   const bodyShell = path(
     "body-shell",
     body,
-    bodyPoints,
 
-    paint(
-      -39,
-      -79,
-      32,
-      72,
-
-      [
-        [0.00, C.crown],
-        [0.22, C.leafLight],
-        [0.45, C.leaf],
-        [0.70, C.jade],
-        [1.00, C.jadeDeep]
-      ]
-    )
-  );
-
-  // Lower plane.
-  //
-  // A second soft gradient uses the exact same contour,
-  // so its edge cannot protrude beyond the shell.
-
-  path(
-    "body-lower-shading",
-    body,
-    bodyPoints,
-
-    paint(
-      0,
-      -10,
-      10,
-      74,
-
-      [
-        [0.00, alpha(C.mossDeep, 0)],
-        [0.45, alpha(C.mossDeep, 0.03)],
-        [0.75, alpha(C.mossDeep, 0.18)],
-        [1.00, alpha(C.mossShadow, 0.31)]
-      ]
-    )
-  );
-
-  // Warm crown illumination follows both eye domes.
-
-  path(
-    "body-crown-light",
-    body,
     bodyPoints,
 
     paint(
       -42,
-      -83,
-      9,
-      -4,
+      -91,
+      36,
+      74,
 
       [
-        [0.00, alpha(C.crownLight, 0.51)],
-        [0.35, alpha(C.crownLight, 0.23)],
-        [0.78, alpha(C.crownLight, 0.04)],
+        [0.00, C.crown],
+        [0.23, C.leafLight],
+        [0.46, C.leaf],
+        [0.73, C.jade],
+        [1.00, C.jadeDeep]
+      ]
+    ),
+
+    {},
+
+    true
+  );
+
+  path(
+    "body-lower-plane",
+    body,
+
+    bodyPoints,
+
+    paint(
+      -3,
+      -7,
+      8,
+      74,
+
+      [
+        [0.00, alpha(C.mossDeep, 0)],
+        [0.44, alpha(C.mossDeep, 0.04)],
+        [0.75, alpha(C.mossDeep, 0.17)],
+        [1.00, alpha(C.mossShadow, 0.35)]
+      ]
+    )
+  );
+
+  path(
+    "body-crown-light",
+    body,
+
+    bodyPoints,
+
+    paint(
+      -45,
+      -94,
+      8,
+      -2,
+
+      [
+        [0.00, alpha(C.crownLight, 0.52)],
+        [0.37, alpha(C.crownLight, 0.23)],
+        [0.80, alpha(C.crownLight, 0.03)],
         [1.00, alpha(C.crownLight, 0)]
       ]
     )
   );
 
-  // Soft forehead reflection between the eye turrets.
-
   oval(
-    "forehead-glow",
+    "forehead-soft-light",
     body,
+
     -6,
-    -34,
-    62,
+    -32,
+
+    61,
     23,
 
     paint(
-      -12,
+      -15,
       -5,
-      25,
+      27,
       11,
 
       [
@@ -1591,64 +3126,65 @@ export function buildChar(
     }
   );
 
-  // Outer shoulder reflection.
+  // Derive the side highlight from the new outer curve.
+  // Keep it inside the silhouette.
 
-  const shoulderReflection = anchors([
-    [76, -20, 76, 5.5],
-    [81, 0, 91, 7.0],
-    [76, 19, 114, 5.5]
-  ]);
+  for (const side of [-1, 1] as const) {
+    line(
+      `body-side-light-${side}`,
+      body,
 
-  line(
-    "shoulder-light-L",
-    body,
+      openContour(
+        (t) => {
+          const u =
+            2 * t - 1;
 
-    mirror(shoulderReflection),
+          return v(
+            side * (
+              80 -
+              6.2 * u * u
+            ),
 
-    C.reflectedWarm,
-    W.highlight,
-    0.48
-  );
+            -20 +
+            40 * t
+          );
+        },
 
-  line(
-    "shoulder-reflected-R",
-    body,
+        10
+      ),
 
-    shoulderReflection,
+      side < 0
+        ? C.reflectedWarm
+        : C.reflected,
 
-    C.reflected,
-    W.highlight,
-    0.48
-  );
-
-  // Subtle irregular skin markings.
-  //
-  // Small clusters are kept away from the eyes,
-  // cheeks and mouth to avoid visual noise.
+      W.highlight,
+      0.46
+    );
+  }
 
   const markings: Array<[
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    rotation: number,
-    opacity: number
+    number,
+    number,
+    number,
+    number,
+    number,
+    number
   ]> = [
-    [-72, -10, 7.2, 5.2, -32, 0.26],
-    [-77,   0, 4.8, 3.6, -20, 0.23],
-    [-70,  13, 5.5, 4.0,  15, 0.18],
+    [-72, -10, 7.1, 5.1, -30, 0.26],
+    [-76,   0, 4.8, 3.5, -18, 0.21],
+    [-68,  13, 5.4, 3.9,  15, 0.17],
 
-    [71,  -8, 6.6, 4.8,  24, 0.23],
-    [77,   3, 5.0, 3.7,  31, 0.21],
-    [69,  15, 4.2, 3.3, -13, 0.15]
+    [70,  -9, 6.5, 4.7, 24, 0.23],
+    [76,   2, 4.9, 3.6, 29, 0.20],
+    [67,  14, 4.2, 3.2, -13, 0.15]
   ];
 
   for (let i = 0; i < markings.length; i++) {
     const [
       x,
       y,
-      width,
-      height,
+      w,
+      h,
       rotation,
       opacity
     ] = markings[i];
@@ -1656,10 +3192,11 @@ export function buildChar(
     oval(
       `skin-mark-${i}`,
       body,
+
       x,
       y,
-      width,
-      height,
+      w,
+      h,
 
       solid(C.mossDeep),
 
@@ -1670,191 +3207,241 @@ export function buildChar(
     );
   }
 
-  // Stroke is emitted after all body paint layers.
-  //
-  // It remains a single contour rather than accumulating
-  // strokes on every gradient overlay.
-
-  addShape({
-    id: id("body-outline"),
-
-    parent: body,
-
-    type: "polygon",
-    x: 0,
-    y: 0,
-    closed: true,
-
-    points: copyPoints(bodyPoints),
-
-    stroke: stroke()
-  });
+  outline(
+    "body-outline",
+    body,
+    bodyPoints
+  );
 
   // ==========================================================
-  // 05 — INFLATABLE THROAT
+  // 05 — REBUILT VOCAL POUCH
+  // ==========================================================
   //
-  // Top-anchored vocal pouch.
+  // Draw a complete, independently expanding membrane.
   //
-  // Its attachment sits just below the mouth. During a croak
-  // the lower membrane expands while the upper attachment
-  // remains approximately fixed.
+  // At full inflation its bottom extends near the level
+  // of the feet. Its upper attachment remains fixed.
   //
-  // All material layers share the same throat transform.
+  // The forearms move away from it, avoiding the previous
+  // situation in which the expanding area was hidden.
   // ==========================================================
 
-  const throatPoints = symmetricContour([
-    [0, 0, 0, 12.0],
+  const pouchPoints =
+    createPouch();
 
-    [23, 3, 19, 8.5],
-
-    [38, 14, 55, 7.6],
-
-    [40, 25, 99, 6.8],
-
-    [29, 37, 150, 9.0],
-
-    [0, 43, 180, 13.5]
-  ]);
+  // Soft contact shadow around the membrane.
 
   path(
-    "throat-shell",
+    "pouch-contact-shadow",
     throat,
-    throatPoints,
+
+    pouchPoints,
 
     paint(
-      -15,
       0,
-      14,
-      43,
+      0,
+      0,
+      51,
+
+      [
+        [0.00, alpha(C.mossShadow, 0.14)],
+        [0.45, alpha(C.mossShadow, 0.19)],
+        [1.00, alpha(C.mossShadow, 0.34)]
+      ]
+    ),
+
+    {
+      y: 2.5,
+      scaleX: 1.035,
+      scaleY: 1.005
+    }
+  );
+
+  path(
+    "pouch-shell",
+    throat,
+
+    pouchPoints,
+
+    paint(
+      -18,
+      2,
+      13,
+      50,
 
       [
         [0.00, C.throatLight],
         [0.28, C.throatCream],
-        [0.65, C.throatMid],
+        [0.62, C.throatMid],
         [1.00, C.throatDeep]
       ]
     ),
 
     {
       stroke: stroke(
-        C.throatRim,
-        W.detail
+        alpha(C.ink, 0.66),
+        W.membrane
       )
-    }
+    },
+
+    true
   );
 
   path(
-    "throat-translucency",
+    "pouch-lower-volume",
     throat,
-    throatPoints,
+
+    pouchPoints,
 
     paint(
-      -7,
-      13,
-      25,
-      41,
+      0,
+      15,
+      6,
+      50,
 
       [
-        [0.00, alpha(C.white, 0.10)],
-        [0.50, alpha(C.throatLight, 0.07)],
-        [1.00, alpha(C.throatRim, 0.22)]
+        [0.00, alpha(C.throatRim, 0)],
+        [0.47, alpha(C.throatRim, 0.03)],
+        [0.80, alpha(C.throatRim, 0.13)],
+        [1.00, alpha(C.throatRim, 0.26)]
       ]
     )
   );
 
-  const throatGlow = oval(
-    "throat-glow",
-    throat,
-    -9,
-    15,
-    43,
-    15,
+  // Broad membrane illumination.
+
+  oval(
+    "pouch-glow",
+    pouchLight,
+
+    -11,
+    18,
+
+    45,
+    21,
 
     paint(
-      -13,
-      -7,
-      16,
-      7,
+      -11,
+      -6,
+      18,
+      9,
 
       [
-        [0.00, alpha(C.white, 0.66)],
-        [0.45, alpha(C.white, 0.24)],
+        [0.00, alpha(C.white, 0.77)],
+        [0.42, alpha(C.white, 0.31)],
         [1.00, alpha(C.white, 0)]
       ]
     ),
 
     {
-      rotation: -8,
-      opacity: 0.72
+      rotation: -11
     }
   );
 
-  const throatHighlight = line(
-    "throat-highlight",
-    throat,
+  line(
+    "pouch-specular",
+    pouchLight,
 
-    anchors([
-      [-23, 13, -37, 4.0],
-      [-14, 8.7, -9, 4.5],
-      [-3, 8.0, 9, 3.6]
-    ]),
+    openContour(
+      (t) => {
+        const a =
+          -2.48 +
+          0.99 * t;
+
+        return v(
+          29 * Math.cos(a),
+
+          26 +
+          17 * Math.sin(a)
+        );
+      },
+
+      8
+    ),
 
     C.white,
     W.highlight,
-    0.37
+    0.59
   );
 
-  // Gentle tension arcs at the lower edge of the pouch.
-  // These become slightly more visible during inflation.
-
-  const throatFold = line(
-    "throat-lower-fold",
+  line(
+    "pouch-lower-fold",
     throat,
 
-    anchors([
-      [-20, 30, 36, 5.0],
-      [0, 36, 0, 8.0],
-      [20, 30, -36, 5.0]
-    ]),
+    openContour(
+      (t) => {
+        const u =
+          2 * t - 1;
+
+        return v(
+          23 * u,
+
+          42 -
+          7.5 * u * u
+        );
+      },
+
+      8
+    ),
 
     C.throatRim,
     W.fine,
-    0.22
+    0.40
+  );
+
+  // Small internal reflected light at the lower edge.
+
+  line(
+    "pouch-reflected-rim",
+    throat,
+
+    openContour(
+      (t) => {
+        const u =
+          2 * t - 1;
+
+        return v(
+          19 * u,
+
+          46 -
+          4.4 * u * u
+        );
+      },
+
+      8
+    ),
+
+    C.reflectedWarm,
+    W.detail,
+    0.32
   );
 
   // ==========================================================
-  // 06 — FOREARMS AND FRONT FEET
-  //
-  // Small weight-bearing forearms sit in front of the
-  // throat rather than merging into the rear haunches.
+  // 06 — REBUILT FOREARMS
   // ==========================================================
 
-  const forearmPoints = symmetricContour([
-    [0, -25, 0, 6.6],
-    [10, -18, 55, 5.5],
-    [13, -3, 90, 6.6],
-    [11, 14, 107, 6.4],
-    [7, 24, 141, 4.0],
-    [0, 27, 180, 4.5]
-  ]);
+  const forearmPoints =
+    createForearm();
 
   for (const leg of legs) {
     const {
       side,
       suffix,
-      forearm,
-      foreFoot
+      forearm
     } = leg;
 
-    // Soft contact shadow where the arm overlaps the belly.
+    // Contact shading follows the independently
+    // solved arm rather than the deformed body.
 
     oval(
       `forearm-contact-${suffix}`,
-      body,
-      side * 41,
+      forearm,
+
+      side * -2.0,
+      20,
+
+      28,
       49,
-      31,
-      48,
 
       paint(
         0,
@@ -1864,30 +3451,27 @@ export function buildChar(
 
         [
           [0.00, alpha(C.mossDeep, 0)],
-          [0.42, alpha(C.mossDeep, 0.13)],
-          [1.00, alpha(C.mossDeep, 0.23)]
+          [0.45, alpha(C.mossDeep, 0.10)],
+          [1.00, alpha(C.mossDeep, 0.24)]
         ]
-      ),
-
-      {
-        rotation: side * -11
-      }
+      )
     );
 
     path(
       `forearm-shell-${suffix}`,
       forearm,
+
       forearmPoints,
 
       paint(
-        -8,
-        -24,
+        -9,
+        -6,
         8,
-        27,
+        46,
 
         [
           [0.00, C.leafLight],
-          [0.26, C.leaf],
+          [0.28, C.leaf],
           [0.68, C.jadeMid],
           [1.00, C.mossDeep]
         ]
@@ -1895,17 +3479,26 @@ export function buildChar(
 
       {
         stroke: stroke()
-      }
+      },
+
+      true
     );
 
-    const armLight = anchors([
-      [-7, -16, 72, 4.2],
-      [-8, -5, 90, 4.5],
-      [-6, 6, 74, 3.4]
-    ]);
+    const armLight = openContour(
+      (t) =>
+        v(
+          -7.0 -
+          1.2 * Math.sin(PI * t),
+
+          3 +
+          27 * t
+        ),
+
+      8
+    );
 
     line(
-      `forearm-light-${suffix}`,
+      `forearm-highlight-${suffix}`,
       forearm,
 
       side < 0
@@ -1914,36 +3507,85 @@ export function buildChar(
 
       C.reflectedWarm,
       W.highlight,
-      0.54
+      0.62
     );
 
+    const fold = openContour(
+      (t) => {
+        const u =
+          2 * t - 1;
+
+        return v(
+          5.4 * u,
+
+          35 -
+          1.9 * u * u
+        );
+      },
+
+      6
+    );
+
+    line(
+      `forearm-wrist-fold-${suffix}`,
+      forearm,
+
+      fold,
+
+      C.mossDeep,
+      W.fine,
+      0.38
+    );
+  }
+
+  for (const leg of legs) {
     drawFoot(
-      `fore-foot-${suffix}`,
-      foreFoot,
+      `fore-foot-${leg.suffix}`,
+      leg.foreFoot,
       false
     );
   }
 
   // ==========================================================
   // 07 — CHEEKS
-  //
-  // Peach tones are localized radial gradients, not hard
-  // pink circles. Their warm hue contrasts with green skin.
   // ==========================================================
 
-  const cheeks: string[] = [];
+  const cheekGroups: Array<{
+    side: Side;
+    node: string;
+  }> = [];
 
   for (const side of [-1, 1] as const) {
     const suffix =
-      side < 0 ? "L" : "R";
+      side < 0
+        ? "L"
+        : "R";
 
-    const cheek = oval(
+    const cheek = group(
       `cheek-${suffix}`,
       body,
-      side * 59,
-      2,
+
+      pose(
+        side * 59,
+        2,
+        side * -12
+      )
+    );
+
+    cheekGroups.push({
+      side,
+      node: cheek
+    });
+
+    oval(
+      `cheek-color-${suffix}`,
+      cheek,
+
+      0,
+      0,
+
       24,
-      15,
+      16,
 
       paint(
         -2,
@@ -1952,52 +3594,50 @@ export function buildChar(
         0,
 
         [
-          [0.00, alpha(C.blush, 0.84)],
-          [0.43, alpha(C.blush, 0.69)],
-          [0.72, alpha(C.blushDeep, 0.25)],
+          [0.00, alpha(C.blush, 0.91)],
+          [0.43, alpha(C.blush, 0.72)],
+          [0.75, alpha(C.blushDeep, 0.28)],
           [1.00, alpha(C.blushDeep, 0)]
         ],
 
         "radial"
-      ),
-
-      {
-        rotation: side * -13,
-        opacity: 0.91
-      }
+      )
     );
-
-    cheeks.push(cheek);
 
     oval(
       `cheek-light-${suffix}`,
-      body,
-      side * 59 - 2,
-      -0.5,
-      9.5,
-      3.5,
+      cheek,
+
+      -2.5,
+      -2.0,
+
+      10.2,
+      3.8,
 
       solid(
-        alpha(C.blushLight, 0.59)
+        alpha(C.blushLight, 0.65)
       ),
 
       {
-        rotation: side * -11
+        rotation: -12
       }
     );
 
     for (let i = 0; i < 3; i++) {
       oval(
         `cheek-freckle-${suffix}-${i}`,
-        body,
-        side * (54 + i * 4.5),
-        2.9 + (i === 1 ? 1.1 : 0),
+        cheek,
+
+        -5 + i * 4.5,
+
+        2.2 +
+        (i === 1 ? 1.0 : 0),
 
         i === 1 ? 1.9 : 1.5,
         i === 1 ? 1.9 : 1.5,
 
         solid(
-          alpha(C.blushDeep, 0.48)
+          alpha(C.blushDeep, 0.45)
         )
       );
     }
@@ -2006,14 +3646,9 @@ export function buildChar(
   // ==========================================================
   // 08 — EYES
   //
-  // Large domed sclerae, golden irises and horizontal
-  // amphibian pupils.
-  //
-  // The pupil shape is intentionally different from the
-  // vertical oval eyes of most other character templates.
-  //
-  // The entire visible eye compresses during a blink.
-  // At near closure it hands off to a curved eyelid line.
+  // The original golden-eye identity is retained.
+  // Their circular and elliptical parts already use
+  // four-vertex cubic construction.
   // ==========================================================
 
   for (const eye of eyes) {
@@ -2022,31 +3657,29 @@ export function buildChar(
       suffix,
       socket,
       aperture,
-      gaze
+      gaze,
+      lid
     } = eye;
-
-    // Skin rim behind the eye.
-    //
-    // When the sclera disappears, this remains visible
-    // as the natural green upper eyelid.
 
     oval(
       `eye-skin-rim-${suffix}`,
       socket,
+
       0,
       0,
-      43,
-      48,
+
+      44,
+      49,
 
       paint(
-        -7,
-        -21,
-        8,
-        22,
+        -10,
+        -24,
+        10,
+        24,
 
         [
-          [0.00, C.crown],
-          [0.40, C.leafLight],
+          [0.00, C.crownLight],
+          [0.35, C.crown],
           [1.00, C.leaf]
         ]
       )
@@ -2055,8 +3688,10 @@ export function buildChar(
     oval(
       `eye-sclera-${suffix}`,
       aperture,
+
       0,
       0,
+
       39,
       43,
 
@@ -2082,13 +3717,13 @@ export function buildChar(
       }
     );
 
-    // Warm outer iris ring.
-
     oval(
       `iris-rim-${suffix}`,
       gaze,
+
       0,
       0.7,
+
       29.2,
       33.2,
 
@@ -2106,13 +3741,13 @@ export function buildChar(
       )
     );
 
-    // Luminous upper-left iris.
-
     oval(
       `iris-core-${suffix}`,
       gaze,
+
       0,
       0.4,
+
       26.6,
       30.4,
 
@@ -2131,32 +3766,27 @@ export function buildChar(
       )
     );
 
-    // Fine radial iris marks.
-    //
-    // Marks are intentionally sparse and very low contrast.
-
     for (let i = 0; i < 12; i++) {
-      const a =
-        -Math.PI / 2 +
+      const t =
+        -PI / 2 +
         i * TAU / 12;
 
-      const x1 =
-        Math.cos(a) * 11.4;
+      const a = v(
+        Math.cos(t) * 11.4,
 
-      const y1 =
-        0.5 + Math.sin(a) * 13.4;
+        0.5 +
+        Math.sin(t) * 13.4
+      );
 
-      const x2 =
-        Math.cos(a) * 9.3;
+      const b = v(
+        Math.cos(t) * 9.3,
 
-      const y2 =
-        0.5 + Math.sin(a) * 10.7;
+        0.5 +
+        Math.sin(t) * 10.7
+      );
 
       const direction =
-        Math.atan2(
-          y2 - y1,
-          x2 - x1
-        ) / DEG;
+        angle(sub(b, a));
 
       line(
         `iris-ray-${suffix}-${i}`,
@@ -2164,15 +3794,15 @@ export function buildChar(
 
         [
           smooth(
-            x1,
-            y1,
+            a.x,
+            a.y,
             direction,
             0.6
           ),
 
           smooth(
-            x2,
-            y2,
+            b.x,
+            b.y,
             direction,
             0.6
           )
@@ -2183,19 +3813,22 @@ export function buildChar(
           : C.irisDeep,
 
         0.70,
+
         i % 3 === 0
           ? 0.43
-          : 0.24
+          : 0.23
       );
     }
 
-    // Horizontal frog pupil.
+    // Characteristic horizontal amphibian pupil.
 
     oval(
       `pupil-${suffix}`,
       gaze,
+
       0,
       0.1,
+
       24.0,
       14.8,
 
@@ -2207,7 +3840,7 @@ export function buildChar(
 
         [
           [0.00, C.pupilDark],
-          [0.62, C.pupilDark],
+          [0.65, C.pupilDark],
           [1.00, C.pupilMid]
         ]
       ),
@@ -2220,18 +3853,18 @@ export function buildChar(
       }
     );
 
-    // Lower reflected environment light.
-
     oval(
-      `pupil-reflect-${suffix}`,
+      `pupil-reflection-${suffix}`,
       gaze,
+
       2.8,
-      5.0,
+      4.9,
+
       10.2,
       2.7,
 
       solid(
-        alpha(C.eyeReflection, 0.23)
+        alpha(C.reflectedWarm, 0.22)
       ),
 
       {
@@ -2239,15 +3872,13 @@ export function buildChar(
       }
     );
 
-    // Main specular reflection.
-    //
-    // Both eyes share the same world-space light direction.
-
     oval(
       `eye-shine-main-${suffix}`,
       gaze,
+
       -5.7,
       -4.1,
+
       7.1,
       5.2,
 
@@ -2261,21 +3892,25 @@ export function buildChar(
     oval(
       `eye-shine-secondary-${suffix}`,
       gaze,
+
       5.0,
       3.8,
+
       3.0,
       2.8,
 
       solid(
-        alpha(C.white, 0.81)
+        alpha(C.white, 0.84)
       )
     );
 
     oval(
-      `eye-shine-iris-${suffix}`,
+      `iris-shine-${suffix}`,
       gaze,
+
       -7.7,
       -10.7,
+
       3.3,
       2.2,
 
@@ -2288,70 +3923,84 @@ export function buildChar(
       }
     );
 
-    // Natural skin highlight above the eye dome.
-
-    const upperEyeLight = anchors([
-      [-15.0, -19.0, -39, 3.8],
-      [-8.1, -24.0, -12, 3.5],
-      [0.5, -25.0, 6, 2.6]
-    ]);
-
     line(
       `eye-dome-light-${suffix}`,
       socket,
-      upperEyeLight,
+
+      openContour(
+        (t) => {
+          const a =
+            -2.35 +
+            0.82 * t;
+
+          return v(
+            24 * Math.cos(a),
+
+            26 * Math.sin(a)
+          );
+        },
+
+        8
+      ),
 
       C.crownLight,
       W.highlight,
-      0.71
+      0.74
     );
 
-    // Curved closed eyelid.
-    //
-    // Unlike a flattened ellipse, this retains a natural
-    // eye expression when the eye is fully shut.
+    // Closed eyelid:
+    // a clean, continuous, slightly concave arc.
 
-    eye.lid = line(
+    line(
       `closed-eyelid-${suffix}`,
-      socket,
+      lid,
 
-      anchors([
-        [-16, -1, 21, 4.1],
-        [-8, 2.4, 15, 3.5],
-        [0, 3.4, 0, 4.1],
-        [8, 2.4, -15, 3.5],
-        [16, -1, -21, 4.1]
-      ]),
+      openContour(
+        (t) => {
+          const u =
+            2 * t - 1;
+
+          return v(
+            16.8 * u,
+
+            3.7 -
+            4.4 * u * u
+          );
+        },
+
+        10
+      ),
 
       C.ink,
-      W.eyelid,
-      0
+      W.eyelid
     );
-
-    // Small nostrils face inward toward the snout.
 
     oval(
       `nostril-${suffix}`,
       body,
+
       side * 10.0,
       -18.0,
+
       4.5,
       2.7,
 
       solid(C.mossDeep),
 
       {
-        rotation: side * -21,
-        opacity: 0.82
+        rotation: side * -20,
+        opacity: 0.84
       }
     );
 
     oval(
       `nostril-light-${suffix}`,
       body,
+
       side * 10.0 - 0.4,
-      -19.8,
-      3.2,
+      -19.7,
+
+      3.0,
       1.1,
 
       solid(
@@ -2359,62 +4008,97 @@ export function buildChar(
       ),
 
       {
-        rotation: side * -21
+        rotation: side * -20
       }
     );
   }
 
   // ==========================================================
-  // 09 — MOUTH
+  // 09 — REBUILT SMILE
+  // ==========================================================
   //
-  // A long, shallow smile emphasizes the broad frog face.
-  // The center vertices respond subtly to throat inflation.
+  // Single continuous smile.
+  //
+  // The previous separate mouth-corner strokes are
+  // removed, eliminating their visible connection.
+  //
+  // The polynomial term steepens the ends smoothly.
   // ==========================================================
 
-  const smilePoints = anchors([
-    [-47, 4.0, 25, 6.8],
+  const smilePoints = openContour(
+    (t) => {
+      const u =
+        2 * t - 1;
 
-    [-30, 10.6, 14, 8.5],
+      return v(
+        49 * u,
 
-    [0, 14.0, 0, 12.0],
+        10.0 *
+        (
+          1 -
+          0.73 * u * u -
+          0.27 * Math.pow(u, 6)
+        )
+      );
+    },
 
-    [30, 10.6, -14, 8.5],
-
-    [47, 4.0, -25, 6.8]
-  ]);
-
-  // Lower lip reflection.
+    20
+  );
 
   line(
-    "lower-lip-reflection",
-    body,
+    "lower-lip-light",
+    smileGroup,
 
-    anchors([
-      [-24, 16.8, 12, 6.8],
-      [0, 19.1, 0, 9.2],
-      [24, 16.8, -12, 6.8]
-    ]),
+    openContour(
+      (t) => {
+        const u =
+          2 * t - 1;
+
+        return v(
+          25 * u,
+
+          14.0 -
+          2.3 * u * u
+        );
+      },
+
+      10
+    ),
 
     C.throatLight,
     W.highlight,
-    0.43
+    0.55
   );
 
-  // Small opening for the tongue flick.
+  line(
+    "smile",
+    smileGroup,
+
+    smilePoints,
+
+    C.ink,
+    W.face
+  );
+
+  // Mouth cavity is painted above the central smile.
+  // This masks the underlying center line during the
+  // tongue flick.
 
   oval(
     "mouth-cavity",
-    mouthOpen,
+    mouth,
+
     0,
     0,
+
     36,
-    17,
+    18,
 
     paint(
-      0,
-      -8.5,
-      0,
-      8.5,
+      -4,
+      -9,
+      4,
+      9,
 
       [
         [0.00, C.mouth],
@@ -2430,81 +4114,29 @@ export function buildChar(
     }
   );
 
-  const smile = line(
-    "smile",
-    body,
-    smilePoints,
-
-    C.ink,
-    W.face,
-    1
-  );
-
-  // Smile corners are softly rounded rather than sharply
-  // terminating as straight mouth strokes.
-
-  for (const side of [-1, 1] as const) {
-    const suffix =
-      side < 0 ? "L" : "R";
-
-    const corner = anchors([
-      [45.0, 5.4, -36, 1.7],
-      [47.3, 3.3, -64, 1.4],
-      [47.8, 0.3, -90, 1.0]
-    ]);
-
-    line(
-      `smile-corner-${suffix}`,
-      body,
-
-      side > 0
-        ? corner
-        : mirror(corner),
-
-      C.ink,
-      W.detail,
-      0.92
-    );
-  }
-
   // ==========================================================
-  // 10 — TONGUE
-  //
-  // A short rounded tongue, not a long detached projectile.
-  //
-  // The tongue grows from its upper attachment, reaches
-  // briefly toward the right cheek, then retracts.
+  // 10 — REBUILT TONGUE
   // ==========================================================
 
-  const tonguePoints = symmetricContour([
-    [0, -4, 0, 4.0],
-
-    [6.3, -2, 46, 3.0],
-
-    [8.1, 6.5, 88, 4.2],
-
-    [8.9, 17.5, 85, 4.8],
-
-    [7.3, 25.3, 121, 3.9],
-
-    [0, 29.0, 180, 4.7]
-  ]);
+  const tonguePoints =
+    createTongue();
 
   path(
     "tongue-shell",
     tongue,
+
     tonguePoints,
 
     paint(
-      -4,
-      0,
-      6,
-      29,
+      -5,
+      -5,
+      5,
+      30,
 
       [
         [0.00, C.tongueDeep],
-        [0.25, C.tongue],
-        [0.64, "#F4AEAA"],
+        [0.27, C.tongue],
+        [0.65, "#F4AEAA"],
         [1.00, C.tongue]
       ]
     ),
@@ -2521,1607 +4153,693 @@ export function buildChar(
     "tongue-center-fold",
     tongue,
 
-    anchors([
-      [0, 3, 90, 2.1],
-      [-0.4, 10, 92, 2.8],
-      [0, 17, 88, 2.4]
-    ]),
+    openContour(
+      (t) =>
+        v(
+          -0.55 *
+          Math.sin(PI * t),
+
+          2 +
+          17 * t
+        ),
+
+      8
+    ),
 
     C.tongueDeep,
     W.fine,
-    0.63
+    0.65
   );
 
   oval(
     "tongue-tip-light",
     tongue,
-    -2.1,
-    22.6,
-    7.2,
-    6.0,
+
+    -1.8,
+    23,
+
+    7.8,
+    5.8,
 
     solid(
-      alpha(C.tongueLight, 0.76)
+      alpha(C.tongueLight, 0.77)
     ),
 
     {
-      rotation: -18
+      rotation: -17
     }
   );
 
   // ==========================================================
-  // 11 — JUMP TRANSLATION
-  //
-  // Separate translation from body deformation.
-  //
-  // Ascent and descent are two quadratic displacement
-  // segments with matched zero velocity at the apex.
-  //
-  // There is no slow ease-in at the instant of takeoff.
+  // 11 — PRIMARY MOTION
   // ==========================================================
 
-  tr(
+  drive(
     motion,
-    "y",
-
-    [
-      [0, 0, EASE.hold],
-
-      [TAKEOFF, 0, EASE.ascent],
-
-      [145, -JUMP_HEIGHT, EASE.descent],
-
-      [LANDING, 0, EASE.hold],
-
-      [BASE, 0]
-    ]
-  );
-
-  // Small lateral transfer of weight, centered again
-  // before the next cycle begins.
-
-  tr(
-    motion,
-    "x",
-
-    [
-      [0, 0],
-
-      [40, -0.7],
-
-      [84, 0.4],
-
-      [104, -0.5],
-
-      [122, 0],
-
-      [145, 0.9],
-
-      [166, 0],
-
-      [177, -0.8],
-
-      [188, 0.5],
-
-      [204, 0],
-
-      [BASE, 0]
-    ]
-  );
-
-  // ==========================================================
-  // 12 — BODY SQUASH AND STRETCH
-  //
-  // Compression is referenced to the lower body pivot.
-  //
-  // Anticipation:
-  //   lowered crown, broader cheeks, compressed torso.
-  //
-  // Release:
-  //   rapid vertical extension and narrower torso.
-  //
-  // Landing:
-  //   compression peaks AFTER ground contact.
-  //
-  // Recovery:
-  //   two progressively smaller elastic oscillations.
-  // ==========================================================
-
-  tr(
-    bodyPivot,
-    "scaleY",
-
-    [
-      [0, 1.000],
-
-      [34, 1.012, EASE.breatheOut],
-
-      [67, 1.000],
-
-      [83, 1.009],
-
-      [97, 1.000, EASE.anticipation],
-
-      [110, 0.925, EASE.anticipation],
-
-      [119, 0.850, EASE.hold],
-
-      [122, 0.850, EASE.release],
-
-      [127, 1.075, EASE.settle],
-
-      [135, 1.040],
-
-      [145, 0.991],
-
-      [156, 1.025, EASE.release],
-
-      [166, 1.048, EASE.impact],
-
-      [174, 0.854, EASE.rebound],
-
-      [187, 1.041, EASE.settle],
-
-      [196, 0.983, EASE.rebound],
-
-      [204, 1.008, EASE.settle],
-
-      [213, 1.000],
-
-      [241, 1.008],
-
-      [260, 1.000],
-
-      [BASE, 1.000]
-    ]
-  );
-
-  tr(
-    bodyPivot,
-    "scaleX",
-
-    [
-      [0, 1.000],
-
-      [34, 1.006],
-
-      [67, 1.000],
-
-      [83, 1.004],
-
-      [97, 1.000, EASE.anticipation],
-
-      [110, 1.048, EASE.anticipation],
-
-      [119, 1.090, EASE.hold],
-
-      [122, 1.090, EASE.release],
-
-      [127, 0.956, EASE.settle],
-
-      [135, 0.978],
-
-      [145, 1.009],
-
-      [156, 0.987],
-
-      [166, 0.975, EASE.impact],
-
-      [174, 1.096, EASE.rebound],
-
-      [187, 0.978, EASE.settle],
-
-      [196, 1.012, EASE.rebound],
-
-      [204, 0.996, EASE.settle],
-
-      [213, 1.000],
-
-      [241, 1.004],
-
-      [260, 1.000],
-
-      [BASE, 1.000]
-    ]
-  );
-
-  // Very small rotational recovery.
-  //
-  // The primary jumping motion remains vertical.
-  // Large whole-body tilts would obscure the broad silhouette.
-
-  tr(
-    bodyPivot,
-    "rotation",
-
-    [
-      [0, 0],
-
-      [43, -0.40],
-
-      [86, 0.30],
-
-      [119, -0.45],
-
-      [128, 0.30],
-
-      [145, 0.65],
-
-      [166, -0.35],
-
-      [175, -0.55],
-
-      [188, 0.30],
-
-      [201, -0.12],
-
-      [214, 0],
-
-      [BASE, 0]
-    ]
-  );
-
-  // ==========================================================
-  // 13 — THROAT INFLATION
-  //
-  // Independent of the body breathing track.
-  //
-  // Vertical expansion is stronger than horizontal expansion,
-  // producing the characteristic vocal-pouch inflation.
-  //
-  // The throat's highest attachment remains fixed near
-  // the mouth, while its lower membrane expands downward.
-  // ==========================================================
-
-  sampledTrack(
-    throat,
-    "scaleX",
 
     (f) => {
-      const voice = croak(f);
+      const state =
+        bodyState(f);
 
-      const breath =
-        quietBreath(f) *
-        (1 - anticipation(f));
-
-      const flight =
-        altitude(f) / JUMP_HEIGHT;
-
-      const impact =
-        landingPressure(f);
-
-      return (
-        1 +
-        voice * 0.090 +
-        breath * 0.009 -
-        flight * 0.025 +
-        impact * 0.035
+      return pose(
+        state.x,
+        state.y
       );
-    },
-
-    2
+    }
   );
 
-  sampledTrack(
-    throat,
-    "scaleY",
+  drive(
+    bodyPivot,
 
     (f) => {
-      const voice = croak(f);
+      const state =
+        bodyState(f);
 
-      const breath =
-        quietBreath(f) *
-        (1 - anticipation(f));
-
-      const flight =
-        altitude(f) / JUMP_HEIGHT;
-
-      const impact =
-        landingPressure(f);
-
-      return (
-        1 +
-        voice * 0.145 +
-        breath * 0.012 -
-        flight * 0.065 -
-        impact * 0.038
-      );
-    },
-
-    2
-  );
-
-  sampledTrack(
-    throat,
-    "y",
-
-    (f) =>
-      18 -
-      croak(f) * 0.9 +
-      landingPressure(f) * 0.7,
-
-    3
-  );
-
-  // A slight delayed optical response creates a feeling
-  // of tension in the expanding membrane.
-
-  sampledTrack(
-    throatGlow,
-    "opacity",
-
-    (f) =>
-      clamp(
-        0.72 +
-        croak(f - 2) * 0.22,
-
+      return pose(
         0,
-        1
-      ),
+        BODY_PIVOT,
 
-    3
-  );
+        state.rotation,
 
-  sampledTrack(
-    throatHighlight,
-    "opacity",
-
-    (f) =>
-      0.37 +
-      croak(f - 3) * 0.32,
-
-    3
-  );
-
-  sampledTrack(
-    throatFold,
-    "opacity",
-
-    (f) =>
-      0.22 +
-      croak(f - 2) * 0.28 +
-      landingPressure(f) * 0.13,
-
-    3
-  );
-
-  // Smile geometry follows the upper throat attachment.
-  //
-  // Only x/y vertex properties are used. These are valid
-  // for CubicMirroredVertex and do not require independent
-  // incoming-handle distances.
-
-  for (const index of [1, 2, 3]) {
-    const point = smilePoints[index];
-
-    const amount =
-      index === 2
-        ? 2.0
-        : 0.75;
-
-    sampledTrack(
-      vertexTarget(smile, index),
-      "y",
-
-      (f) =>
-        point.y +
-        croak(f - 1) * amount -
-        anticipation(f) * amount * 0.35 +
-        landingPressure(f) * amount * 0.42,
-
-      2
-    );
-  }
-
-  // ==========================================================
-  // 14 — HIND LEG MOTION
-  //
-  // Rear legs store energy during anticipation.
-  //
-  // Their extension begins after the body release, and the
-  // toes tuck slightly later than the knees during flight.
-  //
-  // Landing contact occurs at frame 166, followed by
-  // compression and elastic recoil.
-  // ==========================================================
-
-  for (const leg of legs) {
-    const {
-      side,
-      haunch,
-      hindFoot
-    } = leg;
-
-    const lateralDelay =
-      side < 0 ? 0 : 2;
-
-    tr(
-      haunch,
-      "x",
-
-      [
-        [0, side * 73],
-
-        [48, side * 73.5],
-
-        [93, side * 73],
-
-        [108, side * 76.5],
-
-        [119, side * 79.0],
-
-        [124 + lateralDelay, side * 79.0, EASE.release],
-
-        [132 + lateralDelay, side * 71.0, EASE.settle],
-
-        [145 + lateralDelay, side * 69.0],
-
-        [157, side * 73.0],
-
-        [166, side * 74.0, EASE.impact],
-
-        [175 + lateralDelay, side * 80.0, EASE.rebound],
-
-        [188, side * 72.0],
-
-        [199, side * 74.0],
-
-        [212, side * 73.0],
-
-        [BASE, side * 73.0]
-      ]
-    );
-
-    tr(
-      haunch,
-      "y",
-
-      [
-        [0, 43],
-
-        [48, 43.6],
-
-        [93, 43],
-
-        [111, 47.5],
-
-        [120, 51.0],
-
-        [124 + lateralDelay, 51.0, EASE.release],
-
-        [131 + lateralDelay, 42.0],
-
-        [142 + lateralDelay, 36.0],
-
-        [154, 39.5],
-
-        [166, 43.0, EASE.impact],
-
-        [175 + lateralDelay, 51.5, EASE.rebound],
-
-        [188, 41.0],
-
-        [199, 44.0],
-
-        [212, 43.0],
-
-        [BASE, 43]
-      ]
-    );
-
-    tr(
-      haunch,
-      "rotation",
-
-      [
-        [0, side * 17],
-
-        [92, side * 17],
-
-        [112, side * 27],
-
-        [120, side * 32],
-
-        [125 + lateralDelay, side * 32, EASE.release],
-
-        [134 + lateralDelay, side * 4],
-
-        [145 + lateralDelay, side * -7],
-
-        [157, side * 8],
-
-        [166, side * 15, EASE.impact],
-
-        [176 + lateralDelay, side * 30, EASE.rebound],
-
-        [188, side * 13],
-
-        [199, side * 19],
-
-        [213, side * 17],
-
-        [BASE, side * 17]
-      ]
-    );
-
-    tr(
-      haunch,
-      "scaleX",
-
-      [
-        [0, 1],
-
-        [94, 1],
-
-        [119, 1.070],
-
-        [124 + lateralDelay, 1.070, EASE.release],
-
-        [134, 0.940],
-
-        [145, 0.970],
-
-        [166, 1.000, EASE.impact],
-
-        [175, 1.080, EASE.rebound],
-
-        [188, 0.985],
-
-        [205, 1.000],
-
-        [BASE, 1]
-      ]
-    );
-
-    tr(
-      haunch,
-      "scaleY",
-
-      [
-        [0, 1],
-
-        [94, 1],
-
-        [119, 0.865],
-
-        [124 + lateralDelay, 0.865, EASE.release],
-
-        [133, 1.075],
-
-        [145, 0.960],
-
-        [158, 1.025],
-
-        [166, 1.000, EASE.impact],
-
-        [175, 0.870, EASE.rebound],
-
-        [188, 1.025],
-
-        [205, 1.000],
-
-        [BASE, 1]
-      ]
-    );
-
-    // The toes stay planted while the knees spread.
-    // Only the flight interval moves them vertically.
-
-    tr(
-      hindFoot,
-      "x",
-
-      [
-        [0, side * 81],
-
-        [120, side * 81],
-
-        [127 + lateralDelay, side * 81],
-
-        [139 + lateralDelay, side * 73],
-
-        [149 + lateralDelay, side * 72],
-
-        [160, side * 79],
-
-        [166, side * 81],
-
-        [176, side * 81],
-
-        [BASE, side * 81]
-      ]
-    );
-
-    tr(
-      hindFoot,
-      "y",
-
-      [
-        [0, 72, EASE.hold],
-
-        [127 + lateralDelay, 72, EASE.release],
-
-        [137 + lateralDelay, 64],
-
-        [148 + lateralDelay, 58],
-
-        [159, 65, EASE.release],
-
-        [166, 72, EASE.hold],
-
-        [BASE, 72]
-      ]
-    );
-
-    tr(
-      hindFoot,
-      "rotation",
-
-      [
-        [0, side * -7],
-
-        [95, side * -7],
-
-        [119, side * -10],
-
-        [128 + lateralDelay, side * -14],
-
-        [140 + lateralDelay, side * 19],
-
-        [151 + lateralDelay, side * 26],
-
-        [160, side * 4],
-
-        [166, side * -7],
-
-        [175, side * -10],
-
-        [191, side * -5],
-
-        [207, side * -7],
-
-        [BASE, side * -7]
-      ]
-    );
-
-    tr(
-      hindFoot,
-      "scaleY",
-
-      [
-        [0, 0.88],
-
-        [96, 0.88],
-
-        [120, 0.82],
-
-        [130 + lateralDelay, 0.91],
-
-        [145 + lateralDelay, 0.79],
-
-        [166, 0.88, EASE.impact],
-
-        [173, 0.79, EASE.rebound],
-
-        [187, 0.91],
-
-        [205, 0.88],
-
-        [BASE, 0.88]
-      ]
-    );
-  }
-
-  // ==========================================================
-  // 15 — FRONT LEG FOLLOW-THROUGH
-  //
-  // Forearms and hands lag the rear-leg action.
-  // Their smaller range makes the jump feel coordinated,
-  // rather than like four identical flapping limbs.
-  // ==========================================================
-
-  for (const leg of legs) {
-    const {
-      side,
-      forearm,
-      foreFoot
-    } = leg;
-
-    const delay =
-      side < 0 ? 0 : 2;
-
-    tr(
-      forearm,
-      "rotation",
-
-      [
-        [0, side * -12],
-
-        [55, side * -11],
-
-        [94, side * -12],
-
-        [111, side * -17],
-
-        [121, side * -23],
-
-        [128 + delay, side * -25],
-
-        [138 + delay, side * 8],
-
-        [149 + delay, side * 14],
-
-        [159, side * -4],
-
-        [166, side * -15, EASE.impact],
-
-        [177 + delay, side * -25, EASE.rebound],
-
-        [189, side * -8],
-
-        [199, side * -14],
-
-        [212, side * -12],
-
-        [BASE, side * -12]
-      ]
-    );
-
-    tr(
-      forearm,
-      "y",
-
-      [
-        [0, 47],
-
-        [94, 47],
-
-        [120, 49.5],
-
-        [129 + delay, 49],
-
-        [142 + delay, 42.5],
-
-        [151 + delay, 42],
-
-        [160, 45],
-
-        [166, 47, EASE.impact],
-
-        [176, 49.5, EASE.rebound],
-
-        [189, 46],
-
-        [207, 47],
-
-        [BASE, 47]
-      ]
-    );
-
-    tr(
-      foreFoot,
-      "rotation",
-
-      [
-        [0, side * 5],
-
-        [95, side * 5],
-
-        [121, side * 10],
-
-        [132 + delay, side * -16],
-
-        [143 + delay, side * -23],
-
-        [152 + delay, side * -16],
-
-        [166, side * 5],
-
-        [177, side * 12],
-
-        [190, side * 2],
-
-        [205, side * 5],
-
-        [BASE, side * 5]
-      ]
-    );
-
-    tr(
-      foreFoot,
-      "scaleY",
-
-      [
-        [0, 0.82],
-
-        [95, 0.82],
-
-        [121, 0.76],
-
-        [133 + delay, 0.89],
-
-        [149 + delay, 0.80],
-
-        [166, 0.82],
-
-        [176, 0.76],
-
-        [188, 0.85],
-
-        [205, 0.82],
-
-        [BASE, 0.82]
-      ]
-    );
-  }
-
-  // ==========================================================
-  // 16 — EYE SECONDARY MOTION
-  //
-  // Eye centers remain inside the integrated crown.
-  //
-  // The small displacement range is deliberate: a large
-  // independent eye bounce would detach the eye from the
-  // silhouette or cause the sclera to cross the outline.
-  // ==========================================================
-
-  for (const eye of eyes) {
-    const {
-      side,
-      socket,
-      gaze
-    } = eye;
-
-    const delay =
-      side < 0 ? 0 : 2;
-
-    tr(
-      socket,
-      "y",
-
-      [
-        [0, -57],
-
-        [92, -57],
-
-        [118, -56.3],
-
-        [128 + delay, -55.8],
-
-        [138 + delay, -57.8],
-
-        [148 + delay, -57.1],
-
-        [166, -57.0],
-
-        [177 + delay, -55.6],
-
-        [190, -57.6],
-
-        [205, -57.0],
-
-        [BASE, -57]
-      ]
-    );
-
-    // Both pupils move in the same direction.
-    // Maximum travel is limited to approximately 2 px
-    // so the iris cannot cross the sclera boundary.
-
-    tr(
-      gaze,
-      "x",
-
-      [
-        [0, 0],
-
-        [22, 0, EASE.hold],
-
-        [30, -1.8, EASE.settle],
-
-        [43, -1.8, EASE.hold],
-
-        [54, 0],
-
-        [94, 0, EASE.hold],
-
-        [105, 0.6],
-
-        [122, 0.8],
-
-        [135, 0.3],
-
-        [166, 0],
-
-        [209, 0, EASE.hold],
-
-        [218, 1.8],
-
-        [233, 1.9],
-
-        [246, 0],
-
-        [BASE, 0]
-      ]
-    );
-
-    tr(
-      gaze,
-      "y",
-
-      [
-        [0, 0],
-
-        [25, -0.7],
-
-        [48, -0.5],
-
-        [67, 0],
-
-        [101, 0],
-
-        [119, -1.0],
-
-        [127, -1.5],
-
-        [141, -0.9],
-
-        [153, 1.2],
-
-        [166, 0.8],
-
-        [178, 0.4],
-
-        [193, 0],
-
-        [220, 0.7],
-
-        [239, 0.3],
-
-        [250, 0],
-
-        [BASE, 0]
-      ]
-    );
-  }
-
-  // ==========================================================
-  // 17 — BLINKS
-  //
-  // Uneven intervals and asymmetrical timing.
-  //
-  // Each blink has:
-  //   1. subtle pre-narrowing
-  //   2. rapid closure
-  //   3. short closed hold
-  //   4. faster initial opening
-  //   5. slower final recovery
-  //
-  // Eye compression and eyelid visibility are synchronized.
-  // ==========================================================
-
-  const blinkEvents: BlinkEvent[] = [
-    {
-      start: 54,
-      narrow: 57,
-      closed: 60,
-      release: 62,
-      halfOpen: 65,
-      end: 70
-    },
-
-    {
-      start: 108,
-      narrow: 112,
-      closed: 116,
-      release: 120,
-      halfOpen: 123,
-      end: 128
-    },
-
-    {
-      start: 253,
-      narrow: 256,
-      closed: 259,
-      release: 261,
-      halfOpen: 264,
-      end: 270
+        state.sx,
+        state.sy
+      );
     }
-  ];
+  );
+
+  // ==========================================================
+  // 12 — LEG MOTION
+  // ==========================================================
+
+  for (const leg of legs) {
+    drive(
+      leg.haunch,
+
+      (f) => haunchPose(
+        f,
+        leg.side
+      )
+    );
+
+    drive(
+      leg.hindFoot,
+
+      (f) => hindFootPose(
+        f,
+        leg.side
+      )
+    );
+
+    drive(
+      leg.forearm,
+
+      (f) => forearmPose(
+        f,
+        leg.side
+      )
+    );
+
+    drive(
+      leg.foreFoot,
+
+      (f) => foreFootPose(
+        f,
+        leg.side
+      )
+    );
+  }
+
+  // ==========================================================
+  // 13 — VOCAL MEMBRANE MOTION
+  // ==========================================================
+
+  drive(
+    throat,
+    pouchPose
+  );
+
+  drive(
+    pouchLight,
+
+    (f) => {
+      const voice =
+        croak(f - 2);
+
+      return pose(
+        -0.4 * voice,
+        -0.8 * voice,
+
+        -1.8 * voice,
+
+        1 +
+        0.07 * voice,
+
+        1 +
+        0.09 * voice,
+
+        0.76 +
+        0.24 * voice
+      );
+    }
+  );
+
+  // ==========================================================
+  // 14 — EXPRESSIVE CHEEK MOTION
+  // ==========================================================
+
+  for (const cheek of cheekGroups) {
+    const side =
+      cheek.side;
+
+    drive(
+      cheek.node,
+
+      (f) => {
+        const voice =
+          croak(f - 1);
+
+        const pressure =
+          load(f);
+
+        const tongue =
+          tongueExtension(f);
+
+        return pose(
+          side * (
+            59 +
+            1.3 * voice -
+            1.4 * pressure
+          ),
+
+          2 +
+          1.5 * pressure,
+
+          side * (
+            -12 -
+            3 * pressure
+          ),
+
+          1 +
+          0.10 * voice +
+          0.09 * pressure,
+
+          1 -
+          0.08 * pressure,
+
+          clamp(
+            0.87 +
+            0.09 * voice +
+            0.04 * tongue,
+
+            0,
+            1
+          )
+        );
+      }
+    );
+  }
+
+  // ==========================================================
+  // 15 — EYE SECONDARY MOTION
+  // ==========================================================
 
   for (const eye of eyes) {
     const {
       side,
+      socket,
       aperture,
+      gaze,
       lid
     } = eye;
 
-    const scaleKeys: MotionKey[] = [
-      [0, 1, EASE.hold]
-    ];
+    const lag =
+      side < 0 ? 0 : 2;
 
-    const widthKeys: MotionKey[] = [
-      [0, 1, EASE.hold]
-    ];
+    drive(
+      socket,
 
-    const opacityKeys: MotionKey[] = [
-      [0, 1, EASE.hold]
-    ];
+      (f) => {
+        const release = bump(
+          f,
+          124 + lag,
+          134 + lag,
+          150 + lag
+        );
 
-    const lidKeys: MotionKey[] = [
-      [0, 0, EASE.hold]
-    ];
+        const recoil = bump(
+          f,
+          168 + lag,
+          178 + lag,
+          194 + lag
+        );
 
-    for (let i = 0; i < blinkEvents.length; i++) {
-      const event = blinkEvents[i];
+        return pose(
+          side * 47,
 
-      // One-frame binocular offset on the first and last
-      // blink. The jump-related blink remains synchronized.
+          -58 +
 
-      const delay =
-        side > 0 && i !== 1
-          ? 1
-          : 0;
+          0.8 * load(f) -
 
-      const start = event.start + delay;
-      const narrow = event.narrow + delay;
-      const closed = event.closed + delay;
-      const release = event.release + delay;
-      const halfOpen = event.halfOpen + delay;
-      const end = event.end + delay;
+          1.1 * release +
 
-      scaleKeys.push(
-        [start, 1.000, EASE.blinkClose],
+          1.2 * recoil,
 
-        [narrow, 0.790, EASE.blinkClose],
-
-        [closed, 0.045, EASE.hold],
-
-        [release, 0.045, EASE.blinkOpen],
-
-        [halfOpen, 0.680, EASE.blinkOpen],
-
-        [end, 1.000, EASE.hold]
-      );
-
-      widthKeys.push(
-        [start, 1.000],
-
-        [narrow, 1.012],
-
-        [closed, 1.035, EASE.hold],
-
-        [release, 1.035],
-
-        [halfOpen, 1.012],
-
-        [end, 1.000, EASE.hold]
-      );
-
-      opacityKeys.push(
-        [start, 1, EASE.hold],
-
-        [narrow, 1, EASE.blinkClose],
-
-        [closed, 0, EASE.hold],
-
-        [release, 0, EASE.blinkOpen],
-
-        [halfOpen, 1, EASE.hold],
-
-        [end, 1, EASE.hold]
-      );
-
-      lidKeys.push(
-        [start, 0, EASE.hold],
-
-        [narrow, 0, EASE.blinkClose],
-
-        [closed, 1, EASE.hold],
-
-        [release, 1, EASE.blinkOpen],
-
-        [halfOpen, 0, EASE.hold],
-
-        [end, 0, EASE.hold]
-      );
-    }
-
-    scaleKeys.push([BASE, 1]);
-    widthKeys.push([BASE, 1]);
-    opacityKeys.push([BASE, 1]);
-    lidKeys.push([BASE, 0]);
-
-    tr(
-      aperture,
-      "scaleY",
-      scaleKeys
+          side * (
+            0.7 * release -
+            0.5 * recoil
+          )
+        );
+      }
     );
 
-    tr(
+    drive(
       aperture,
-      "scaleX",
-      widthKeys
+
+      (f) => {
+        const closed =
+          blinkClosure(f, side);
+
+        const narrow =
+          0.13 * load(f);
+
+        const visible =
+          1 -
+
+          smoothstep(
+            (closed - 0.70) /
+            0.30
+          );
+
+        const height =
+          clamp(
+            (1 - narrow) *
+            (1 - 0.955 * closed),
+
+            0.045,
+            1
+          );
+
+        return pose(
+          0,
+
+          0.9 * closed,
+
+          0,
+
+          1 +
+          0.025 * closed,
+
+          height,
+
+          visible
+        );
+      }
     );
 
-    tr(
-      aperture,
-      "opacity",
-      opacityKeys
-    );
-
-    tr(
+    drive(
       lid,
-      "opacity",
-      lidKeys
+
+      (f) => {
+        const closed =
+          blinkClosure(f, side);
+
+        return pose(
+          0,
+          0.7 * closed,
+
+          0,
+
+          1,
+          1,
+
+          smoothstep(
+            (closed - 0.70) /
+            0.30
+          )
+        );
+      }
+    );
+
+    drive(
+      gaze,
+
+      (f) => {
+        const x = scalar(
+          f,
+
+          [
+            [0, 0],
+
+            [7, 0, "decelerate"],
+
+            [18, -1.7],
+
+            [30, -1.5],
+
+            [43, 0],
+
+            [58, 0.7],
+
+            [72, 0.35],
+
+            [95, 0],
+
+            [118, 0.5],
+
+            [135, 0],
+
+            [166, 0],
+
+            [202, 0, "decelerate"],
+
+            [214, 1.9],
+
+            [222, 1.8],
+
+            [236, 0],
+
+            [BASE, 0]
+          ]
+        );
+
+        const y = scalar(
+          f,
+
+          [
+            [0, 0],
+
+            [18, 0.8],
+
+            [44, 0],
+
+            [72, 1.2],
+
+            [94, 0.3],
+
+            [118, -0.9],
+
+            [130, -1.35],
+
+            [145, -0.6],
+
+            [157, 1.3],
+
+            [166, 0.9],
+
+            [187, 0],
+
+            [216, 0.6],
+
+            [236, 0],
+
+            [BASE, 0]
+          ]
+        );
+
+        return pose(
+          x,
+          y
+        );
+      }
     );
   }
 
   // ==========================================================
-  // 18 — TONGUE FLICK
-  //
-  // Performed after landing recovery.
-  //
-  // Mouth opening precedes the tongue by several frames.
-  // The tongue tip changes direction slightly after extension.
-  // Retraction finishes before the mouth closes.
+  // 16 — MOUTH AND TONGUE
   // ==========================================================
 
-  tr(
-    mouthOpen,
-    "scaleY",
+  drive(
+    smileGroup,
 
-    [
-      [0, 0.10, EASE.hold],
+    (f) => {
+      const voice =
+        croak(f);
 
-      [216, 0.10, EASE.blinkOpen],
+      const pressure =
+        load(f);
 
-      [221, 0.78],
+      const opening =
+        mouthOpening(f);
 
-      [225, 1.00],
+      return pose(
+        0,
 
-      [232, 0.86],
+        3.5 +
+        0.3 * voice,
 
-      [237, 0.59, EASE.retract],
+        0,
 
-      [243, 0.10, EASE.hold],
+        1 +
+        0.035 * voice -
+        0.025 * pressure,
 
-      [BASE, 0.10]
-    ]
+        1 +
+        0.16 * voice -
+        0.17 * pressure -
+        0.08 * opening
+      );
+    }
   );
 
-  tr(
-    mouthOpen,
-    "scaleX",
+  drive(
+    mouth,
 
-    [
-      [0, 0.82, EASE.hold],
+    (f) => {
+      const opening =
+        mouthOpening(f);
 
-      [216, 0.82],
+      return pose(
+        0,
+        13.5,
 
-      [222, 1.00],
+        0,
 
-      [231, 0.95],
+        0.86 +
+        0.14 * opening,
 
-      [238, 0.88],
+        0.10 +
+        0.90 * opening,
 
-      [243, 0.82, EASE.hold],
-
-      [BASE, 0.82]
-    ]
+        smoothstep(
+          opening / 0.24
+        )
+      );
+    }
   );
 
-  tr(
-    mouthOpen,
-    "opacity",
-
-    [
-      [0, 0, EASE.hold],
-
-      [216, 0],
-
-      [219, 1, EASE.hold],
-
-      [239, 1],
-
-      [243, 0, EASE.hold],
-
-      [BASE, 0]
-    ]
-  );
-
-  tr(
+  drive(
     tongue,
-    "scaleY",
 
-    [
-      [0, 0.06, EASE.hold],
+    (f) => {
+      const extension =
+        tongueExtension(f);
 
-      [220, 0.06, EASE.flick],
+      const follow = bump(
+        f,
+        213,
+        219,
+        227
+      );
 
-      [224, 0.89, EASE.flick],
+      return pose(
+        1.6 * extension,
+        13.5,
 
-      [227, 1.00],
+        -18 -
+        15 * extension -
+        4 * follow,
 
-      [230, 0.87, EASE.retract],
+        0.76 +
+        0.24 * extension,
 
-      [235, 0.31, EASE.retract],
+        0.05 +
+        0.95 * extension,
 
-      [239, 0.06, EASE.hold],
-
-      [BASE, 0.06]
-    ]
+        smoothstep(
+          extension / 0.18
+        )
+      );
+    }
   );
 
-  tr(
-    tongue,
-    "scaleX",
+  // ==========================================================
+  // 17 — GROUND SHADOW RESPONSE
+  // ==========================================================
 
-    [
-      [0, 0.76, EASE.hold],
+  drive(
+    shadow,
 
-      [220, 0.76],
+    (f) => {
+      const height =
+        flight(f);
 
-      [224, 0.91],
+      return pose(
+        0,
+        94,
 
-      [227, 1.00],
+        0,
 
-      [231, 0.94],
+        1 +
 
-      [235, 0.83],
+        0.095 * height +
 
-      [239, 0.76, EASE.hold],
+        0.035 * load(f) +
 
-      [BASE, 0.76]
-    ]
-  );
+        0.040 * impact(f),
 
-  tr(
-    tongue,
-    "rotation",
+        0.14 +
 
-    [
-      [0, -18, EASE.hold],
+        0.043 * height -
 
-      [220, -18, EASE.flick],
+        0.009 * impact(f),
 
-      [224, -29],
-
-      [227, -36],
-
-      [230, -29, EASE.retract],
-
-      [235, -17],
-
-      [239, -18, EASE.hold],
-
-      [BASE, -18]
-    ]
-  );
-
-  tr(
-    tongue,
-    "x",
-
-    [
-      [0, 0, EASE.hold],
-
-      [220, 0],
-
-      [224, 1.2],
-
-      [227, 2.0],
-
-      [231, 1.1],
-
-      [239, 0, EASE.hold],
-
-      [BASE, 0]
-    ]
-  );
-
-  tr(
-    tongue,
-    "opacity",
-
-    [
-      [0, 0, EASE.hold],
-
-      [220, 0],
-
-      [222, 1, EASE.hold],
-
-      [235, 1],
-
-      [239, 0, EASE.hold],
-
-      [BASE, 0]
-    ]
-  );
-
-  // Small cheek response follows the tongue motion.
-
-  for (let i = 0; i < cheeks.length; i++) {
-    const amount =
-      i === 1 ? 0.09 : 0.04;
-
-    sampledTrack(
-      cheeks[i],
-      "opacity",
-
-      (f) =>
         clamp(
-          0.91 +
-          bump(f, 218, 230, 247) * amount,
+          1 -
+          0.52 * height,
 
           0,
           1
-        ),
-
-      3
-    );
-  }
-
-  // ==========================================================
-  // 19 — ALTITUDE-DEPENDENT SHADOW
-  //
-  // As the frog rises, its shadow becomes slightly wider,
-  // softer and less opaque.
-  //
-  // A separate pressure term broadens the shadow during
-  // landing without moving the shadow off the ground.
-  // ==========================================================
-
-  sampledTrack(
-    shadow,
-    "scaleX",
-
-    (f) => {
-      const height =
-        altitude(f) / JUMP_HEIGHT;
-
-      return (
-        1 +
-        height * 0.105 +
-        anticipation(f) * 0.035 +
-        landingPressure(f) * 0.045
+        )
       );
-    },
-
-    2
-  );
-
-  sampledTrack(
-    shadow,
-    "scaleY",
-
-    (f) => {
-      const height =
-        altitude(f) / JUMP_HEIGHT;
-
-      return (
-        0.145 +
-        height * 0.038 -
-        landingPressure(f) * 0.012
-      );
-    },
-
-    2
-  );
-
-  sampledTrack(
-    shadow,
-    "opacity",
-
-    (f) => {
-      const height =
-        altitude(f) / JUMP_HEIGHT;
-
-      return clamp(
-        lerp(1, 0.47, height) +
-        landingPressure(f) * 0.04,
-
-        0,
-        1
-      );
-    },
-
-    2
+    }
   );
 
   // ==========================================================
-  // 20 — CONTRACT VALIDATION
-  //
-  // Validate node identifiers, target compatibility,
-  // cubic geometry and animation keyframe invariants.
-  //
-  // These checks do not replace actual Rive rendering
-  // or transformed-contour bounds tests.
+  // 18 — STRUCTURAL VALIDATION
   // ==========================================================
 
   for (const shape of shapeMap.values()) {
-    if (shape.type !== "polygon") {
-      throw new Error(
-        `Frog: unexpected non-cubic shape ${shape.id}`
-      );
-    }
+    const points =
+      shape.points;
 
-    const points = shape.points;
-
-    if (!points || points.length < 2) {
+    if (
+      shape.type !== "polygon" ||
+      !points ||
+      points.length < 2
+    ) {
       throw new Error(
-        `Frog: insufficient path vertices ${shape.id}`
+        `Frog: invalid cubic path ${shape.id}`
       );
     }
 
     if (
       shape.closed !== false &&
+
       points.length !== 4 &&
-      points.length < 8
+
+      (
+        points.length < 8 ||
+        points.length % 2 !== 0
+      )
     ) {
       throw new Error(
-        `Frog: closed contour requires four or at least eight vertices: ${shape.id}`
+        `Frog: invalid closed contour count ${shape.id}`
       );
     }
 
     for (const point of points) {
+      const cubic =
+        point.cubic;
+
       if (
         !Number.isFinite(point.x) ||
+
         !Number.isFinite(point.y) ||
+
         point.radius !== undefined ||
-        !point.cubic
-      ) {
-        throw new Error(
-          `Frog: invalid cubic vertex ${shape.id}`
-        );
-      }
 
-      const cubic = point.cubic;
+        !cubic ||
 
-      if (
         !Number.isFinite(cubic.rotation) ||
+
         cubic.distance === undefined ||
+
         !Number.isFinite(cubic.distance) ||
-        cubic.distance < 0
+
+        cubic.distance <= 0 ||
+
+        cubic.inRotation !== undefined ||
+
+        cubic.inDistance !== undefined ||
+
+        cubic.outDistance !== undefined
       ) {
         throw new Error(
-          `Frog: invalid cubic handle ${shape.id}`
+          `Frog: invalid mirrored cubic ${shape.id}`
         );
       }
     }
   }
 
+  const verifiedTrackIds =
+    new Set<string>();
+
   for (const track of tracks) {
     const label =
       `${track.target}.${track.property}`;
 
-    if (track.target.includes("#p")) {
-      const match =
-        /^(.*)#p0_(\d+)$/.exec(
-          track.target
-        );
-
-      if (!match) {
-        throw new Error(
-          `Frog: invalid vertex target ${label}`
-        );
-      }
-
-      const shape = shapeMap.get(match[1]);
-
-      const point =
-        shape?.points?.[Number(match[2])];
-
-      if (!point?.cubic) {
-        throw new Error(
-          `Frog: missing cubic vertex ${label}`
-        );
-      }
-
-      const allowedVertexProperties =
-        new Set<Property>([
-          "x",
-          "y",
-          "rotation",
-          "inDistance",
-          "outDistance"
-        ]);
-
-      if (
-        !allowedVertexProperties.has(
-          track.property
-        )
-      ) {
-        throw new Error(
-          `Frog: unsupported vertex property ${label}`
-        );
-      }
-
-      const cubic = point.cubic;
-
-      const incoming =
-        cubic.inDistance ??
-        cubic.distance ??
-        0;
-
-      const outgoing =
-        cubic.outDistance ??
-        cubic.distance ??
-        0;
-
-      const detached =
-        cubic.inRotation !== undefined;
-
-      const mirrored =
-        !detached &&
-        incoming === outgoing;
-
-      if (
-        mirrored &&
-        (
-          track.property === "inDistance" ||
-          track.property === "outDistance"
-        )
-      ) {
-        throw new Error(
-          `Frog: mirrored handle animation ${label}`
-        );
-      }
-
-      if (
-        detached &&
-        track.property === "rotation"
-      ) {
-        throw new Error(
-          `Frog: detached rotation animation ${label}`
-        );
-      }
-    } else {
-      if (
-        !groupIds.has(track.target) &&
-        !shapeMap.has(track.target)
-      ) {
-        throw new Error(
-          `Frog: missing animation target ${label}`
-        );
-      }
+    if (
+      verifiedTrackIds.has(label)
+    ) {
+      throw new Error(
+        `Frog: duplicate emitted track ${label}`
+      );
     }
 
-    const keys = track.keyframes;
+    verifiedTrackIds.add(label);
 
-    const first = keys[0];
+    if (!groupMap.has(track.target)) {
+      throw new Error(
+        `Frog: unknown animation target ${label}`
+      );
+    }
+
+    const keys =
+      track.keyframes;
+
+    if (keys.length < 2) {
+      throw new Error(
+        `Frog: insufficient animation keys ${label}`
+      );
+    }
+
+    const first =
+      keys[0];
 
     const last =
       keys[keys.length - 1];
 
     if (
       first.frame !== 0 ||
-      last.frame !== duration
-    ) {
-      throw new Error(
-        `Frog: incomplete animation loop ${label}`
-      );
-    }
 
-    if (
+      last.frame !== duration ||
+
       first.value === undefined ||
+
       last.value === undefined ||
-      Math.abs(first.value - last.value) > 1e-6
+
+      first.value !== last.value
     ) {
       throw new Error(
         `Frog: discontinuous loop ${label}`
       );
     }
 
-    let previousFrame = -1;
+    let previous =
+      -1;
 
     for (const key of keys) {
       if (
         !Number.isInteger(key.frame) ||
-        key.frame <= previousFrame ||
+
+        key.frame <= previous ||
+
         key.frame < 0 ||
+
         key.frame > duration ||
+
         key.value === undefined ||
+
         !Number.isFinite(key.value)
       ) {
         throw new Error(
@@ -4131,13 +4849,14 @@ export function buildChar(
 
       if (
         track.property === "opacity" &&
+
         (
           key.value < 0 ||
           key.value > 1
         )
       ) {
         throw new Error(
-          `Frog: opacity outside 0–1 ${label}`
+          `Frog: opacity out of range ${label}`
         );
       }
 
@@ -4146,71 +4865,599 @@ export function buildChar(
           track.property === "scaleX" ||
           track.property === "scaleY"
         ) &&
+
         key.value <= 0
       ) {
         throw new Error(
-          `Frog: invalid non-positive scale ${label}`
+          `Frog: scale out of range ${label}`
         );
       }
 
-      previousFrame = key.frame;
+      previous =
+        key.frame;
     }
   }
 
-  // Neutral silhouette check.
+  // ==========================================================
+  // 19 — TRANSFORMED GEOMETRY VALIDATION
+  // ==========================================================
   //
-  // Eye turrets and rear feet establish the vertical extent.
-  // All silhouette vertices are measured in canonical
-  // character coordinates before caller scaling.
+  // For each emitted integer-frame pose:
   //
-  // Neutral height: approximately 175 px.
-  // Deep anticipation and landing are designed to retain
-  // at least 55% of the canonical 256 px canvas.
+  //   1. Resolve the complete group hierarchy.
   //
-  // Continuous transformed bounds are not asserted here:
-  // those require a full animation evaluator or Rive runtime.
+  //   2. Transform every cubic anchor and control handle.
+  //
+  //   3. Use the control-point convex hull as a conservative
+  //      enclosure of each rendered cubic path.
+  //
+  //   4. Expand the enclosure for the transformed stroke.
+  //
+  //   5. Compute a guaranteed lower bound on the character's
+  //      height from actual transformed curve anchors.
+  //
+  // The shadow is checked for canvas overflow but excluded
+  // from the character's minimum-height calculation.
+  //
+  // No clipping is used to conceal overflowing geometry.
+  // ==========================================================
 
-  const shell = shapeMap.get(bodyShell);
+  function groupPoseAt(
+    groupId: string,
+    frame: number
+  ): Pose {
+    const motion =
+      groupMotion.get(groupId);
+
+    if (motion) {
+      return motion[frame];
+    }
+
+    const group =
+      groupMap.get(groupId);
+
+    if (!group) {
+      throw new Error(
+        `Frog: missing group pose ${groupId}`
+      );
+    }
+
+    return pose(
+      group.x,
+      group.y,
+      group.rotation ?? 0,
+      group.scaleX ?? 1,
+      group.scaleY ?? 1,
+      group.opacity ?? 1
+    );
+  }
+
+  type WorldNode = {
+    matrix: Matrix;
+    opacity: number;
+  };
+
+  function worldAt(
+    node: string,
+    frame: number,
+    cache: Map<string, WorldNode>
+  ): WorldNode {
+    if (node === "root") {
+      return {
+        matrix: identity(),
+        opacity: 1
+      };
+    }
+
+    const cached =
+      cache.get(node);
+
+    if (cached) {
+      return cached;
+    }
+
+    const group =
+      groupMap.get(node);
+
+    if (!group) {
+      throw new Error(
+        `Frog: missing world node ${node}`
+      );
+    }
+
+    const parent = worldAt(
+      group.parent ?? "root",
+      frame,
+      cache
+    );
+
+    const p =
+      groupPoseAt(node, frame);
+
+    const result: WorldNode = {
+      matrix: multiply(
+        parent.matrix,
+        poseMatrix(p)
+      ),
+
+      opacity:
+        parent.opacity *
+        p.opacity
+    };
+
+    cache.set(
+      node,
+      result
+    );
+
+    return result;
+  }
+
+  function transformedPath(
+    shape: ShapeSpec,
+    world: Matrix
+  ): {
+    hull: Bounds;
+    anchors: Bounds;
+  } {
+    const local = matrix(
+      shape.x,
+      shape.y,
+      shape.rotation ?? 0,
+      shape.scaleX ?? 1,
+      shape.scaleY ?? 1
+    );
+
+    const m =
+      multiply(world, local);
+
+    const hull =
+      bounds();
+
+    const anchorBounds =
+      bounds();
+
+    const points =
+      shape.points!;
+
+    for (let i = 0; i < points.length; i++) {
+      const point =
+        points[i];
+
+      const cubic =
+        point.cubic!;
+
+      const anchor =
+        v(point.x, point.y);
+
+      const handle = polar(
+        cubic.rotation,
+
+        cubic.distance!
+      );
+
+      const incoming =
+        sub(anchor, handle);
+
+      const outgoing =
+        add(anchor, handle);
+
+      const p =
+        transform(m, anchor);
+
+      include(
+        anchorBounds,
+        p
+      );
+
+      include(
+        hull,
+        p
+      );
+
+      // Open-path endpoint handles that are not used
+      // by a cubic segment are excluded.
+
+      if (
+        shape.closed !== false ||
+        i > 0
+      ) {
+        include(
+          hull,
+          transform(m, incoming)
+        );
+      }
+
+      if (
+        shape.closed !== false ||
+        i < points.length - 1
+      ) {
+        include(
+          hull,
+          transform(m, outgoing)
+        );
+      }
+    }
+
+    if (shape.stroke) {
+      const radius =
+        shape.stroke.thickness / 2;
+
+      const paddingX =
+        radius *
+        Math.hypot(
+          m.xx,
+          m.xy
+        );
+
+      const paddingY =
+        radius *
+        Math.hypot(
+          m.yx,
+          m.yy
+        );
+
+      hull.minX -= paddingX;
+      hull.maxX += paddingX;
+
+      hull.minY -= paddingY;
+      hull.maxY += paddingY;
+    }
+
+    return {
+      hull,
+      anchors: anchorBounds
+    };
+  }
+
+  let minimumHeight =
+    Infinity;
+
+  let minimumHeightFrame =
+    0;
+
+  for (
+    let f = 0;
+    f <= duration;
+    f++
+  ) {
+    const cache =
+      new Map<string, WorldNode>();
+
+    const silhouette =
+      bounds();
+
+    for (const shape of shapeMap.values()) {
+      const parent = worldAt(
+        shape.parent ?? "root",
+        f,
+        cache
+      );
+
+      const opacity =
+        parent.opacity *
+        (shape.opacity ?? 1);
+
+      if (opacity <= 0.000001) {
+        continue;
+      }
+
+      const transformed =
+        transformedPath(
+          shape,
+          parent.matrix
+        );
+
+      const b =
+        transformed.hull;
+
+      if (
+        b.minX < -CANVAS_LIMIT - 0.0001 ||
+
+        b.maxX > CANVAS_LIMIT + 0.0001 ||
+
+        b.minY < -CANVAS_LIMIT - 0.0001 ||
+
+        b.maxY > CANVAS_LIMIT + 0.0001
+      ) {
+        throw new Error(
+          "Frog: transformed path exceeds canvas " +
+
+          `${shape.id} at frame ${f}: ` +
+
+          JSON.stringify(b)
+        );
+      }
+
+      if (
+        silhouetteIds.has(shape.id)
+      ) {
+        unionBounds(
+          silhouette,
+          transformed.anchors
+        );
+      }
+    }
+
+    const height =
+      silhouette.maxY -
+      silhouette.minY;
+
+    if (height < minimumHeight) {
+      minimumHeight =
+        height;
+
+      minimumHeightFrame =
+        f;
+    }
+
+    if (
+      !Number.isFinite(height) ||
+      height < MIN_HEIGHT
+    ) {
+      throw new Error(
+        "Frog: silhouette height below 55% " +
+
+        `at frame ${f}: ${round(height)}px`
+      );
+    }
+  }
+
+  if (
+    minimumHeight < MIN_HEIGHT
+  ) {
+    throw new Error(
+      "Frog: minimum height regression " +
+
+      `at frame ${minimumHeightFrame}`
+    );
+  }
+
+  // ==========================================================
+  // 20 — CONTACT REGRESSION
+  // ==========================================================
+  //
+  // Verify that all four foot centers retain their
+  // contact coordinates throughout grounded intervals.
+  //
+  // Lateral body movement is zero during anticipation.
+  // Small post-landing lateral recovery is evaluated
+  // separately from the local foot contact test.
+  // ==========================================================
+
+  const CONTACT_EPSILON =
+    0.00001;
+
+  for (
+    let f = 0;
+    f <= duration;
+    f++
+  ) {
+    const t =
+      sourceFrame(f);
+
+    const grounded =
+      t <= TAKEOFF ||
+      t >= LANDING;
+
+    if (!grounded) {
+      continue;
+    }
+
+    for (const leg of legs) {
+      const hind =
+        groupPoseAt(
+          leg.hindFoot,
+          f
+        );
+
+      const fore =
+        groupPoseAt(
+          leg.foreFoot,
+          f
+        );
+
+      if (
+        Math.abs(
+          hind.y - GROUND_Y
+        ) > CONTACT_EPSILON ||
+
+        Math.abs(
+          fore.y - GROUND_Y
+        ) > CONTACT_EPSILON ||
+
+        Math.abs(
+          hind.x -
+          leg.side * 82
+        ) > CONTACT_EPSILON ||
+
+        Math.abs(
+          fore.x -
+          leg.side * 46
+        ) > CONTACT_EPSILON
+      ) {
+        throw new Error(
+          `Frog: grounded foot drift at frame ${f}`
+        );
+      }
+    }
+  }
+
+  // ==========================================================
+  // 21 — MOTION CONTRAST REGRESSION
+  // ==========================================================
+  //
+  // Explicitly test the two review times that exposed the
+  // previous implementation's main weakness.
+  //
+  // f18 / t0.3:
+  //   fully inflated throat.
+  //
+  // f72 / t1.2:
+  //   visibly compressed preparation pose.
+  //
+  // These are canonical source frames at speed = 1.
+  // ==========================================================
+
+  const expanded =
+    pouchPose(18);
+
+  const compressed =
+    pouchPose(72);
+
+  const expandedBody =
+    bodyState(18);
+
+  const compressedBody =
+    bodyState(72);
+
+  // For identical local pouch geometry, area changes
+  // according to the determinant of its linear transform.
+
+  const expandedAreaFactor =
+    expanded.scaleX *
+    expanded.scaleY *
+
+    expandedBody.sx *
+    expandedBody.sy;
+
+  const compressedAreaFactor =
+    compressed.scaleX *
+    compressed.scaleY *
+
+    compressedBody.sx *
+    compressedBody.sy;
+
+  const pouchAreaRatio =
+    expandedAreaFactor /
+    compressedAreaFactor;
+
+  // The fully expanded pouch must have at least twice
+  // the geometric area of the compressed review pose.
+  //
+  // This measures the membrane geometry, not its
+  // pixel-visible area after foreground occlusion.
+
+  if (
+    pouchAreaRatio < 2.0
+  ) {
+    throw new Error(
+      "Frog: insufficient vocal pouch contrast " +
+
+      `${round(pouchAreaRatio)}x`
+    );
+  }
+
+  const expandedHeight =
+    50 *
+    expanded.scaleY *
+    expandedBody.sy;
+
+  const compressedHeight =
+    50 *
+    compressed.scaleY *
+    compressedBody.sy;
+
+  if (
+    expandedHeight -
+    compressedHeight < 28
+  ) {
+    throw new Error(
+      "Frog: vocal pouch vertical change is too small"
+    );
+  }
+
+  // Compare crown position under the complete body
+  // squash transform.
+
+  const shell =
+    shapeMap.get(bodyShell);
 
   if (!shell?.points) {
     throw new Error(
-      "Frog: missing primary body contour"
+      "Frog: missing primary shell"
     );
   }
 
-  const crownTop = Math.min(
-    ...shell.points.map((point) => point.y)
-  );
+  const neutralCrown =
+    Math.min(
+      ...shell.points.map((p) => p.y)
+    );
 
-  const neutralFootBottom =
-    72 + 15 * 0.88;
+  const expandedCrown =
+    bodyLandmark(
+      18,
+      0,
+      neutralCrown
+    );
 
-  const neutralHeight =
-    neutralFootBottom -
-    crownTop +
-    W.outline;
+  const compressedCrown =
+    bodyLandmark(
+      72,
+      0,
+      neutralCrown
+    );
 
-  if (neutralHeight < 256 * 0.55) {
+  const crownDrop =
+    compressedCrown.y -
+    expandedCrown.y;
+
+  // t1.2 must lower the crown by at least 30 canonical
+  // pixels relative to t0.3.
+
+  if (
+    crownDrop < 30
+  ) {
     throw new Error(
-      "Frog: neutral silhouette is below minimum height"
+      "Frog: insufficient anticipation displacement " +
+
+      `${round(crownDrop)}px`
     );
   }
 
-  // Conservative nominal compression estimate.
-  // Does not claim exact transformed cubic bounds.
+  // Rear knee compression should be clearly visible.
 
-  const compressedTop =
-    BODY_PIVOT +
-    (crownTop - BODY_PIVOT) * 0.85;
+  for (const side of [-1, 1] as const) {
+    const neutralLeg =
+      haunchPose(18, side);
 
-  const compressedHeight =
-    neutralFootBottom -
-    compressedTop;
+    const loadedLeg =
+      haunchPose(72, side);
 
-  if (compressedHeight < 256 * 0.55) {
-    throw new Error(
-      "Frog: nominal compressed silhouette is too small"
-    );
+    if (
+      loadedLeg.y -
+      neutralLeg.y < 8
+    ) {
+      throw new Error(
+        "Frog: insufficient rear knee lowering"
+      );
+    }
+
+    if (
+      Math.abs(
+        loadedLeg.rotation -
+        neutralLeg.rotation
+      ) < 16
+    ) {
+      throw new Error(
+        "Frog: insufficient rear knee folding"
+      );
+    }
+
+    const extendedArm =
+      forearmPose(18, side);
+
+    const foldedArm =
+      forearmPose(72, side);
+
+    if (
+      foldedArm.scaleY >=
+      extendedArm.scaleY * 0.85
+    ) {
+      throw new Error(
+        "Frog: insufficient forearm compression"
+      );
+    }
   }
 
   if (
@@ -4218,59 +5465,83 @@ export function buildChar(
     duration > 300
   ) {
     throw new Error(
-      "Frog: duration outside required range"
+      "Frog: animation duration outside required range"
     );
   }
 
   // ==========================================================
-  // FINAL ANIMATION
+  // 22 — REVIEW TARGETS
+  // ==========================================================
   //
-  // Suggested review frames at speed = 1:
+  // The following are design targets, not scores based
+  // on an already-rendered r2 result.
   //
-  //   f000 / 0.000 s:
-  //     Neutral pose. Broad silhouette, folded legs,
-  //     golden eyes and cream throat.
+  // (1) Smooth contours             >= 4.5 / 5
+  // (2) Attachment integrity        >= 4.5 / 5
+  // (3) Character height            >= 4.5 / 5
+  // (4) Expressive face             >= 4.5 / 5
+  // (5) Natural motion              >= 4.5 / 5
+  // (6) Distinct silhouette         >= 4.5 / 5
   //
-  //   f038 / 0.633 s:
-  //     Maximum primary throat inflation.
+  // Review at speed = 1:
   //
-  //   f060 / 1.000 s:
-  //     First natural blink.
+  // f000 / t0.000:
+  //   Neutral frog.
   //
-  //   f082 / 1.367 s:
-  //     Smaller secondary throat pulse.
+  // f018 / t0.300:
+  //   Fully inflated vocal pouch.
+  //   Front arms spread to reveal the membrane.
   //
-  //   f119 / 1.983 s:
-  //     Maximum anticipation. Knees spread, body compressed,
-  //     eyes closed briefly.
+  // f049 / t0.817:
+  //   First closed-eye pose.
   //
-  //   f127 / 2.117 s:
-  //     Rapid release and vertical body extension.
+  // f072 / t1.200:
+  //   Deep first anticipation.
+  //   Pouch deflated, crown visibly lowered,
+  //   knees folded and feet planted.
   //
-  //   f145 / 2.417 s:
-  //     Jump apex. Hind feet tucked, forearms following.
+  // f094 / t1.567:
+  //   Slight pressure release before final compression.
   //
-  //   f166 / 2.767 s:
-  //     Touchdown.
+  // f118 / t1.967:
+  //   Maximum stored pressure.
   //
-  //   f174 / 2.900 s:
-  //     Maximum delayed landing compression.
+  // f130 / t2.167:
+  //   Vertical stretch and delayed foot release.
   //
-  //   f187 / 3.117 s:
-  //     Elastic recovery.
+  // f145 / t2.417:
+  //   Ballistic apex.
   //
-  //   f227 / 3.783 s:
-  //     Maximum tongue extension.
+  // f166 / t2.767:
+  //   Ground contact.
   //
-  //   f259 / 4.317 s:
-  //     Final relaxed blink.
+  // f174 / t2.900:
+  //   Delayed maximum landing squash.
   //
-  //   f288 / 4.800 s:
-  //     Exact neutral loop endpoint.
+  // f187 / t3.117:
+  //   First elastic rebound.
   //
-  // Visual quality and continuous bounds must still be
-  // evaluated in the actual Rive runtime, including the
-  // minimum-duration and maximum-duration speed cases.
+  // f216 / t3.600:
+  //   Maximum tongue extension.
+  //
+  // f259 / t4.317:
+  //   Final irregular blink.
+  //
+  // f288 / t4.800:
+  //   Exact loop endpoint.
+  //
+  // Required next verification:
+  //   Render all of the above poses in the actual Rive
+  //   runtime and inspect continuous playback.
+  //
+  //   Specifically check the newly generated toe lobes,
+  //   eye-turret transitions, haunch curvature, membrane
+  //   visibility and the attachment of the front arms.
+  //
+  //   Run the same tests at both duration limits.
+  //
+  // No runtime rendering claim is made by these
+  // geometric assertions alone.
   // ==========================================================
 
   animations.push({
