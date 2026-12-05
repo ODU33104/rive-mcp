@@ -83,6 +83,9 @@ const POUCH_FLIGHT_SHRINK_X = 0.080;
 const POUCH_FLIGHT_SHRINK_Y = 0.085;
 const POUCH_FLIGHT_FADE = 0.23;
 
+const POUCH_TONGUE_DROP = 26;
+const POUCH_TONGUE_MIN_GAP = 0.5;
+
 const POUCH_MIN_SMILE_GAP = 16;
 const POUCH_MIN_LIP_GAP = 12;
 const POUCH_MIN_BODY_MARGIN = 3;
@@ -879,6 +882,18 @@ const POUCH_RETRACTION_KEYS: ScalarKey[] = [
   [BASE, 0]
 ];
 
+// Mouth opening begins before tongue extension. Keep the
+// membrane displaced until the mouth has completely closed.
+
+const POUCH_TONGUE_KEYS: ScalarKey[] = [
+  [0, 0, "hold"],
+  [195, 0, "smoother"],
+  [205, 1, "hold"],
+  [232, 1, "smoother"],
+  [238, 0, "hold"],
+  [BASE, 0]
+];
+
 function croak(f: number): number {
   return scalar(f, CROAK_KEYS);
 }
@@ -1138,6 +1153,13 @@ function pouchFlightResponse(f: number): number {
   return smoothstep(flight(f));
 }
 
+function pouchTongueResponse(f: number): number {
+  return scalar(
+    f,
+    POUCH_TONGUE_KEYS
+  );
+}
+
 function referenceGroundPouch(f: number): Pose {
   const voice = croak(f);
 
@@ -1170,14 +1192,10 @@ function referenceGroundPouch(f: number): Pose {
   );
 }
 
-function pouchPose(f: number): Pose {
+function referenceFlightPouch(f: number): Pose {
   const reference = referenceGroundPouch(f);
   const retract = pouchRetraction(f);
   const airborne = pouchFlightResponse(f);
-
-  // Body-local downward translation separates the pouch
-  // from the smile. Independent shrinking preserves a
-  // continuous skin margin above the lower body outline.
 
   return pose(
     reference.x,
@@ -1196,6 +1214,21 @@ function pouchPose(f: number): Pose {
     1 -
       POUCH_FLIGHT_FADE * airborne
   );
+}
+
+function pouchPose(f: number): Pose {
+  const reference = referenceFlightPouch(f);
+
+  // Translation alone preserves the established membrane
+  // area, cubic outline and material during tongue extension.
+
+  return {
+    ...reference,
+
+    y:
+      reference.y +
+      POUCH_TONGUE_DROP * pouchTongueResponse(f)
+  };
 }
 
 const BLINKS = [
@@ -1279,6 +1312,46 @@ function mouthOpening(f: number): number {
     [232, 0, "hold"],
     [BASE, 0]
   ]);
+}
+
+function mouthPose(f: number): Pose {
+  const opening = mouthOpening(f);
+
+  return pose(
+    0,
+    13.5,
+    0,
+
+    0.86 + 0.14 * opening,
+    0.10 + 0.90 * opening,
+
+    smoothstep(opening / 0.24)
+  );
+}
+
+function tonguePose(f: number): Pose {
+  const extension = tongueExtension(f);
+
+  const follow = bump(
+    f,
+    213,
+    219,
+    227
+  );
+
+  return pose(
+    1.6 * extension,
+    13.5,
+
+    -18 -
+      15 * extension -
+      4 * follow,
+
+    0.76 + 0.24 * extension,
+    0.05 + 0.95 * extension,
+
+    smoothstep(extension / 0.18)
+  );
 }
 
 function smilePose(f: number): Pose {
@@ -1923,13 +1996,13 @@ export function buildChar(
   const mouth = group(
     "mouth",
     body,
-    pose(0, 13.5, 0, 0.86, 0.10, 0)
+    mouthPose(0)
   );
 
   const tongue = group(
     "tongue",
     body,
-    pose(0, 13.5, -18, 0.76, 0.05, 0)
+    tonguePose(0)
   );
 
   oval(
@@ -2927,10 +3000,12 @@ export function buildChar(
     }
   );
 
+  const tonguePoints = createTongue();
+
   path(
     "tongue-shell",
     tongue,
-    createTongue(),
+    tonguePoints,
 
     paint(-5, -5, 5, 30, [
       [0.00, C.tongueDeep],
@@ -3165,45 +3240,15 @@ export function buildChar(
     smilePose
   );
 
-  drive(mouth, (f) => {
-    const opening = mouthOpening(f);
+  drive(
+    mouth,
+    mouthPose
+  );
 
-    return pose(
-      0,
-      13.5,
-      0,
-
-      0.86 + 0.14 * opening,
-      0.10 + 0.90 * opening,
-
-      smoothstep(opening / 0.24)
-    );
-  });
-
-  drive(tongue, (f) => {
-    const extension = tongueExtension(f);
-
-    const follow = bump(
-      f,
-      213,
-      219,
-      227
-    );
-
-    return pose(
-      1.6 * extension,
-      13.5,
-
-      -18 -
-        15 * extension -
-        4 * follow,
-
-      0.76 + 0.24 * extension,
-      0.05 + 0.95 * extension,
-
-      smoothstep(extension / 0.18)
-    );
-  });
+  drive(
+    tongue,
+    tonguePose
+  );
 
   drive(shadow, (f) => {
     const height = flight(f);
@@ -3820,6 +3865,11 @@ export function buildChar(
     )
   );
 
+  const tongueContour = sampleContour(
+    tonguePoints,
+    48
+  );
+
   function smileBottom(p: Pose): number {
     return (
       p.y +
@@ -3894,7 +3944,7 @@ export function buildChar(
 
       if (!containsPoint(bodyContour, q)) {
         throw new Error(
-          `Frog: airborne pouch leaves torso ${label}`
+          `Frog: pouch leaves torso ${label}`
         );
       }
 
@@ -3923,57 +3973,139 @@ export function buildChar(
           POUCH_MIN_BODY_MARGIN
       ) {
         throw new Error(
-          `Frog: airborne pouch shadow leaves torso ${label}`
+          `Frog: pouch shadow leaves torso ${label}`
         );
       }
     }
   }
 
-  // Clearance is checked using the emitted group poses, not
-  // only the analytic source curves. This includes speed
-  // remapping and the six-decimal keyframe quantization.
+  function tongueBottom(p: Pose): number {
+    const m = poseMatrix(p);
+
+    let maximum = -Infinity;
+
+    for (const point of tongueContour) {
+      maximum = Math.max(
+        maximum,
+        transform(m, point).y
+      );
+    }
+
+    return (
+      maximum +
+      W.face *
+      Math.hypot(m.yx, m.yy) /
+      2
+    );
+  }
+
+  function mouthBottom(p: Pose): number {
+    return (
+      p.y +
+      9 * p.scaleY +
+      W.face * p.scaleY / 2
+    );
+  }
+
+  function validateTonguePouchClearance(
+    membrane: Pose,
+    smile: Pose,
+    mouthState: Pose,
+    tongueState: Pose,
+    label: string
+  ): void {
+    const top = pouchTop(membrane);
+
+    if (mouthState.opacity > 0.000001) {
+      const gap = top - Math.max(
+        mouthBottom(mouthState),
+        smileBottom(smile),
+        lipBottom(smile)
+      );
+
+      if (gap < POUCH_TONGUE_MIN_GAP) {
+        throw new Error(
+          "Frog: pouch overlaps open mouth " +
+          `${label}: ${round(gap)}px`
+        );
+      }
+    }
+
+    if (tongueState.opacity > 0.000001) {
+      const gap =
+        top -
+        tongueBottom(tongueState);
+
+      if (gap < POUCH_TONGUE_MIN_GAP) {
+        throw new Error(
+          "Frog: pouch overlaps tongue " +
+          `${label}: ${round(gap)}px`
+        );
+      }
+    }
+  }
+
+  // Validate the same emitted transforms used by the writer,
+  // including the speed remapping and keyframe quantization.
 
   for (let output = 0; output <= duration; output++) {
     const f = sourceFrame(output);
 
-    if (f < TAKEOFF || f > LANDING) {
-      continue;
+    if (f >= TAKEOFF && f <= LANDING) {
+      const membrane = groupPoseAt(
+        throat,
+        output
+      );
+
+      const smile = groupPoseAt(
+        smileGroup,
+        output
+      );
+
+      validatePouchClearance(
+        membrane,
+        smile,
+        `output frame ${output}`
+      );
+
+      validatePouchContainment(
+        membrane,
+        `output frame ${output}`
+      );
+
+      if (
+        groupPoseAt(mouth, output).opacity > 0.000001 ||
+        groupPoseAt(tongue, output).opacity > 0.000001
+      ) {
+        throw new Error(
+          "Frog: unexpected mouth activity during flight"
+        );
+      }
     }
 
-    const membrane = groupPoseAt(
-      throat,
-      output
-    );
+    if (f >= 195 && f <= 238) {
+      const membrane = groupPoseAt(
+        throat,
+        output
+      );
 
-    const smile = groupPoseAt(
-      smileGroup,
-      output
-    );
+      validatePouchContainment(
+        membrane,
+        `tongue output frame ${output}`
+      );
 
-    validatePouchClearance(
-      membrane,
-      smile,
-      `output frame ${output}`
-    );
-
-    validatePouchContainment(
-      membrane,
-      `output frame ${output}`
-    );
-
-    if (
-      groupPoseAt(mouth, output).opacity > 0.000001 ||
-      groupPoseAt(tongue, output).opacity > 0.000001
-    ) {
-      throw new Error(
-        "Frog: unexpected mouth activity during flight"
+      validateTonguePouchClearance(
+        membrane,
+        groupPoseAt(smileGroup, output),
+        groupPoseAt(mouth, output),
+        groupPoseAt(tongue, output),
+        `output frame ${output}`
       );
     }
   }
 
-  // Also sample the canonical motion at fractional frames.
-  // This is a denser geometric check, not a substitute for
-  // evaluating the final runtime's interpolation.
+  // Fractional source-frame checks reduce the chance of
+  // missing a clearance minimum between integer frames.
 
   for (
     let f = TAKEOFF;
@@ -4001,6 +4133,23 @@ export function buildChar(
         "Frog: overlapping jump and tongue intervals"
       );
     }
+  }
+
+  for (let f = 195; f <= 238; f += 0.125) {
+    const membrane = pouchPose(f);
+
+    validatePouchContainment(
+      membrane,
+      `tongue source frame ${f}`
+    );
+
+    validateTonguePouchClearance(
+      membrane,
+      smilePose(f),
+      mouthPose(f),
+      tonguePose(f),
+      `source frame ${f}`
+    );
   }
 
   const jumpReviewFrame = 144;
@@ -4031,40 +4180,64 @@ export function buildChar(
     );
   }
 
-  // The reference poses are kept outside the retraction
-  // envelope so their established inflation remains exact.
+  // Only the tongue-specific vertical translation may differ
+  // from the established r6 membrane motion.
 
   for (let output = 0; output <= duration; output++) {
     const f = sourceFrame(output);
 
-    if (
-      pouchRetraction(f) !== 0 ||
-      flight(f) !== 0
-    ) {
-      continue;
-    }
-
     const actual = pouchPose(f);
-    const reference = referenceGroundPouch(f);
+    const reference = referenceFlightPouch(f);
+
+    const expectedY =
+      reference.y +
+      POUCH_TONGUE_DROP * pouchTongueResponse(f);
 
     for (const property of POSE_PROPERTIES) {
+      const expected =
+        property === "y"
+          ? expectedY
+          : reference[property];
+
       if (
         Math.abs(
           actual[property] -
-          reference[property]
+          expected
         ) > 0.000001
       ) {
         throw new Error(
-          "Frog: non-jump pouch regression " +
+          "Frog: unexpected membrane change " +
           `at frame ${output}.${property}`
         );
       }
     }
+
+    if (
+      pouchTongueResponse(f) === 0 &&
+      pouchRetraction(f) === 0 &&
+      flight(f) === 0
+    ) {
+      const ground = referenceGroundPouch(f);
+
+      for (const property of POSE_PROPERTIES) {
+        if (
+          Math.abs(
+            actual[property] -
+            ground[property]
+          ) > 0.000001
+        ) {
+          throw new Error(
+            "Frog: non-jump pouch regression " +
+            `at frame ${output}.${property}`
+          );
+        }
+      }
+    }
   }
 
-  for (const f of [18, 72, 216]) {
+  for (const f of [18, 72, 144]) {
     const actual = pouchPose(f);
-    const reference = referenceGroundPouch(f);
+    const reference = referenceFlightPouch(f);
 
     for (const property of POSE_PROPERTIES) {
       if (
@@ -4077,6 +4250,47 @@ export function buildChar(
         );
       }
     }
+  }
+
+  const tongueReviewFrame = 216;
+
+  const tongueReviewPouch = pouchPose(
+    tongueReviewFrame
+  );
+
+  const tongueReviewReference = referenceFlightPouch(
+    tongueReviewFrame
+  );
+
+  for (const property of POSE_PROPERTIES) {
+    const expected =
+      property === "y"
+        ? tongueReviewReference.y + POUCH_TONGUE_DROP
+        : tongueReviewReference[property];
+
+    if (
+      Math.abs(
+        tongueReviewPouch[property] -
+        expected
+      ) > 0.000001
+    ) {
+      throw new Error(
+        `Frog: unexpected t3.6 pouch change ${property}`
+      );
+    }
+  }
+
+  const tongueReviewGap =
+    pouchTop(tongueReviewPouch) -
+    tongueBottom(
+      tonguePose(tongueReviewFrame)
+    );
+
+  if (tongueReviewGap < POUCH_TONGUE_MIN_GAP) {
+    throw new Error(
+      "Frog: insufficient t3.6 tongue separation " +
+      `${round(tongueReviewGap)}px`
+    );
   }
 
   // The determinant includes the inherited torso squash.
@@ -4274,6 +4488,23 @@ export function buildChar(
   ) {
     throw new Error(
       "Frog: invalid pouch retraction envelope"
+    );
+  }
+
+  if (
+    pouchTongueResponse(0) !== 0 ||
+    pouchTongueResponse(18) !== 0 ||
+    pouchTongueResponse(72) !== 0 ||
+    pouchTongueResponse(144) !== 0 ||
+    pouchTongueResponse(195) !== 0 ||
+    pouchTongueResponse(205) !== 1 ||
+    pouchTongueResponse(216) !== 1 ||
+    pouchTongueResponse(232) !== 1 ||
+    pouchTongueResponse(238) !== 0 ||
+    pouchTongueResponse(BASE) !== 0
+  ) {
+    throw new Error(
+      "Frog: invalid tongue pouch envelope"
     );
   }
 
