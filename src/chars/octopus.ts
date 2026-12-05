@@ -368,56 +368,25 @@ function periodicPulse(
   peak: number,
   end: number
 ): number {
-  const context = numericCache;
+  return periodicPulseWrapped(
+    wrapFrame(f),
+    start,
+    peak,
+    end
+  );
+}
 
-  if (!context) {
-    const t = wrapFrame(f);
-
-    return (
-      pulse(t - BASE, start, peak, end) +
-      pulse(t, start, peak, end) +
-      pulse(t + BASE, start, peak, end)
-    );
-  }
-
-  let byPeak = context.pulses.get(start);
-
-  if (!byPeak) {
-    byPeak = new Map();
-    context.pulses.set(start, byPeak);
-  }
-
-  let byEnd = byPeak.get(peak);
-
-  if (!byEnd) {
-    byEnd = new Map();
-    byPeak.set(peak, byEnd);
-  }
-
-  let cache = byEnd.get(end);
-
-  if (!cache) {
-    cache = new Map();
-    byEnd.set(end, cache);
-  }
-
-  const t = wrapFrame(f);
-  const key = numericKey(t);
-  const cached = cache.get(key);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
-  const value = (
+function periodicPulseWrapped(
+  t: number,
+  start: number,
+  peak: number,
+  end: number
+): number {
+  return (
     pulse(t - BASE, start, peak, end) +
     pulse(t, start, peak, end) +
     pulse(t + BASE, start, peak, end)
   );
-
-  cache.set(key, value);
-
-  return value;
 }
 
 function envelope(
@@ -633,8 +602,25 @@ function vertexTarget(
 
 type NumericCache<T> = Map<number, T>;
 
+type ArmSpatialSample = {
+  lag: number;
+  weight: number;
+  proximalFactor: number;
+  restPower: number;
+  waveSpatialOffset: number;
+  secondarySpatialOffset: number;
+};
+
+type ArmSharedSample = {
+  travelingBase: number;
+  secondaryBase: number;
+  strokeResponse: number;
+  spatial: ArmSpatialSample;
+};
+
 type ArmFrameCache = {
-  angles: NumericCache<number>;
+  t: number;
+  shared: NumericCache<ArmSharedSample>;
   directions: NumericCache<Vec>;
   rootCorrection?: number;
 };
@@ -651,7 +637,8 @@ type OctopusNumericCache = {
   recoil: NumericCache<number>;
   motion: NumericCache<MotionState>;
   delays: NumericCache<number>;
-  pulses: Map<number, Map<number, Map<number, NumericCache<number>>>>;
+  spatial: NumericCache<ArmSpatialSample>;
+  sharedFrames: Map<number, NumericCache<ArmSharedSample>>;
   arms: WeakMap<ArmSpec, ArmNumericCache>;
   fieldSamples: WeakMap<ArmField, NumericCache<ArmSample>>;
   ribbonSamples: WeakMap<ArmField, Map<RibbonSpec, NumericCache<ArmSample>>>;
@@ -668,7 +655,8 @@ function createNumericCache(): OctopusNumericCache {
     recoil: new Map(),
     motion: new Map(),
     delays: new Map(),
-    pulses: new Map(),
+    spatial: new Map(),
+    sharedFrames: new Map(),
     arms: new WeakMap(),
     fieldSamples: new WeakMap(),
     ribbonSamples: new WeakMap()
@@ -704,8 +692,23 @@ function getArmFrameCache(
   let frameCache = armCache.frames.get(key);
 
   if (!frameCache) {
+    const t = wrapFrame(f);
+    const sharedKey = numericKey(t);
+
+    let shared = context.sharedFrames.get(sharedKey);
+
+    if (!shared) {
+      shared = new Map<number, ArmSharedSample>();
+
+      context.sharedFrames.set(
+        sharedKey,
+        shared
+      );
+    }
+
     frameCache = {
-      angles: new Map(),
+      t,
+      shared,
       directions: new Map()
     };
 
@@ -713,6 +716,13 @@ function getArmFrameCache(
   }
 
   return frameCache;
+}
+
+function anticipationWrapped(t: number): number {
+  return (
+    periodicPulseWrapped(t, -8, 20, 43) +
+    0.72 * periodicPulseWrapped(t, 180, 203, 218)
+  );
 }
 
 function anticipationAt(f: number): number {
@@ -724,14 +734,20 @@ function anticipationAt(f: number): number {
     return cached;
   }
 
-  const value = (
-    periodicPulse(f, -8, 20, 43) +
-    0.72 * periodicPulse(f, 180, 203, 218)
+  const value = anticipationWrapped(
+    wrapFrame(f)
   );
 
   cache?.set(key, value);
 
   return value;
+}
+
+function thrustWrapped(t: number): number {
+  return (
+    periodicPulseWrapped(t, 34, 72, 116) +
+    0.68 * periodicPulseWrapped(t, 209, 229, 266)
+  );
 }
 
 function thrustAt(f: number): number {
@@ -743,14 +759,21 @@ function thrustAt(f: number): number {
     return cached;
   }
 
-  const value = (
-    periodicPulse(f, 34, 72, 116) +
-    0.68 * periodicPulse(f, 209, 229, 266)
+  const value = thrustWrapped(
+    wrapFrame(f)
   );
 
   cache?.set(key, value);
 
   return value;
+}
+
+function recoveryWrapped(t: number): number {
+  return (
+    periodicPulseWrapped(t, 83, 105, 128) -
+    0.32 * periodicPulseWrapped(t, 117, 130, 141) +
+    0.62 * periodicPulseWrapped(t, 241, 258, 279)
+  );
 }
 
 function recoveryAt(f: number): number {
@@ -762,10 +785,8 @@ function recoveryAt(f: number): number {
     return cached;
   }
 
-  const value = (
-    periodicPulse(f, 83, 105, 128) -
-    0.32 * periodicPulse(f, 117, 130, 141) +
-    0.62 * periodicPulse(f, 241, 258, 279)
+  const value = recoveryWrapped(
+    wrapFrame(f)
   );
 
   cache?.set(key, value);
@@ -789,6 +810,13 @@ function inkPreparationAt(f: number): number {
   return value;
 }
 
+function inkRecoilWrapped(t: number): number {
+  return (
+    periodicPulseWrapped(t, 140, 149, 171) -
+    0.26 * periodicPulseWrapped(t, 164, 175, 186)
+  );
+}
+
 function inkRecoilAt(f: number): number {
   const cache = numericCache?.recoil;
   const key = numericKey(f);
@@ -798,9 +826,8 @@ function inkRecoilAt(f: number): number {
     return cached;
   }
 
-  const value = (
-    periodicPulse(f, 140, 149, 171) -
-    0.26 * periodicPulse(f, 164, 175, 186)
+  const value = inkRecoilWrapped(
+    wrapFrame(f)
   );
 
   cache?.set(key, value);
@@ -979,39 +1006,116 @@ function armDelayAt(u: number): number {
   return value;
 }
 
-function armAngle(
-  arm: ArmSpec,
-  u: number,
-  f: number
-): number {
-  const frameCache = getArmFrameCache(arm, f);
-  const key = numericKey(u);
-  const cached = frameCache?.angles.get(key);
+function armSpatialSample(
+  q: number
+): ArmSpatialSample {
+  const cache = numericCache?.spatial;
+  const key = numericKey(q);
+  const cached = cache?.get(key);
 
   if (cached !== undefined) {
     return cached;
   }
 
-  const q = clamp(u, 0, 1);
-  const t = wrapFrame(f);
+  const value: ArmSpatialSample = {
+    lag: armDelayAt(q),
 
-  const lag = armDelayAt(q);
-  const delayed = t - lag;
+    weight: smootherstep(q),
+
+    proximalFactor:
+      1 - smootherstep(q / 0.72),
+
+    restPower: Math.pow(
+      clamp(q, 0, 1),
+      COMMON_TURN_POWER
+    ),
+
+    waveSpatialOffset:
+      MOTION.waveSpatialPhase * q,
+
+    secondarySpatialOffset:
+      MOTION.secondarySpatialPhase * q
+  };
+
+  cache?.set(key, value);
+
+  return value;
+}
+
+function armSharedSample(
+  q: number,
+  t: number,
+  cache: NumericCache<ArmSharedSample> | undefined
+): ArmSharedSample {
+  const key = numericKey(q);
+  const cached = cache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const spatial = armSpatialSample(q);
+
+  const delayed = t - spatial.lag;
+  const delayedWrapped = wrapFrame(delayed);
 
   const phase =
-    wrapFrame(delayed) / BASE * TAU;
+    delayedWrapped / BASE * TAU;
+
+  const travelingBase =
+    phase * 2 -
+    spatial.waveSpatialOffset;
+
+  const secondaryBase =
+    phase * 4 -
+    spatial.secondarySpatialOffset;
+
+  const strokeResponse =
+    MOTION.armAnticipation *
+      anticipationWrapped(delayedWrapped) -
+    MOTION.armThrust *
+      thrustWrapped(delayedWrapped) +
+    MOTION.armRecovery *
+      recoveryWrapped(delayedWrapped) +
+    MOTION.armInkRecoil *
+      inkRecoilWrapped(delayedWrapped);
+
+  const value: ArmSharedSample = {
+    travelingBase,
+    secondaryBase,
+    strokeResponse,
+    spatial
+  };
+
+  cache?.set(key, value);
+
+  return value;
+}
+
+function armAngle(
+  arm: ArmSpec,
+  u: number,
+  f: number,
+  frameCache = getArmFrameCache(arm, f)
+): number {
+  const q = clamp(u, 0, 1);
+  const t = frameCache?.t ?? wrapFrame(f);
+
+  const shared = armSharedSample(
+    q,
+    t,
+    frameCache?.shared
+  );
 
   const travelingPhase =
-    phase * 2 -
-    MOTION.waveSpatialPhase * q +
+    shared.travelingBase +
     arm.phase;
 
   const secondaryPhase =
-    phase * 4 -
-    MOTION.secondarySpatialPhase * q +
+    shared.secondaryBase +
     arm.phase * 0.57;
 
-  const weight = smootherstep(q);
+  const weight = shared.spatial.weight;
 
   const wave =
     arm.amplitude *
@@ -1023,14 +1127,7 @@ function armAngle(
     );
 
   const strokeResponse =
-    MOTION.armAnticipation *
-      anticipationAt(delayed) -
-    MOTION.armThrust *
-      thrustAt(delayed) +
-    MOTION.armRecovery *
-      recoveryAt(delayed) +
-    MOTION.armInkRecoil *
-      inkRecoilAt(delayed);
+    shared.strokeResponse;
 
   let rootCorrection = frameCache?.rootCorrection;
 
@@ -1057,29 +1154,26 @@ function armAngle(
   }
 
   const proximal =
-    (
-      1 -
-      smootherstep(q / 0.72)
-    ) *
+    shared.spatial.proximalFactor *
     rootCorrection;
 
-  const value = (
-    restArmAngle(arm, q) +
+  return (
+    lerp(
+      arm.startAngle,
+      COMMON_TIP_ANGLE,
+      shared.spatial.restPower
+    ) +
     proximal +
     weight * (wave + strokeResponse)
   );
-
-  frameCache?.angles.set(key, value);
-
-  return value;
 }
 
 function armDirection(
   arm: ArmSpec,
   u: number,
-  f: number
+  f: number,
+  frameCache = getArmFrameCache(arm, f)
 ): Vec {
-  const frameCache = getArmFrameCache(arm, f);
   const key = numericKey(u);
   const cached = frameCache?.directions.get(key);
 
@@ -1087,7 +1181,8 @@ function armDirection(
     return cached;
   }
 
-  const theta = armAngle(arm, u, f) * DEG;
+  const theta =
+    armAngle(arm, u, f, frameCache) * DEG;
 
   const value = v(
     arm.side * Math.cos(theta),
@@ -1103,6 +1198,33 @@ function armDirection(
 // ARC-LENGTH FIELD
 // ============================================================
 
+const ARM_INTEGRATION_PARAMETERS = (() => {
+  const du = 1 / ARM_FIELD_STEPS;
+
+  const midpoints = new Float64Array(
+    ARM_FIELD_STEPS
+  );
+
+  const endpoints = new Float64Array(
+    ARM_FIELD_STEPS
+  );
+
+  for (let i = 0; i < ARM_FIELD_STEPS; i++) {
+    const a = i * du;
+    const b = (i + 1) * du;
+    const m = (a + b) / 2;
+
+    midpoints[i] = m;
+    endpoints[i] = b;
+  }
+
+  return {
+    du,
+    midpoints,
+    endpoints
+  };
+})();
+
 function makeArmField(
   arm: ArmSpec,
   f: number
@@ -1111,41 +1233,66 @@ function makeArmField(
   const state = motionState(t);
 
   const L = armLength(arm, t);
-  const du = 1 / ARM_FIELD_STEPS;
+  const du = ARM_INTEGRATION_PARAMETERS.du;
 
-  const centers: Vec[] = [
-    mantlePoint(arm.root, state)
-  ];
+  const midpoints =
+    ARM_INTEGRATION_PARAMETERS.midpoints;
 
-  const tangents: Vec[] = [
-    armDirection(arm, 0, t)
-  ];
+  const endpoints =
+    ARM_INTEGRATION_PARAMETERS.endpoints;
+
+  const frameCache = getArmFrameCache(arm, t);
+
+  const integrationScale = L * du / 6;
+
+  const centers = new Array<Vec>(
+    ARM_FIELD_STEPS + 1
+  );
+
+  const tangents = new Array<Vec>(
+    ARM_FIELD_STEPS + 1
+  );
+
+  centers[0] = mantlePoint(arm.root, state);
+
+  tangents[0] = armDirection(
+    arm, 0, t, frameCache
+  );
 
   for (let i = 0; i < ARM_FIELD_STEPS; i++) {
-    const a = i * du;
-    const b = (i + 1) * du;
-    const m = (a + b) / 2;
+    const m = midpoints[i];
+    const b = endpoints[i];
 
     const d0 = tangents[i];
-    const dm = armDirection(arm, m, t);
-    const d1 = armDirection(arm, b, t);
 
-    const displacement = mul(
-      add(
-        add(d0, mul(dm, 4)),
-        d1
-      ),
-      L * du / 6
+    const dm = armDirection(
+      arm, m, t, frameCache
     );
 
-    centers.push(
-      add(
-        centers[i],
-        displacement
-      )
+    const d1 = armDirection(
+      arm, b, t, frameCache
     );
 
-    tangents.push(d1);
+    const weightedX = dm.x * 4;
+    const weightedY = dm.y * 4;
+
+    const sumX = d0.x + weightedX;
+    const sumY = d0.y + weightedY;
+
+    const displacementX =
+      (sumX + d1.x) * integrationScale;
+
+    const displacementY =
+      (sumY + d1.y) * integrationScale;
+
+    const previous = centers[i];
+
+    centers[i + 1] = v(
+      previous.x + displacementX,
+      previous.y + displacementY
+    );
+
+    tangents[i + 1] = d1;
   }
 
   return {
@@ -1159,7 +1306,8 @@ function makeArmField(
 
 function fieldCenter(
   field: ArmField,
-  u: number
+  u: number,
+  frameCache = getArmFrameCache(field.arm, field.f)
 ): Vec {
   const q = clamp(u, 0, 1);
 
@@ -1190,26 +1338,37 @@ function fieldCenter(
   const dm = armDirection(
     field.arm,
     a + du / 2,
-    field.f
+    field.f,
+    frameCache
   );
 
   const d1 = armDirection(
     field.arm,
     q,
-    field.f
+    field.f,
+    frameCache
   );
 
-  return add(
-    field.centers[i],
+  const weightedX = dm.x * 4;
+  const weightedY = dm.y * 4;
 
-    mul(
-      add(
-        add(d0, mul(dm, 4)),
-        d1
-      ),
+  const sumX = d0.x + weightedX;
+  const sumY = d0.y + weightedY;
 
-      field.length * du / 6
-    )
+  const integrationScale =
+    field.length * du / 6;
+
+  const displacementX =
+    (sumX + d1.x) * integrationScale;
+
+  const displacementY =
+    (sumY + d1.y) * integrationScale;
+
+  const center = field.centers[i];
+
+  return v(
+    center.x + displacementX,
+    center.y + displacementY
   );
 }
 
@@ -1234,14 +1393,20 @@ function fieldSample(
     return cached;
   }
 
-  const tangent = armDirection(
+  const frameCache = getArmFrameCache(
     field.arm,
-    q,
     field.f
   );
 
+  const tangent = armDirection(
+    field.arm,
+    q,
+    field.f,
+    frameCache
+  );
+
   const value: ArmSample = {
-    center: fieldCenter(field, q),
+    center: fieldCenter(field, q, frameCache),
     tangent,
     normal: normal(tangent),
     radius: armRadius(field.arm, q)
@@ -1664,56 +1829,81 @@ function ribbonDistances(
 ): number[] {
   const initial = allVertices[0];
   const count = initial.length;
+  const frameCount = allVertices.length;
 
-  return initial.map((vertex, i) => {
+  const result = new Array<number>(count);
+
+  for (let i = 0; i < count; i++) {
+    const vertex = initial[i];
+
     if (vertex.capDistance !== undefined) {
       const d = vertex.capDistance;
 
-      for (const vertices of allVertices) {
-        const current = vertices[i].capDistance;
+      if (process.env.RIVE_CHAR_VERIFY === "1") {
+        for (const vertices of allVertices) {
+          const current = vertices[i].capDistance;
 
-        if (
-          current === undefined ||
-          Math.abs(current - d) > 1e-7
-        ) {
-          throw new Error(
-            "Octopus: changing cap handle radius"
-          );
+          if (
+            current === undefined ||
+            Math.abs(current - d) > 1e-7
+          ) {
+            throw new Error(
+              "Octopus: changing cap handle radius"
+            );
+          }
         }
       }
 
-      return round(d);
+      result[i] = round(d);
+
+      continue;
     }
+
+    const beforeIndex =
+      (i + count - 1) % count;
+
+    const afterIndex =
+      (i + 1) % count;
 
     let shortest = Infinity;
 
-    for (const vertices of allVertices) {
+    for (let j = 0; j < frameCount; j++) {
+      const vertices = allVertices[j];
+
       const p = vertices[i].position;
-
-      const before =
-        vertices[(i + count - 1) % count].position;
-
-      const after =
-        vertices[(i + 1) % count].position;
+      const before = vertices[beforeIndex].position;
+      const after = vertices[afterIndex].position;
 
       shortest = Math.min(
         shortest,
-        length(sub(p, before)),
-        length(sub(after, p))
+
+        Math.hypot(
+          p.x - before.x,
+          p.y - before.y
+        ),
+
+        Math.hypot(
+          after.x - p.x,
+          after.y - p.y
+        )
       );
     }
 
-    if (
-      !Number.isFinite(shortest) ||
-      shortest < 0.05
-    ) {
-      throw new Error(
-        "Octopus: collapsed ribbon chord"
-      );
+    if (process.env.RIVE_CHAR_VERIFY === "1") {
+      if (
+        !Number.isFinite(shortest) ||
+        shortest < 0.05
+      ) {
+        throw new Error(
+          "Octopus: collapsed ribbon chord"
+        );
+      }
     }
 
-    return round(shortest * 0.32);
-  });
+    result[i] = round(shortest * 0.32);
+  }
+
+  return result;
 }
 
 function ribbonPoses(
@@ -2309,10 +2499,15 @@ function buildCharInternal(
     target: string,
     poses: Pose[][]
   ): void {
-    if (poses.length !== geometryFrames.length) {
-      throw new Error(
-        "Octopus: geometry sample count mismatch"
-      );
+    const verify =
+      process.env.RIVE_CHAR_VERIFY === "1";
+
+    if (verify) {
+      if (poses.length !== geometryFrames.length) {
+        throw new Error(
+          "Octopus: geometry sample count mismatch"
+        );
+      }
     }
 
     const vertexCount = poses[0].length;
@@ -2332,19 +2527,36 @@ function buildCharInternal(
           )
         );
 
-        if (
-          Math.abs(current.rotation - previous) >
-          MAX_TEMPORAL_TANGENT_CHANGE
-        ) {
-          throw new Error(
-            "Octopus: excessive tangent velocity " +
-            `${target}; vertex=${j}; ` +
-            `frame=${geometryFrames[i]}`
-          );
+        if (verify) {
+          if (
+            Math.abs(current.rotation - previous) >
+            MAX_TEMPORAL_TANGENT_CHANGE
+          ) {
+            throw new Error(
+              "Octopus: excessive tangent velocity " +
+              `${target}; vertex=${j}; ` +
+              `frame=${geometryFrames[i]}`
+            );
+          }
+
+          if (
+            Math.abs(current.rotation - first.rotation) >
+            MAX_ACCUMULATED_TANGENT_ROTATION
+          ) {
+            throw new Error(
+              `Octopus: accumulated tangent rotation ${target}`
+            );
+          }
         }
 
+        previous = current.rotation;
+      }
+
+      if (verify) {
+        const final = poses[poses.length - 1][j];
+
         if (
-          Math.abs(current.rotation - first.rotation) >
+          Math.abs(final.rotation - first.rotation) >
           MAX_ACCUMULATED_TANGENT_ROTATION
         ) {
           throw new Error(
@@ -2352,32 +2564,19 @@ function buildCharInternal(
           );
         }
 
-        previous = current.rotation;
-      }
-
-      const final = poses[poses.length - 1][j];
-
-      if (
-        Math.abs(final.rotation - first.rotation) >
-        MAX_ACCUMULATED_TANGENT_ROTATION
-      ) {
-        throw new Error(
-          `Octopus: accumulated tangent rotation ${target}`
-        );
-      }
-
-      if (
-        Math.abs(final.rotation - first.rotation) > 0.001 ||
-        Math.hypot(
-          final.x - first.x,
-          final.y - first.y
-        ) > 0.001 ||
-        Math.abs(final.distance - first.distance) > 1e-5
-      ) {
-        throw new Error(
-          "Octopus: nonperiodic arm geometry " +
-          `${target}; vertex=${j}`
-        );
+        if (
+          Math.abs(final.rotation - first.rotation) > 0.001 ||
+          Math.hypot(
+            final.x - first.x,
+            final.y - first.y
+          ) > 0.001 ||
+          Math.abs(final.distance - first.distance) > 1e-5
+        ) {
+          throw new Error(
+            "Octopus: nonperiodic arm geometry " +
+            `${target}; vertex=${j}`
+          );
+        }
       }
 
       poses[poses.length - 1][j] = {
@@ -2827,15 +3026,17 @@ function buildCharInternal(
       INSET_RIBBON
     );
 
-    emittedArmPoses.set(
-      arm.name,
-      shellPoses
-    );
+    if (process.env.RIVE_CHAR_VERIFY === "1") {
+      emittedArmPoses.set(
+        arm.name,
+        shellPoses
+      );
 
-    emittedInsetPoses.set(
-      arm.name,
-      undersidePoses
-    );
+      emittedInsetPoses.set(
+        arm.name,
+        undersidePoses
+      );
+    }
 
     const bodyFill = arm.rear
       ? gradient(
@@ -3127,6 +3328,11 @@ function buildCharInternal(
       outline,
       clonePoses(shellPoses)
     );
+
+    if (process.env.RIVE_CHAR_VERIFY !== "1") {
+      fieldCache.delete(arm.name);
+      numericCache?.arms.delete(arm);
+    }
   }
 
   for (const arm of ARMS) {
@@ -4317,7 +4523,10 @@ function buildCharInternal(
     return top;
   }
 
-  const cloudTop = contourTop(cloudContour);
+  const cloudTop =
+    process.env.RIVE_CHAR_VERIFY === "1"
+      ? contourTop(cloudContour)
+      : 0;
 
   function worldToCarrier(
     p: Vec,
@@ -5123,6 +5332,8 @@ function buildCharInternal(
   // ==========================================================
   // STRUCTURAL VALIDATION
   // ==========================================================
+
+  if (process.env.RIVE_CHAR_VERIFY === "1") {
 
   if (
     ARMS.length !== 8 ||
@@ -7072,6 +7283,8 @@ function buildCharInternal(
     throw new Error(
       "Octopus: invalid ink contour extent"
     );
+  }
+
   }
 
   // ==========================================================
