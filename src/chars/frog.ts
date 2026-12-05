@@ -78,7 +78,7 @@ const POUCH_RX = 42;
 const POUCH_RY = 25;
 const POUCH_HEIGHT = POUCH_RY * 2;
 
-const POUCH_FLIGHT_DROP = 18;
+const POUCH_FLIGHT_DROP = 27;
 const POUCH_FLIGHT_SHRINK_X = 0.080;
 const POUCH_FLIGHT_SHRINK_Y = 0.085;
 const POUCH_FLIGHT_FADE = 0.23;
@@ -727,9 +727,9 @@ function bounds(): Bounds {
 
 function include(b: Bounds, p: Vec): void {
   b.minX = Math.min(b.minX, p.x);
-  b.maxX = Math.max(b.maxX, p.x);
-
   b.minY = Math.min(b.minY, p.y);
+
+  b.maxX = Math.max(b.maxX, p.x);
   b.maxY = Math.max(b.maxY, p.y);
 }
 
