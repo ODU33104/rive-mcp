@@ -245,9 +245,9 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
       const outgoing=toSecond?"first":"second";
       // Stretch only near the center so the indicator cannot cross the rail edge.
       anim(name,21,[
-        motion("indicator","x",[[0,-41*d],[3,-40*d,"ease-in-back"],[9,-3*d,"ease-in-out"],[15,39*d,"ease-out"],[18,42*d,"ease-out"],[21,41*d,"ease-in-out"]]),
-        motion("indicator","scaleX",[[0,1],[3,.92,"ease-out"],[9,1.22,"ease-in-out"],[15,.94,"ease-out"],[18,.96,"ease-out"],[21,1,"ease-in-out"]]),
-        motion("indicator","scaleY",[[0,1],[3,.96,"ease-out"],[9,.91,"ease-in-out"],[15,1.025,"ease-out"],[21,1,"ease-in-out"]]),
+        motion("indicator","x",[[0,-41*d],[3,-40*d,"ease-in-back"],[9,-3*d,toSecond?"ease-out":"ease-in"],[15,39*d,toSecond?"ease-out":"ease-in-out"],[18,42*d,"ease-out"],[21,41*d,"ease-in-out"]]),
+        motion("indicator","scaleX",[[0,1],[3,.92,toSecond?"ease-out":"ease-in"],[9,1.22,toSecond?"ease-out":"ease-in-out"],[15,.94,toSecond?"ease-out":"ease-in-out"],[18,.96,"ease-out"],[21,1,"ease-in-out"]]),
+        motion("indicator","scaleY",[[0,1],[3,.96,toSecond?"ease-out":"ease-in"],[9,.91,toSecond?"ease-out":"ease-in-out"],[15,1.025,toSecond?"ease-out":"ease-in-out"],[21,1,"ease-in-out"]]),
         motion(outgoing+"-icon","opacity",[[0,1],[3,.98,"ease-in"],[9,.80,"emphasized-accel"],[21,.80,"hold"]]),
         motion(outgoing+"-label","opacity",[[0,1],[3,1,"hold"],[6,.98,"ease-in"],[12,.80,"emphasized-accel"],[21,.80,"hold"]]),
         motion(incoming+"-icon","opacity",[[0,.80],[6,.80,"hold"],[15,1,"emphasized-decel"],[21,1,"hold"]]),
