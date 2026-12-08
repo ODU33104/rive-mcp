@@ -2133,14 +2133,14 @@ export function buildChar(
     // Foot lift: the supporting far leg remains stationary.
     // Sole and claw anchors stay fixed in the moving foot's local space.
     const floor = 96;
+    // Continuous lift and descent avoid artificial pauses at intermediate keys.
+    // Preserve the lift apex and ground contact coordinates.
     const footLift: Key[] = [
       [0, floor],
       [42, floor],
-      [50, floor, LIFT],
-      [64, floor - 6.5, SOFT],
+      [50, floor, SOFT],
       [72, floor - 9, SOFT],
-      [75, floor - 8.8, FALL],
-      [84, floor, SETTLE],
+      [84, floor, SOFT],
       [96, floor],
       [END, floor]
     ];
@@ -2149,15 +2149,19 @@ export function buildChar(
       floor - sampleKeys(footLift, f);
     // Shift toward the supporting foot before lifting, then absorb landing.
     // Upper excludes the feet and tail; its rest transform stays unchanged.
+    // Transfer weight before lifting and retain support until ground contact.
+    // Limit displacement to preserve the existing hip and tail overlaps.
     const weightX: Key[] = [
-      [0, 0], [35, 0, SOFT], [50, 2.4, SOFT],
-      [64, 3.5, SOFT], [72, 3.8, SOFT], [84, 1.8, SOFT],
-      [101, 0, SOFT], [END, 0]
+      [0, 0], [32, 0, SOFT], [50, 2.8, SOFT],
+      [72, 4.4, SOFT], [84, 2.6, SOFT],
+      [104, 0, SOFT], [END, 0]
     ];
+    // Let the torso absorb landing just after the sole reaches the ground.
+    // Separate impact recovery from foot motion to avoid rigid synchronization.
     const weightY: Key[] = [
       [0, 0], [35, 0, SOFT], [50, 1.5, SOFT],
-      [64, -1.4, SOFT], [72, -2.8, SOFT], [75, -2.5, FALL],
-      [84, 1.5, SETTLE], [90, 0.4, SOFT], [101, 0], [END, 0]
+      [72, -3.0, SOFT], [86, 1.5, SOFT],
+      [104, 0, SOFT], [END, 0]
     ];
     tr("upper", "x", weightX);
     tr("upper", "y", weightY);
@@ -2339,14 +2343,31 @@ export function buildChar(
       // Brows anticipate the blink and recover just after the eyelids.
       const brow = near ? "brow-near" : "brow-far";
       const browY = near ? -37 : -34;
+      // Share the eyelid timing and per-eye delay to prevent phase drift.
+      // Anticipation precedes closure; recovery finishes after reopening.
+      const blinkStart = blinkKeys[1][0] + delay;
+      const blinkClosed = blinkKeys[2][0] + delay;
+      const blinkReopen = blinkKeys[3][0] + delay;
+      const blinkEnd = blinkKeys[4][0] + delay;
       tr(brow, "y", [
-        [0, browY], [128, browY, SOFT], [135, browY - 0.8, SOFT],
-        [142, browY + 2.0, SOFT], [148, browY + 1.5, OPEN],
-        [159, browY], [END, browY]
+        [0, browY],
+        [blinkStart - 8, browY, SOFT],
+        [blinkStart - 2, browY - 0.8, SOFT],
+        [blinkClosed, browY + 1.8, "hold"],
+        [blinkReopen, browY + 1.8, SOFT],
+        [blinkEnd, browY + 0.65, SOFT],
+        [blinkEnd + 7, browY],
+        [END, browY]
       ]);
       tr(brow, "rotation", [
-        [0, 0], [132, 0, SOFT], [143, near ? -4 : 3, SOFT],
-        [149, near ? -3 : 2, SOFT], [160, 0], [END, 0]
+        [0, 0],
+        [blinkStart - 8, 0, SOFT],
+        [blinkStart - 2, near ? 1 : -1, SOFT],
+        [blinkClosed, near ? -4 : 3, "hold"],
+        [blinkReopen, near ? -4 : 3, SOFT],
+        [blinkEnd, near ? -1 : 0.75, SOFT],
+        [blinkEnd + 7, 0],
+        [END, 0]
       ]);
     }
     // Open the smile inside the existing head silhouette. The upper lip,
