@@ -1,112 +1,9 @@
-// rive-mcp — dino v8
-//
-// 【第7周の調査・自己採点】
-// Repository: ODU33104/rive-mcp
-// Branch: chars-wip
-// Commit: 0f95ddb
-// Path: src/chars/dino.ts
-// Blob: 77c09da0855a04a37f498c8f2debaea45c14c821
-//
-// GitHub接続で指定コミットとブランチのファイルを取得。
-// Blob SHAが一致することを確認済み。
-//
-// (1) 輪郭が滑らか：4 / 5
-//     全体の有機的な輪郭は維持できている。
-//     下顎と口角の接続、開口時の口縁には硬さが残る。
-//
-// (2) パーツのずれ・離れがない：4 / 5
-//     t1.2でも後脚は胴体と接続している。
-//     ただし上半身の移動量が大きく、
-//     接地している後脚との位置関係が不自然。
-//
-// (3) 外形の高さが画面の55%以上：5 / 5
-//     添付PNGをピクセル解析して実測。
-//     画像サイズ：384×384px。
-//     接地影を除外するため、alpha > 128 かつ
-//     RGB最大値 > 55 の画素によるバウンディングボックス。
-//
-//     t0.3：305px / 384px = 79.43%
-//     t1.2：315px / 384px = 82.03%
-//     t2.4：300px / 384px = 78.13%
-//     t3.6：311px / 384px = 80.99%
-//
-//     全時点で55%を超えている。
-//     面積による評価はしていない。
-//
-// (4) 表情が生きている：4 / 5
-//     第6周より舌の輪郭と明暗が明確。
-//     t3.6ではあくびとして識別できる。
-//     t2.4は開口初期であり、舌はまだ確認できない。
-//     閉口時の口元には柔らかい表情が不足。
-//     完全閉口時に舌が見えないこと自体は正常。
-//     舌を常時露出させるのではなく、唇と口角で改善する。
-//
-// (5) 動きが自然：3 / 5
-//     t0.3とt1.2の差は第6周より明確になった。
-//     手前の後脚が持ち上がり、足踏みが伝わる。
-//     一方、上半身の移動と傾きが過剰。
-//     動作量は増えたが、自然さは改善しきれていない。
-//
-//     第7周の72frame付近では以下が重なっている。
-//       upper.x = 9
-//       upper.y = 52.5
-//       upper.rotation = 4.5度
-//       foot-near.y = 77
-//       foot-near.rotation = -10度
-//
-//     上半身の回転中心から頭までの距離が長いため、
-//     回転による頭の横移動がupper.xに加算される。
-//     この累積変位が過剰な姿勢変化の主因。
-//
-//     静止画2時点による評価であり、動画全体の
-//     加速度やイージングの自然さは未確認。
-//
-// (6) 他キャラとのシルエットの識別性：5 / 5
-//     大きな頭、背びれ、短い前脚、太い後脚、
-//     長い尻尾による恐竜固有のシルエットを維持。
-//     他キャラ全種類との最新版比較は未実施。
-//
-// 合計：25 / 30
-//
-// 第6周：4・4・5・4・3・5 = 25 / 30
-// 第7周：4・4・5・4・3・5 = 25 / 30
-//
-// 【第6周から第7周の差分】
-// ・下顎の厚みを増やした。
-// ・最大開口角を43度から45度へ変更。
-// ・舌の輪郭線と陰影を強化した。
-// ・舌を下顎と同じ回転座標系に配置した。
-// ・閉眼と開口の時間差を調整した。
-// ・第一の足踏みの頂点を72frameへ移動した。
-// ・足踏みの視認性は改善したが、重心移動が過剰になった。
-//
-// 【第8周の修正】
-// A. 足踏み
-//    上半身の足踏み時の回転を最大1.6度程度に抑える。
-//    横移動は最大3.2座標単位に制限する。
-//    後脚の持ち上げ量を19から12へ変更。
-//    足踏みのタイミングは72frameを維持。
-//    支持脚との接続と接地を優先する。
-//
-// B. 閉口時
-//    下顎を単純に大型化するのではなく、
-//    前端から中央にかけて丸い厚みを持たせる。
-//    下唇、顎の前面、下面の陰影を分離。
-//    口角に自然な微笑みの曲線を設ける。
-//    完全閉口時は舌を隠し、あくびの予備動作で
-//    わずかな開口から口腔が現れる構成とする。
-//
-// C. 開口時
-//    上唇と下唇にそれぞれ曲面を設ける。
-//    口腔の暗部から歯肉、唇、外皮への色の連続性を改善。
-//    口腔の外周strokeを弱め、二重輪郭を抑える。
-//    下顎の回転と口腔境界の同期は維持する。
-//
-// 以下は単独で使用できる完全置換版。
-// 頂点の参照形式と許可propertyは従来どおり。
-// 第8周のtsc、createRiv、実ランタイム描画は未実施。
-// 新しい座標、色、足踏みの振幅は設計上の判断。
-// GitHubへの書き込みは行っていない。
+  // rive-mcp — dino-buddy
+  // WHY: The character reads through continuous anatomy, not attached parts.
+  // Keep face geometry, dorsal plates, tail, and sole contact anchors stable.
+  // Preserve animated IDs, vertex addressing and the shared mouth clip geometry.
+  // Leg deformation must counter foot lift without moving the sole vertices.
+  // Warning: validate clipping, painter order and joint continuity in Rive.
 
 import type { SceneSpec, ShapeSpec, TrackSpec } from "../rivWriter.js";
 
@@ -345,6 +242,1567 @@ export function buildChar(
 
   void pal;
 
+  function buildSkeleton(): () => void {
+    const previewFill = "#FFFFFF";
+    const previewInk = "#293238";
+    const previewWidth = 2.4;
+
+    // ----------------------------------------------------------
+    // 1. Hierarchy
+    //
+    // Root coordinates:
+    //   +x = right
+    //   +y = down
+    //
+    // Each moving anatomical part has its own local origin.
+    // All pivots are newly positioned for the new anatomy.
+    // ----------------------------------------------------------
+
+    g("actor", "root", 0, 0);
+
+    // Tail pivot lies inside the pelvis.
+    g("tail", "actor", 40, 54);
+
+    // Hind feet share the same ground level.
+    g("foot-far", "actor", 36, 96);
+    g("foot-near", "actor", -11, 96);
+
+    // Torso coordinate system.
+    g("upper", "actor", 0, 0);
+    g("body", "upper", 12, 28);
+
+    // Dorsal plates are anchored inside the dorsal contour.
+    g("back-plates", "body");
+
+    g("back-plate-1", "back-plates", 3, -42, {
+      rotation: 32
+    });
+
+    g("back-plate-2", "back-plates", 25, -21, {
+      rotation: 52
+    });
+
+    g("back-plate-3", "back-plates", 40, 5, {
+      rotation: 72
+    });
+
+    // Shoulder pivots.
+    g("arm-far", "upper", -15, 23);
+    g("arm-near", "upper", -3, 19);
+
+    // Skull pivot near the neck joint.
+    // The separate head group retains its local facial space.
+    g("head-pivot", "upper", -4, -18);
+    g("head", "head-pivot", -36, -28);
+
+    // ----------------------------------------------------------
+    // 2. Tail
+    //
+    // A broad proximal root and a gradual distal taper.
+    // The tail is drawn behind both legs and the torso.
+    // ----------------------------------------------------------
+
+    const tailPoints = curves(
+      [-24, -20, -12,  12, 13],
+      [  3, -16,  12,  12, 13],
+      [ 29, -10,   0,  12, 12],
+      [ 52, -17, -30,  11, 10],
+      [ 68, -33, -53,   8,  8],
+      [ 77, -46, -30,   5,  4],
+      [ 83, -42,  85,   3,  5],
+      [ 77, -23, 123,   8,  9],
+      [ 59,  -4, 148,  11, 11],
+      [ 33,  12, 160,  13, 13],
+      [  4,  22, 174,  14, 13],
+      [-24,  19, -145, 11, 10]
+    );
+
+    path(
+      "tail-main",
+      "tail",
+      0,
+      0,
+      tailPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 3. Far hind leg
+    //
+    // The proximal thigh overlaps the pelvis.
+    // A visible lower leg remains below the torso.
+    // ----------------------------------------------------------
+
+    const footFarPoints = curves(
+      [-10, -46, -40,  8,  9],
+      [ 10, -50,  20, 10,  9],
+      [ 23, -34,  85,  8,  8],
+      [ 19, -16, 105,  7,  7],
+      [ 17,  -4, 145,  5,  6],
+      [  1,   1, 180,  8,  8],
+      [-21,   0, 180,  7,  6],
+      [-29,  -8, -105, 5,  5],
+      [-21, -22, -78,  6,  6],
+      [-23, -34, -80,  6,  7]
+    );
+
+    path(
+      "foot-far-outline",
+      "foot-far",
+      0,
+      0,
+      footFarPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 4. Far forelimb
+    //
+    // Draw behind the chest to conceal its shoulder attachment.
+    // The elbow and wrist form a shallow continuous bend.
+    // ----------------------------------------------------------
+
+    const armFarPoints = curves(
+      [ -4, -10, -25, 4, 5],
+      [  7,  -6,  65, 5, 5],
+      [  8,   7, 110, 5, 5],
+      [  0,  17, 147, 5, 5],
+      [-14,  21, 177, 6, 6],
+      [-25,  19, -140, 4, 4],
+      [-27,  12, -68,  4, 4],
+      [-14,   8, -20,  5, 5],
+      [ -7,   0, -65,  4, 4]
+    );
+
+    path(
+      "arm-far-outline",
+      "arm-far",
+      0,
+      0,
+      armFarPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 5. Dorsal plates
+    //
+    // Broad roots extend inside the torso.
+    // Painting the torso afterward hides the internal root edges.
+    // The progressively smaller plates describe the spinal flow.
+    // ----------------------------------------------------------
+
+    const plateUpperPoints = curves(
+      [-12,   7, -83, 4, 9],
+      [ -8, -13, -67, 8, 7],
+      [  0, -25,   0, 3, 3],
+      [  9, -12,  66, 7, 8],
+      [ 13,   7, 115, 8, 4],
+      [  0,  12, 180, 7, 7]
+    );
+
+    const plateMiddlePoints = curves(
+      [-10,   6, -84, 3, 7],
+      [ -6, -11, -63, 6, 6],
+      [  1, -21,   0, 3, 3],
+      [  8, -10,  68, 6, 6],
+      [ 11,   6, 119, 6, 4],
+      [  0,  10, 180, 6, 6]
+    );
+
+    const plateLowerPoints = curves(
+      [-8,   5, -81, 3, 5],
+      [-5,  -8, -65, 5, 4],
+      [ 0, -16,   0, 2, 2],
+      [ 6,  -8,  67, 4, 5],
+      [ 9,   5, 116, 5, 3],
+      [ 0,   8, 180, 5, 5]
+    );
+
+    path(
+      "back-plate-1-outline",
+      "back-plate-1",
+      0,
+      0,
+      plateUpperPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    path(
+      "back-plate-2-outline",
+      "back-plate-2",
+      0,
+      0,
+      plateMiddlePoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    path(
+      "back-plate-3-outline",
+      "back-plate-3",
+      0,
+      0,
+      plateLowerPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 6. Neck and torso
+    //
+    // One continuous closed contour:
+    //
+    // neck root -> dorsal neck -> back -> rump
+    // -> lower abdomen -> chest -> ventral neck
+    //
+    // The neck is an anatomical extension of the torso,
+    // not a separate cylinder or oval.
+    // ----------------------------------------------------------
+
+    const bodyPoints = curves(
+      [-27, -63,  -8,  10, 11],
+      [ -5, -61,  50,  10, 10],
+      [  7, -36,  55,  11, 12],
+      [ 31, -16,  43,  13, 13],
+      [ 45,  14,  86,  13, 13],
+      [ 42,  37, 130,  11, 12],
+      [ 18,  46, 177,  13, 14],
+      [-11,  40, -150, 12, 11],
+      [-29,  20, -110, 11, 12],
+      [-32,  -7, -82,  12, 12],
+      [-26, -35, -90,  11, 11]
+    );
+
+    path(
+      "body-outline",
+      "body",
+      0,
+      0,
+      bodyPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 7. Near hind leg
+    //
+    // The thigh overlaps the pelvis.
+    // The knee projects anteriorly.
+    // A shorter lower leg leads into a broad planted foot.
+    //
+    // No independent knee disc or ankle capsule.
+    // ----------------------------------------------------------
+
+    const footNearPoints = curves(
+      [-13, -49, -35, 10, 11],
+      [ 12, -53,  22, 11, 10],
+      [ 25, -36,  85,  9,  9],
+      [ 19, -17, 110,  8,  7],
+      [ 16,  -4, 145,  5,  6],
+      [  0,   1, 180,  8,  8],
+      [-25,   0, 180,  8,  7],
+      [-35,  -8, -105, 5,  5],
+      [-26, -20, -65,  6,  6],
+      [-29, -34, -85,  7,  8]
+    );
+
+    path(
+      "foot-near-outline",
+      "foot-near",
+      0,
+      0,
+      footNearPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 8. Head
+    //
+    // A large rounded cranium with a projecting blunt muzzle.
+    // The lower rear cranium overlaps the neck attachment.
+    //
+    // No eyes, nostrils, lips, teeth or separate jaw in Stage 1.
+    // The head-local coordinate system is retained for Stage 2.
+    // ----------------------------------------------------------
+
+    const headPoints = curves(
+      [-12, -55,   0,  19, 21],
+      [ 29, -45,  35,  16, 15],
+      [ 53, -18,  72,  13, 14],
+      [ 54,  12, 108,  12, 12],
+      [ 36,  34, 151,  12, 13],
+      [  6,  37, 190,  13, 12],
+      [-25,  30, 180,  12, 13],
+      [-52,  29, 195,  10, 10],
+      [-67,  16, -105,  8,  9],
+      [-67,  -2, -65,   8,  8],
+      [-49, -18, -50,   9,  9],
+      [-36, -41, -43,  11, 12]
+    );
+
+    path(
+      "head-outline",
+      "head",
+      0,
+      0,
+      headPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // ----------------------------------------------------------
+    // 9. Near forelimb
+    //
+    // The shoulder is broad enough to read as a joint.
+    // The upper arm, elbow, forearm and palm share one contour.
+    //
+    // The closed shoulder boundary is intentionally visible
+    // in this anatomical study. Its final seam treatment
+    // belongs to Stage 2.
+    // ----------------------------------------------------------
+
+    const armNearPoints = curves(
+      [ -6, -11, -30, 5, 6],
+      [  9,  -8,  62, 6, 6],
+      [ 11,   7, 103, 6, 6],
+      [  4,  19, 145, 6, 6],
+      [-12,  25, 170, 7, 6],
+      [-27,  26, 190, 6, 5],
+      [-34,  20, -105, 4, 4],
+      [-30,  13, -32,  4, 5],
+      [-17,  10, -15,  5, 5],
+      [ -9,   1, -65,  5, 5]
+    );
+
+    path(
+      "arm-near-outline",
+      "arm-near",
+      0,
+      0,
+      armNearPoints,
+      previewFill,
+      {
+        stroke: stroke(previewWidth, previewInk)
+      }
+    );
+
+    // Reuse the skeleton coordinates to keep painted contours aligned.
+    function buildFace(): void {
+  
+      const C = {
+        ink: "#293238",
+        detailInk: "#36564D",
+  
+        skinLight: "#BCE9AA",
+        skin: "#83CD99",
+        skinMid: "#69B88A",
+        skinShade: "#4B9D7D",
+        skinDeep: "#367B66",
+  
+        bellyLight: "#FFF3D2",
+        belly: "#F1DDA8",
+        bellyShade: "#D5B980",
+  
+        muzzleLight: "#E2F2C4",
+        muzzle: "#C1E5AD",
+        muzzleShade: "#93C999",
+  
+        plateLight: "#FFE0AC",
+        plate: "#F6B779",
+        plateShade: "#D58D61",
+  
+        jawLight: "#D8EDB8",
+        jawMid: "#B6DBA2",
+        jawShade: "#7EBD8D",
+  
+        sclera: "#FFFDF0",
+        scleraShade: "#DFE8CB",
+        irisLight: "#B1D58B",
+        iris: "#658F58",
+        irisShade: "#3D6345",
+        pupil: "#243638",
+  
+        blush: "#EEA58F",
+        blushLight: "#FFD0AC",
+  
+        ivory: "#FFF6DF",
+        ivoryShade: "#D9CBA9",
+  
+        highlight: "#F2FFD9",
+        white: "#FFFFFF"
+      };
+  
+      const OUTLINE = 2.4;
+      const INNER = 1.65;
+      const DETAIL = 1.05;
+  
+      // ==========================================================
+      // 1. Tail
+      //
+      // The upper surface receives light.
+      // The underside gradually darkens toward the pelvis.
+      // The original silhouette remains unchanged.
+      // ==========================================================
+  
+      path("tail-color", "tail", 0, 0,
+        tailPoints,
+        C.skin,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: 16, y: -37 },
+              end: { x: 27, y: 25 },
+              stops: [
+                { color: C.skinLight, position: 0 },
+                { color: C.skin, position: 0.35 },
+                { color: C.skinMid, position: 0.64 },
+                { color: C.skinDeep, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(OUTLINE, C.ink)
+        }
+      );
+  
+      path("tail-volume", "tail", 0, 0, curves(
+        [-18, 11,   5,  7, 11],
+        [ 13, 13,  -4, 12, 12],
+        [ 43,  1, -28, 11, 10],
+        [ 65,-17, -44,  8,  8],
+        [ 78,-37, -62,  5,  0],
+        [ 74,-16, 130,  7,  9],
+        [ 49,  9, 158, 10, 12],
+        [ 16, 22, 175, 13, 12],
+        [-18, 20,-158, 10,  7]
+      ), C.skinDeep, {
+        opacity: 0.20,
+        clipBy: "dino-tail-color"
+      });
+  
+      path("tail-rim-light", "tail", 0, 0, curves(
+        [ 22, -5,  -3, 0,  8],
+        [ 43, -9, -23, 9,  8],
+        [ 61,-22, -42, 7,  6],
+        [ 73,-37, -51, 6,  0],
+        [ 64,-24, 137, 6,  7],
+        [ 44, -6, 158, 8,  9]
+      ), C.highlight, {
+        opacity: 0.55,
+        clipBy: "dino-tail-color"
+      });
+  
+      // ==========================================================
+      // 2. Far hind leg
+      //
+      // Slightly darker than the near leg.
+      // Its upper color merges with the lower torso.
+      // ==========================================================
+  
+      path("foot-far-color", "foot-far", 0, 0,
+        footFarPoints,
+        C.skinMid,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -9, y: -45 },
+              end: { x: 17, y: 5 },
+              stops: [
+                { color: "#72B88A", position: 0 },
+                { color: "#69B18A", position: 0.42 },
+                { color: "#559E7C", position: 0.76 },
+                { color: "#43866D", position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(OUTLINE, C.ink)
+        }
+      );
+  
+      path("foot-far-sole-shadow", "foot-far", 0, 0, curves(
+        [-27,-8,   8, 0, 8],
+        [ -7,-5,   0, 9, 9],
+        [ 17,-7, -10, 7, 0],
+        [  8, 1, 170, 6, 8],
+        [-19, 1, 180, 8, 7]
+      ), C.skinDeep, {
+        opacity: 0.35,
+        clipBy: "dino-foot-far-color"
+      });
+  
+      for (let i = 0; i < 3; i++) {
+        path(
+          `foot-far-claw-${i}`,
+          "foot-far",
+          -20 + i * 12,
+          -6,
+          curves(
+            [-4, 1, -85, 2, 3],
+            [ 0,-7,   0, 2, 2],
+            [ 4, 0,  81, 3, 2],
+            [ 3, 4, 154, 2, 2],
+            [-3, 4,-145, 2, 2]
+          ),
+          C.ivory,
+          {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: -3, y: -7 },
+                end: { x: 3, y: 5 },
+                stops: [
+                  { color: C.ivory, position: 0 },
+                  { color: C.ivoryShade, position: 1 }
+                ]
+              }
+            },
+            stroke: stroke(DETAIL, C.ink)
+          }
+        );
+      }
+  
+      // ==========================================================
+      // 3. Far forelimb
+      //
+      // Drawn before the torso so the attachment is concealed.
+      // ==========================================================
+  
+      path("arm-far-color", "arm-far", 0, 0,
+        armFarPoints,
+        C.skinMid,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -13, y: -7 },
+              end: { x: 6, y: 24 },
+              stops: [
+                { color: "#91D1A0", position: 0 },
+                { color: "#71BB90", position: 0.44 },
+                { color: "#4C9475", position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(INNER, C.ink)
+        }
+      );
+  
+      for (let i = 0; i < 2; i++) {
+        path(
+          `arm-far-claw-${i}`,
+          "arm-far",
+          -23 + i * 6,
+          17 + i,
+          curves(
+            [-2.6,-1, -80, 1.5, 1.5],
+            [ 0.0,-4,   0, 1.5, 1.5],
+            [ 2.6, 0,  80, 1.5, 1.5],
+            [ 2.0, 3, 160, 1.5, 1.5],
+            [-2.0, 3,-145, 1.5, 1.5]
+          ),
+          C.ivoryShade,
+          {
+            stroke: stroke(DETAIL, C.ink)
+          }
+        );
+      }
+  
+      // ==========================================================
+      // 4. Dorsal plates
+      //
+      // Reuse all three original contours.
+      // Their buried roots remain behind the torso.
+      // ==========================================================
+  
+      const plates = [
+        ["back-plate-1", plateUpperPoints],
+        ["back-plate-2", plateMiddlePoints],
+        ["back-plate-3", plateLowerPoints]
+      ] as const;
+  
+      for (const [name, vertices] of plates) {
+        path(`${name}-color`, name, 0, 0,
+          vertices,
+          C.plate,
+          {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: -9, y: -22 },
+                end: { x: 11, y: 12 },
+                stops: [
+                  { color: C.plateLight, position: 0 },
+                  { color: "#FFC78B", position: 0.32 },
+                  { color: C.plate, position: 0.64 },
+                  { color: C.plateShade, position: 1 }
+                ]
+              }
+            },
+            stroke: stroke(OUTLINE, C.ink)
+          }
+        );
+      }
+  
+      oval("back-plate-1-glow", "back-plate-1",
+        -4, -12, 6, 15, "#FFF2CB", {
+          rotation: 25,
+          opacity: 0.65,
+          clipBy: "dino-back-plate-1-color"
+        }
+      );
+  
+      oval("back-plate-2-glow", "back-plate-2",
+        -3, -10, 5, 12, "#FFF2CB", {
+          rotation: 25,
+          opacity: 0.60,
+          clipBy: "dino-back-plate-2-color"
+        }
+      );
+  
+      oval("back-plate-3-glow", "back-plate-3",
+        -2, -7, 4, 9, "#FFF2CB", {
+          rotation: 25,
+          opacity: 0.55,
+          clipBy: "dino-back-plate-3-color"
+        }
+      );
+  
+      // ==========================================================
+      // 5. Continuous neck and torso
+      //
+      // One gradient spans the neck, chest and pelvis.
+      // No separate color band across the neck attachment.
+      // ==========================================================
+  
+      path("body-color", "body", 0, 0,
+        bodyPoints,
+        C.skin,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -28, y: -55 },
+              end: { x: 42, y: 43 },
+              stops: [
+                { color: "#ACDFA5", position: 0 },
+                { color: "#99D8A0", position: 0.24 },
+                { color: C.skin, position: 0.48 },
+                { color: C.skinMid, position: 0.75 },
+                { color: C.skinShade, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(OUTLINE, C.ink)
+        }
+      );
+  
+      // Continuous dorsal shading from neck to rump.
+  
+      path("body-volume-shadow", "body", 0, 0, curves(
+        [ -8,-59,  47,  5,  9],
+        [ 10,-34,  53, 10, 11],
+        [ 34,-12,  47, 10, 11],
+        [ 45, 15,  91, 12, 11],
+        [ 39, 36, 137,  9, 10],
+        [ 17, 45, 177, 11,  9],
+        [ -1, 38,-137,  7,  7],
+        [ 20, 26, -35,  8, 10],
+        [ 25,  6, -97,  9, 11],
+        [  8,-16,-130, 11, 11],
+        [ -7,-39,-105, 10,  9]
+      ), C.skinDeep, {
+        opacity: 0.23,
+        clipBy: "dino-body-color"
+      });
+  
+      // The cream ventral surface starts narrowly at the throat,
+      // widening into the abdomen without dividing the body.
+  
+      path("belly", "body", 0, 0, curves(
+        [-25,-48, -21,  5,  7],
+        [-14,-42,  64,  6,  8],
+        [ -7,-21,  60,  9, 10],
+        [  7, -5,  47,  9, 10],
+        [ 17, 15,  91, 10, 10],
+        [  9, 32, 139,  8,  9],
+        [ -9, 35,-167,  8,  9],
+        [-24, 23,-120,  9, 10],
+        [-29,  3, -92, 10, 11],
+        [-25,-23, -80, 10,  9]
+      ), C.belly, {
+        fill: {
+          gradient: {
+            type: "linear",
+            start: { x: -23, y: -34 },
+            end: { x: 15, y: 35 },
+            stops: [
+              { color: C.bellyLight, position: 0 },
+              { color: "#F9E9BE", position: 0.38 },
+              { color: C.belly, position: 0.72 },
+              { color: C.bellyShade, position: 1 }
+            ]
+          }
+        },
+        clipBy: "dino-body-color"
+      });
+  
+      path("belly-volume-light", "body", 0, 0, curves(
+        [-23,-29, -28, 3, 5],
+        [-16,-23,  70, 5, 7],
+        [ -9, -5,  62, 7, 8],
+        [ -4, 12,  96, 7, 7],
+        [-13, 22, 160, 6, 6],
+        [-22, 10,-107, 7, 8]
+      ), C.white, {
+        opacity: 0.20,
+        clipBy: "dino-belly"
+      });
+  
+      // Subtle transverse abdominal folds.
+      // Filled tapered curves instead of heavy dividing strokes.
+  
+      for (let i = 0; i < 3; i++) {
+        const w = 8 + i * 3;
+  
+        path(`belly-fold-${i}`, "body",
+          -13 + i * 3,
+          -8 + i * 13,
+          curves(
+            [-w,  0,  14, 0, 4],
+            [ 0,  2,   0, 5, 5],
+            [ w, -1, -23, 4, 0],
+            [ 0,  3.4,180, 5, 5]
+          ),
+          C.bellyShade,
+          {
+            opacity: 0.56,
+            clipBy: "dino-belly"
+          }
+        );
+      }
+  
+      // Small rounded scale markings follow the dorsal surface.
+  
+      const bodySpots = [
+        [ 8,-30,  7, 5, 45],
+        [24,-13, 11, 7, 38],
+        [33,  1,  8, 6, 55],
+        [30, 18, 12, 8,-22],
+        [18, 29,  7, 5,-18]
+      ];
+  
+      bodySpots.forEach(([x, y, w, h, r], i) => {
+        oval(`body-scale-${i}`, "body",
+          x, y, w, h, C.skinDeep, {
+            rotation: r,
+            opacity: 0.22,
+            clipBy: "dino-body-color"
+          }
+        );
+      });
+  
+      // ==========================================================
+      // 6. Near hind leg
+      //
+      // The thigh is rounded, the shin slightly darker.
+      // The upper volume should read independently of the belly.
+      // ==========================================================
+  
+      path("foot-near-color", "foot-near", 0, 0,
+        footNearPoints,
+        C.skin,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -17, y: -48 },
+              end: { x: 16, y: 5 },
+              stops: [
+                { color: "#BCE6AC", position: 0 },
+                { color: "#A0D9A2", position: 0.30 },
+                { color: C.skin, position: 0.56 },
+                { color: C.skinMid, position: 0.79 },
+                { color: C.skinShade, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(OUTLINE, C.ink)
+        }
+      );
+  
+      path("foot-near-thigh-shadow", "foot-near", 0, 0, curves(
+        [  8,-48,  24,  5,  8],
+        [ 23,-36,  83,  8,  8],
+        [ 18,-17, 112,  7,  6],
+        [ 15, -4, 145,  5,  6],
+        [ -3, -1, 180,  7,  6],
+        [  2,-11, -72,  5,  6],
+        [  5,-28, -95,  7,  8]
+      ), C.skinDeep, {
+        opacity: 0.24,
+        clipBy: "dino-foot-near-color"
+      });
+  
+      oval("foot-near-haunch-light", "foot-near",
+        -4, -38, 24, 15, C.highlight, {
+          rotation: -23,
+          opacity: 0.42,
+          clipBy: "dino-foot-near-color"
+        }
+      );
+  
+      oval("foot-near-haunch-glint", "foot-near",
+        -11, -41, 8, 4, C.white, {
+          rotation: -23,
+          opacity: 0.40,
+          clipBy: "dino-foot-near-color"
+        }
+      );
+  
+      // A soft knee crease, without introducing a new joint outline.
+  
+      path("foot-near-knee-fold", "foot-near",
+        -21, -24,
+        curves(
+          [-5,-2, -12, 0, 2],
+          [ 1,-1,  22, 3, 3],
+          [ 6, 3,  39, 2, 0],
+          [ 0, 1,-155, 3, 3]
+        ),
+        C.skinDeep,
+        {
+          opacity: 0.42,
+          clipBy: "dino-foot-near-color"
+        }
+      );
+  
+      path("foot-near-sole-shadow", "foot-near", 0, 0, curves(
+        [-32,-8,   8, 0,  8],
+        [-12,-5,   1, 9, 10],
+        [ 15,-7, -16, 8,  0],
+        [  3, 1, 177, 7,  9],
+        [-24, 0,-175, 8,  7]
+      ), C.skinDeep, {
+        opacity: 0.28,
+        clipBy: "dino-foot-near-color"
+      });
+  
+      for (let i = 0; i < 3; i++) {
+        path(
+          `foot-near-claw-${i}`,
+          "foot-near",
+          -25 + i * 13,
+          -6,
+          curves(
+            [-4.5, 1, -82, 2.5, 3],
+            [ 0.0,-8,   0, 2.5, 2.5],
+            [ 4.5, 0,  82, 3, 2.5],
+            [ 3.0, 4, 155, 2, 2.5],
+            [-3.0, 4,-145, 2.5, 2]
+          ),
+          C.ivory,
+          {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: -3, y: -8 },
+                end: { x: 4, y: 5 },
+                stops: [
+                  { color: "#FFFAE8", position: 0 },
+                  { color: C.ivory, position: 0.43 },
+                  { color: C.ivoryShade, position: 1 }
+                ]
+              }
+            },
+            stroke: stroke(DETAIL, C.ink)
+          }
+        );
+      }
+  
+      // ==========================================================
+      // 7. Head
+      //
+      // Preserve the Stage 1 skull exactly.
+      // The muzzle and cheeks are internal color surfaces,
+      // not separate protruding shapes.
+      // ==========================================================
+  
+      path("head-color", "head", 0, 0,
+        headPoints,
+        C.skin,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -36, y: -48 },
+              end: { x: 42, y: 36 },
+              stops: [
+                { color: "#C4E9AE", position: 0 },
+                { color: "#A7DFA4", position: 0.24 },
+                { color: C.skin, position: 0.51 },
+                { color: C.skinMid, position: 0.77 },
+                { color: C.skinShade, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(OUTLINE, C.ink)
+        }
+      );
+  
+      // Posterior cheek and cranium shading.
+      // Keep the face bright and the rear skull slightly darker.
+  
+      path("head-volume-shadow", "head", 0, 0, curves(
+        [ 22,-43,  28,  6,  9],
+        [ 44,-24,  67, 10, 11],
+        [ 51,  3,  94, 11, 10],
+        [ 39, 26, 140, 10, 11],
+        [ 14, 34, 175, 11,  9],
+        [  1, 27,-126,  6,  6],
+        [ 21, 14, -39,  8,  9],
+        [ 28, -7, -91, 10, 10],
+        [ 22,-26,-105,  8,  7]
+      ), C.skinDeep, {
+        opacity: 0.17,
+        clipBy: "dino-head-color"
+      });
+  
+      // Broad forehead light, following the curved skull surface.
+  
+      path("forehead-light", "head", 0, 0, curves(
+        [-43,-32, -52,  7,  9],
+        [-23,-47, -18,  9, 11],
+        [  4,-46,  15, 10, 10],
+        [ 24,-33,  43,  8,  6],
+        [ 11,-31, 170,  7,  9],
+        [-13,-36, 180, 10,  9],
+        [-34,-27, 150,  7,  6]
+      ), C.highlight, {
+        opacity: 0.47,
+        clipBy: "dino-head-color"
+      });
+  
+      oval("forehead-glint", "head",
+        -28, -39, 14, 5, C.white, {
+          rotation: -24,
+          opacity: 0.57
+        }
+      );
+  
+      // Muzzle color surface.
+      // The rounded cream-green region emphasizes the dinosaur's snout.
+  
+      path("muzzle", "head", 0, 0, curves(
+        [-64, -1, -58,  5,  7],
+        [-47,-12, -10,  9, 10],
+        [-24, -8,  21, 10, 10],
+        [ -8,  4,  60,  8,  8],
+        [ -6, 17, 118,  6,  7],
+        [-23, 25, 172, 10, 11],
+        [-49, 25, 180, 10,  8],
+        [-64, 16,-115,  7,  7]
+      ), C.muzzle, {
+        fill: {
+          gradient: {
+            type: "linear",
+            start: { x: -50, y: -10 },
+            end: { x: -18, y: 28 },
+            stops: [
+              { color: C.muzzleLight, position: 0 },
+              { color: C.muzzle, position: 0.52 },
+              { color: C.muzzleShade, position: 1 }
+            ]
+          }
+        },
+        clipBy: "dino-head-color"
+      });
+  
+      oval("muzzle-light", "head",
+        -49, 1, 27, 10, C.highlight, {
+          rotation: -12,
+          opacity: 0.52,
+          clipBy: "dino-muzzle"
+        }
+      );
+  
+      // ==========================================================
+      // 8. Lower jaw
+      //
+      // Preserve the external jaw pivot contract.
+      // JAW_X = 6
+      // JAW_Y = 27
+      //
+      // At Stage 2 the jaw is closed and remains within the skull.
+      // This is an internal color surface, not a second chin capsule.
+      // ==========================================================
+  
+      const JAW_X = 6;
+      const JAW_Y = 27;
+  
+      g("jaw", "head", JAW_X, JAW_Y);
+  
+      const jawPoints = curves(
+        [-68,-11,  20,  3,  6],
+        [-53, -7,   7,  7,  9],
+        [-28, -5,   0, 10,  9],
+        [-10, -7, -18,  7,  5],
+        [ -2,-12, -35,  4,  3],
+        [  5, -5,  82,  4,  5],
+        [  0, 10, 168,  7,  9],
+        [-27, 11, 180, 11, 11],
+        [-51,  6,-165, 10,  8],
+        [-66, -1,-125,  6,  5]
+      );
+  
+      path("jaw-outline", "jaw", 0, 0,
+        jawPoints,
+        C.jawMid,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -43, y: -10 },
+              end: { x: -24, y: 13 },
+              stops: [
+                { color: C.jawLight, position: 0 },
+                { color: C.jawMid, position: 0.48 },
+                { color: C.jawShade, position: 1 }
+              ]
+            }
+          },
+          clipBy: "dino-head-color"
+        }
+      );
+  
+      // Subtle convex highlight inside the closed lower jaw.
+  
+      path("jaw-light", "jaw", 0, 0, curves(
+        [-60,-3, -15,  2,  6],
+        [-43,-2,   3,  7,  8],
+        [-23,-1,  -8,  7,  6],
+        [-15, 2, 100,  3,  4],
+        [-32, 6, 178,  8,  8],
+        [-51, 3,-163,  7,  5]
+      ), "#E7F1C8", {
+        opacity: 0.48,
+        clipBy: "dino-jaw-outline"
+      });
+  
+      // ==========================================================
+      // 9. Closed mouth and smile corner
+      //
+      // A single tapered filled curve defines the mouth.
+      // No redundant upper/lower outline is painted across it.
+      // ==========================================================
+  
+      path("rest-smile", "head", 0, 0, curves(
+        [-62,16,  20,  0,  6],
+        [-47,20,   7,  7,  9],
+        [-22,22,   0, 10,  9],
+        [ -4,20, -18,  7,  5],
+        [  4,15, -35,  4,  0],
+        [ -4,21.6,162, 5,  7],
+        [-22,24, 180,  9, 10],
+        [-47,21.6,-173,9,  7]
+      ), C.detailInk, {
+        clipBy: "dino-head-color"
+      });
+  
+      path("mouth-corner-shadow", "head",
+        3, 15,
+        curves(
+          [-4,-5,  17, 0, 2.5],
+          [ 0,-3,  46, 2.5, 3],
+          [ 3, 1,  91, 2.5, 2.5],
+          [ 2, 5, 128, 2, 0],
+          [ 0, 1,-110, 2, 2],
+          [-2,-2,-145, 2, 2]
+        ),
+        C.skinDeep
+      );
+  
+      path("mouth-corner-light", "head",
+        4, 14,
+        curves(
+          [-3,-5,  17, 0, 2],
+          [ 2,-3,  51, 2, 2],
+          [ 5, 2,  82, 2, 0],
+          [ 1,-2,-132, 2, 2]
+        ),
+        C.muzzleLight,
+        {
+          opacity: 0.57
+        }
+      );
+  
+      // One small rounded tooth, attached directly to the upper lip.
+  
+      g("upper-tooth-main", "head", -36, 21);
+  
+      path("upper-tooth-main-shape",
+        "upper-tooth-main",
+        0, 0,
+        curves(
+          [-4.5,-1.5, -12, 2, 2.5],
+          [ 4.5,-1.5,  18, 2.5, 2],
+          [ 4.0, 2.5, 112, 2, 2],
+          [ 0.0, 7.0, 180, 2, 2],
+          [-4.0, 2.5,-105, 2, 2]
+        ),
+        C.ivory,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -3, y: -2 },
+              end: { x: 3, y: 7 },
+              stops: [
+                { color: C.ivory, position: 0 },
+                { color: C.ivoryShade, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(DETAIL, C.ink)
+        }
+      );
+  
+      // ==========================================================
+      // 10. Nostrils
+      //
+      // Two differently sized nostrils establish three-quarter depth.
+      // ==========================================================
+  
+      oval("nostril-far", "head",
+        -59, 7, 5, 7, C.skinDeep, {
+          rotation: -28
+        }
+      );
+  
+      oval("nostril-near", "head",
+        -44, 8, 7.5, 9, C.ink, {
+          rotation: -23
+        }
+      );
+  
+      oval("nostril-near-light", "head",
+        -45, 5.5, 2.5, 2.2, C.muzzleLight, {
+          opacity: 0.65
+        }
+      );
+  
+      // ==========================================================
+      // 11. Eyes
+      //
+      // The eyes remain rigid and fully open.
+      // Separate groups prepare for later eyelid and gaze animation.
+      // No animation is generated here.
+      // ==========================================================
+  
+      g("eye-far", "head", -34, -13);
+      g("eye-near", "head", 13, -11);
+  
+      for (const near of [false, true]) {
+        const name = near ? "eye-near" : "eye-far";
+  
+        const w = near ? 30 : 23;
+        const h = near ? 38 : 31;
+  
+        const rx = w * 0.5;
+        const ry = h * 0.5;
+  
+        // Soft orbital surface behind the eye.
+  
+        oval(`${name}-socket`, name,
+          0, 1, w + 5, h + 5,
+          C.skinDeep,
+          {
+            opacity: 0.17
+          }
+        );
+  
+        // Full-sized eyeball.
+  
+        oval(`${name}-sclera`, name,
+          0, 0, w, h, C.sclera, {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: -rx * 0.5, y: -ry },
+                end: { x: rx * 0.6, y: ry },
+                stops: [
+                  { color: C.white, position: 0 },
+                  { color: C.sclera, position: 0.48 },
+                  { color: C.scleraShade, position: 1 }
+                ]
+              }
+            },
+            stroke: stroke(INNER, C.ink)
+          }
+        );
+  
+        g(`${name}-gaze`, name,
+          near ? -4 : -3,
+          1.5
+        );
+  
+        const irisW = near ? 19 : 15;
+        const irisH = near ? 27 : 22;
+  
+        oval(`${name}-iris`, `${name}-gaze`,
+          0, 0, irisW, irisH, C.iris, {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: 0, y: -irisH * 0.5 },
+                end: { x: 0, y: irisH * 0.5 },
+                stops: [
+                  { color: C.irisShade, position: 0 },
+                  { color: C.iris, position: 0.44 },
+                  { color: C.irisLight, position: 1 }
+                ]
+              }
+            },
+            clipBy: `dino-${name}-sclera`
+          }
+        );
+  
+        oval(`${name}-iris-inner`, `${name}-gaze`,
+          0, 2,
+          irisW * 0.80,
+          irisH * 0.82,
+          C.irisLight,
+          {
+            opacity: 0.25,
+            clipBy: `dino-${name}-iris`
+          }
+        );
+  
+        oval(`${name}-pupil`, `${name}-gaze`,
+          -1, -1,
+          irisW * 0.62,
+          irisH * 0.75,
+          C.pupil,
+          {
+            clipBy: `dino-${name}-sclera`
+          }
+        );
+  
+        // Main catchlight follows the common upper-left light source.
+  
+        oval(`${name}-shine-large`, `${name}-gaze`,
+          -3.5, -7,
+          near ? 6.5 : 5.2,
+          near ? 8 : 6.2,
+          C.white,
+          {
+            clipBy: `dino-${name}-iris`
+          }
+        );
+  
+        oval(`${name}-shine-small`, `${name}-gaze`,
+          3, 6,
+          2.6, 2.6,
+          C.white,
+          {
+            opacity: 0.90,
+            clipBy: `dino-${name}-iris`
+          }
+        );
+  
+        // Reflected light in the lower iris.
+  
+        path(`${name}-iris-reflection`, `${name}-gaze`,
+          0, irisH * 0.30,
+          curves(
+            [-irisW * 0.24, 0,  35, 0, 2.5],
+            [ 0,            2,   0, 3, 3],
+            [ irisW * 0.24, 0, -35, 2.5, 0],
+            [ 0,            3, 180, 3, 3]
+          ),
+          C.irisLight,
+          {
+            opacity: 0.76,
+            clipBy: `dino-${name}-iris`
+          }
+        );
+  
+        // The upper eyelid is a distinct skin surface.
+        // Its thickness is greatest near the upper center
+        // and tapers toward both eye corners.
+  
+        path(`${name}-upper-lid`, name,
+          0, 0,
+          curves(
+            [-rx * 0.91,-ry * 0.36,-67, 0, 4],
+            [-rx * 0.63,-ry * 0.86,-39, 4, 5],
+            [ 0,        -ry,         0, 5, 5],
+            [ rx * 0.63,-ry * 0.86, 39, 5, 4],
+            [ rx * 0.91,-ry * 0.36, 67, 4, 0],
+            [ rx * 0.58,-ry * 0.76,-140,4, 4],
+            [ 0,        -ry * 0.87,180, 5, 5],
+            [-rx * 0.58,-ry * 0.76,140, 4, 4]
+          ),
+          C.skinMid,
+          {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: 0, y: -ry },
+                end: { x: 0, y: -ry * 0.36 },
+                stops: [
+                  { color: C.skinLight, position: 0 },
+                  { color: C.skinMid, position: 1 }
+                ]
+              }
+            }
+          }
+        );
+  
+        // Tapered upper eyelid rim.
+  
+        path(`${name}-lid-rim`, name,
+          0, 0,
+          curves(
+            [-rx * 0.89,-ry * 0.42,-60, 0, 3],
+            [-rx * 0.53,-ry * 0.80,-31, 4, 5],
+            [ 0,        -ry * 0.91,  0, 5, 5],
+            [ rx * 0.53,-ry * 0.80, 31, 5, 4],
+            [ rx * 0.89,-ry * 0.42, 60, 3, 0],
+            [ rx * 0.50,-ry * 0.73,-145,4,4],
+            [ 0,        -ry * 0.84,180, 5,5],
+            [-rx * 0.50,-ry * 0.73,145, 4,4]
+          ),
+          C.detailInk
+        );
+      }
+  
+      // ==========================================================
+      // 12. Brows
+      //
+      // Slightly raised inner ends give an attentive, gentle expression.
+      // ==========================================================
+  
+      g("brow-far", "head", -34, -34);
+      g("brow-near", "head", 13, -37);
+  
+      for (const near of [false, true]) {
+        const name = near ? "brow-near" : "brow-far";
+        const w = near ? 11 : 8;
+  
+        path(`${name}-shape`, name,
+          0, 0,
+          curves(
+            [-w, 2, -37, 0, 3],
+            [ 0,-3,   0, 4, 4],
+            [ w, 1,  36, 3, 0],
+            [ 0, 0, 180, 4, 4]
+          ),
+          C.skinDeep
+        );
+      }
+  
+      // ==========================================================
+      // 13. Cheeks and head markings
+      //
+      // Keep blush restrained so the skin color remains dominant.
+      // ==========================================================
+  
+      oval("cheek-near-soft", "head",
+        32, 16, 22, 14, C.blush, {
+          rotation: -18,
+          opacity: 0.34,
+          clipBy: "dino-head-color"
+        }
+      );
+  
+      oval("cheek-near-core", "head",
+        31, 16, 14, 8, C.blush, {
+          rotation: -18,
+          opacity: 0.52
+        }
+      );
+  
+      oval("cheek-near-light", "head",
+        27, 13, 7, 3.5, C.blushLight, {
+          rotation: -18,
+          opacity: 0.73
+        }
+      );
+  
+      oval("cheek-far", "head",
+        -57, 14, 11, 5.5, C.blush, {
+          rotation: 10,
+          opacity: 0.47,
+          clipBy: "dino-head-color"
+        }
+      );
+  
+      const headSpots = [
+        [29,-32, 10, 7, 30],
+        [40,-21,  9, 6, 47],
+        [44, -9,  6, 5, 58],
+        [24,-42,  6, 4,-12]
+      ];
+  
+      headSpots.forEach(([x, y, w, h, r], i) => {
+        oval(`head-scale-${i}`, "head",
+          x, y, w, h, C.skinDeep, {
+            rotation: r,
+            opacity: 0.20,
+            clipBy: "dino-head-color"
+          }
+        );
+      });
+  
+      const freckles = [
+        [26, 14, 2.0],
+        [32, 18, 1.8],
+        [37, 13, 2.2],
+        [-58, 12, 1.6],
+        [-52, 15, 1.8]
+      ];
+  
+      freckles.forEach(([x, y, size], i) => {
+        oval(`freckle-${i}`, "head",
+          x, y, size, size, C.skinDeep, {
+            opacity: 0.43,
+            clipBy: "dino-head-color"
+          }
+        );
+      });
+  
+      // ==========================================================
+      // 14. Near forelimb
+      //
+      // The shoulder uses the torso's skin colors.
+      // A brighter upper-arm plane and darker underside
+      // describe the elbow and forearm without alpha blending.
+      // ==========================================================
+  
+      path("arm-near-color", "arm-near", 0, 0,
+        armNearPoints,
+        C.skin,
+        {
+          fill: {
+            gradient: {
+              type: "linear",
+              start: { x: -7, y: -10 },
+              end: { x: 6, y: 24 },
+              stops: [
+                { color: "#A1D7A2", position: 0 },
+                { color: "#93D39F", position: 0.30 },
+                { color: C.skin, position: 0.58 },
+                { color: C.skinShade, position: 1 }
+              ]
+            }
+          },
+          stroke: stroke(INNER, C.ink)
+        }
+      );
+  
+      // Continuous underside of upper arm, elbow and forearm.
+  
+      path("arm-near-volume-shadow", "arm-near", 0, 0, curves(
+        [  5, -6,  45,  3,  4],
+        [ 10,  6, 103,  5,  5],
+        [  3, 18, 145,  5,  6],
+        [-13, 24, 170,  6,  6],
+        [-27, 25, 190,  5,  4],
+        [-31, 21,-123,  3,  3],
+        [-19, 19,  -5,  5,  5],
+        [ -5, 12, -44,  5,  5],
+        [  1,  2, -76,  4,  4]
+      ), C.skinDeep, {
+        opacity: 0.24,
+        clipBy: "dino-arm-near-color"
+      });
+  
+      oval("arm-near-shoulder-light", "arm-near",
+        -2, -1, 12, 17, C.highlight, {
+          rotation: 19,
+          opacity: 0.37,
+          clipBy: "dino-arm-near-color"
+        }
+      );
+  
+      path("arm-near-forearm-light", "arm-near",
+        0, 0,
+        curves(
+          [ -8,12, -24, 3, 4],
+          [-19,15, 168, 4, 4],
+          [-29,17, 160, 4, 3],
+          [-28,20,  35, 3, 4],
+          [-15,19, -15, 5, 5],
+          [ -6,15, -60, 3, 3]
+        ),
+        C.skinLight,
+        {
+          opacity: 0.62,
+          clipBy: "dino-arm-near-color"
+        }
+      );
+  
+      for (let i = 0; i < 2; i++) {
+        path(
+          `arm-near-claw-${i}`,
+          "arm-near",
+          -29 + i * 7,
+          23 + i * 0.5,
+          curves(
+            [-3,-1, -82, 1.5, 2],
+            [ 0,-5,   0, 2, 2],
+            [ 3, 0,  80, 2, 1.5],
+            [ 2, 4, 155, 1.5, 1.5],
+            [-2, 3,-145, 1.5, 1.5]
+          ),
+          C.ivory,
+          {
+            fill: {
+              gradient: {
+                type: "linear",
+                start: { x: -2, y: -5 },
+                end: { x: 2, y: 4 },
+                stops: [
+                  { color: C.ivory, position: 0 },
+                  { color: C.ivoryShade, position: 1 }
+                ]
+              }
+            },
+            stroke: stroke(DETAIL, C.ink)
+          }
+        );
+      }
+  
+    }
+    // Keep the anatomical point arrays in the closure.
+    return buildFace;
+  }
+
+
   const C = {
     ink: theme === "dark" ? "#193535" : "#263D3B",
     skinLight: "#BCE8A5",
@@ -498,8 +1956,10 @@ export function buildChar(
 
   // Animation infrastructure.
 
-  const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
-  const duration = clamp(Math.round(END / safeSpeed), 240, 300);
+  // The fixed timeline preserves the authored motion timing.
+  // Retain speed solely for external API compatibility.
+  void speed;
+  const duration = END;
 
   const frame = (f: number) =>
     clamp(Math.round(f / END * duration), 0, duration);
@@ -558,6 +2018,328 @@ export function buildChar(
     trackMap.set(k, track);
   }
 
+  function buildMotion(): void {
+    // Detach shared point arrays before animatePath mutates them.
+    // Equal handle lengths must not serialize as mirrored vertices.
+    const preparePath = (name: string): Point[] => {
+      const shape = localShapes.get(id(name));
+      if (!shape?.points) {
+        throw new Error(`dino: missing animated path '${name}'`);
+      }
+      const base = shape.points.map(p =>
+        asymmetric(clonePoint(p), true)
+      );
+      shape.points = base.map(clonePoint);
+      return base;
+    };
+    // Transform cubic tangents with the same spatial field as vertices.
+    // Moving only vertex positions would introduce curvature discontinuities.
+    const warpPath = (
+      name: string,
+      field: (x: number, y: number, f: number) => Vec,
+      step = 2
+    ): void => {
+      const base = preparePath(name);
+      animatePath(name, base, (p, _i, f) => {
+        if (f === 0 || f === END) {
+          return clonePoint(p);
+        }
+        const cubic = p.cubic!;
+        const q = field(p.x, p.y, f);
+        const angle = cubic.rotation * DEG;
+        const tx = Math.cos(angle);
+        const ty = Math.sin(angle);
+        const delta = 0.125;
+        const before = field(
+          p.x - tx * delta,
+          p.y - ty * delta,
+          f
+        );
+        const after = field(
+          p.x + tx * delta,
+          p.y + ty * delta,
+          f
+        );
+        const vx = (after.x - before.x) / (2 * delta);
+        const vy = (after.y - before.y) / (2 * delta);
+        const tangentScale = Math.hypot(vx, vy);
+        const rotation = unwrapAngle(
+          Math.atan2(vy, vx) / DEG,
+          cubic.rotation
+        );
+        const [di, dout] = distances(p);
+        return curve(
+          q.x,
+          q.y,
+          rotation,
+          di * tangentScale,
+          dout * tangentScale
+        );
+      }, step);
+    };
+    // Tail: preserve the pelvis attachment and delay distal motion.
+    // Keep x fixed because the tail tip is close to the artboard edge.
+    const tailField = (
+      x: number,
+      y: number,
+      f: number
+    ): Vec => {
+      if (f === 0 || f === END || x <= 8) {
+        return { x, y };
+      }
+      const t = f / END;
+      const u = clamp((x - 8) / 75, 0, 1);
+      const envelope = Math.sin(Math.PI * t) ** 2;
+      const phase = TAU * 2 * t - u * 1.35;
+      const amplitude = 7.5 * u * u;
+      const dy = amplitude * envelope * Math.sin(phase);
+      return {
+        x,
+        y: y + dy
+      };
+    };
+    // Both exterior paths must deform identically to prevent white seams.
+    const tailPaths = [
+      "tail-main",
+      "tail-color",
+      "tail-volume",
+      "tail-rim-light"
+    ];
+    for (const name of tailPaths) {
+      warpPath(name, tailField, 3);
+    }
+    // Foot lift: the supporting far leg remains stationary.
+    // Sole and claw anchors stay fixed in the moving foot's local space.
+    const floor = 96;
+    const footLift: Key[] = [
+      [0, floor],
+      [42, floor],
+      [50, floor, LIFT],
+      [64, floor - 6.5, SOFT],
+      [72, floor - 9, SOFT],
+      [75, floor - 8.8, FALL],
+      [84, floor, SETTLE],
+      [96, floor],
+      [END, floor]
+    ];
+    tr("foot-near", "y", footLift);
+    const liftAt = (f: number): number =>
+      floor - sampleKeys(footLift, f);
+    // Counter-translate the proximal thigh to retain pelvic overlap.
+    // Distal geometry remains unchanged so the claws follow the sole.
+    const legField = (
+      x: number,
+      y: number,
+      f: number
+    ): Vec => {
+      const h = liftAt(f);
+      if (h === 0 || y >= -14) {
+        return { x, y };
+      }
+      const u = clamp((-y - 14) / 36, 0, 1);
+      const proximal = u * u * (3 - 2 * u);
+      const kneeWeight = 4 * proximal * (1 - proximal);
+      return {
+        x: x - h * 0.13 * kneeWeight,
+        y: y + h * 0.88 * proximal
+      };
+    };
+    for (const name of [
+      "foot-near-outline",
+      "foot-near-color",
+      "foot-near-thigh-shadow"
+    ]) {
+      warpPath(name, legField, 1);
+    }
+    // Read existing attachment coordinates instead of duplicating them.
+    for (const name of [
+      "foot-near-haunch-light",
+      "foot-near-haunch-glint",
+      "foot-near-knee-fold"
+    ]) {
+      const shape = localShapes.get(id(name));
+      if (!shape) {
+        throw new Error(`dino: missing leg detail '${name}'`);
+      }
+      const x = shape.x ?? 0;
+      const y = shape.y ?? 0;
+      sampled(
+        name,
+        "x",
+        f => legField(x, y, f).x,
+        1
+      );
+      sampled(
+        name,
+        "y",
+        f => legField(x, y, f).y,
+        1
+      );
+    }
+    // Breathing is applied to the body group so its painted surfaces,
+    // clipping paths and dorsal plates inherit the same transform.
+    tr("body", "scaleY", [
+      [0, 1],
+      [36, 1.008, SOFT],
+      [72, 1.012, SOFT],
+      [108, 1.004, SOFT],
+      [144, 1, SOFT],
+      [180, 0.994, SOFT],
+      [216, 0.988, SOFT],
+      [252, 0.995, SOFT],
+      [END, 1]
+    ]);
+    // Blink: deform the eyelids instead of compressing the eyeballs.
+    const blinkKeys: Key[] = [
+      [0, 0],
+      [136, 0, CLOSE],
+      [142, 1, "hold"],
+      [145, 1, OPEN],
+      [155, 0, SOFT],
+      [END, 0]
+    ];
+    for (const near of [false, true]) {
+      const name = near ? "eye-near" : "eye-far";
+      const w = near ? 30 : 23;
+      const h = near ? 38 : 31;
+      const rx = w * 0.5;
+      const ry = h * 0.5;
+      const delay = near ? 0 : 1;
+      const closureAt = (f: number): number =>
+        sampleKeys(blinkKeys, Math.max(0, f - delay));
+      // Cover the sclera stroke without adding another eyelid shape.
+      // Preserve the existing eight-vertex topology.
+      const coverRx = rx + 1.35;
+      const coverRy = ry + 1.35;
+      const handleFactor = (4 / 3) * Math.tan(Math.PI / 16);
+      const closedCover: Point[] = Array.from(
+        { length: 8 },
+        (_, i) => {
+          const a = Math.PI + i * Math.PI / 4;
+          const x = coverRx * Math.cos(a);
+          const y = coverRy * Math.sin(a);
+          const dx = -coverRx * Math.sin(a);
+          const dy = coverRy * Math.cos(a);
+          const rotation = Math.atan2(dy, dx) / DEG;
+          const distance = handleFactor * Math.hypot(dx, dy);
+          return curve(
+            x,
+            y,
+            rotation,
+            distance,
+            distance
+          );
+        }
+      );
+      // A filled ribbon retains tapered corners during full closure.
+      const closedRim = curves(
+        [
+          -rx * 0.96,
+           ry * 0.12,
+           55,
+           0,
+           rx * 0.17
+        ],
+        [
+          -rx * 0.55,
+           ry * 0.61,
+           33,
+           rx * 0.17,
+           rx * 0.21
+        ],
+        [
+           0,
+           ry * 0.81,
+           0,
+           rx * 0.24,
+           rx * 0.24
+        ],
+        [
+           rx * 0.55,
+           ry * 0.61,
+          -33,
+           rx * 0.21,
+           rx * 0.17
+        ],
+        [
+           rx * 0.96,
+           ry * 0.12,
+          -55,
+           rx * 0.17,
+           0
+        ],
+        [
+           rx * 0.54,
+           ry * 0.67,
+           145,
+           rx * 0.17,
+           rx * 0.21
+        ],
+        [
+           0,
+           ry * 0.88,
+           180,
+           rx * 0.24,
+           rx * 0.24
+        ],
+        [
+          -rx * 0.54,
+           ry * 0.67,
+          -145,
+           rx * 0.21,
+           rx * 0.17
+        ]
+      );
+      const morphLid = (
+        shapeName: string,
+        closedPoints: Point[]
+      ): void => {
+        const base = preparePath(shapeName);
+        if (base.length !== closedPoints.length) {
+          throw new Error(
+            `dino: eyelid topology mismatch '${shapeName}'`
+          );
+        }
+        animatePath(shapeName, base, (p, i, f) => {
+          const c = closureAt(f);
+          if (c === 0) {
+            return clonePoint(p);
+          }
+          const q = closedPoints[i];
+          const a = p.cubic!;
+          const b = q.cubic!;
+          const [ai, ao] = distances(p);
+          const [bi, bo] = distances(q);
+          const endRotation = unwrapAngle(
+            b.rotation,
+            a.rotation
+          );
+          return curve(
+            lerp(p.x, q.x, c),
+            lerp(p.y, q.y, c),
+            lerp(a.rotation, endRotation, c),
+            lerp(ai, bi, c),
+            lerp(ao, bo, c)
+          );
+        }, 1);
+      };
+      morphLid(`${name}-upper-lid`, closedCover);
+      morphLid(`${name}-lid-rim`, closedRim);
+    }
+    // Move the skull pivot without disturbing the planted feet
+    // or introducing an additional rotation at the neck joint.
+    tr("head-pivot", "x", [
+      [0, -4],
+      [36, -4.5, SOFT],
+      [72, -5.5, SOFT],
+      [108, -4.6, SOFT],
+      [144, -4, SOFT],
+      [180, -3.3, SOFT],
+      [216, -2.5, SOFT],
+      [252, -3.4, SOFT],
+      [END, -4]
+    ]);
+  }
   function tr(name: string, property: NodeProperty, keys: Key[]): void {
     const target = id(name);
     const node = localGroups.get(target) ?? localShapes.get(target);
@@ -643,10 +2425,9 @@ export function buildChar(
     });
   }
 
-  // Performance timing.
-  //
-  // Small resting jaw movements preserve a living mouth.
-  // Sleepy anticipation begins before the main opening.
+  // Isolate the unused construction routine so its overlapping IDs
+  // cannot enter the active scene. Retain it for source compatibility.
+  function buildLegacy(): void {
 
   const jawAngle: Key[] = [
     [0, 0],
@@ -750,12 +2531,15 @@ export function buildChar(
   g("foot-near", "actor", -14, 96);
   g("upper", "actor", 0, 57);
 
-  g("arm-far", "upper", -31, -37);
+  g("arm-far", "upper", -22, -27, {
+    scaleX: 0.76,
+    scaleY: 0.82
+  });
   g("body", "upper", 12, 10);
   g("back-plates", "body");
 
   g("head-pivot", "upper", -8, -65);
-  g("head", "head-pivot", -15, -10);
+  g("head", "head-pivot", -22, -14);
   g("crest", "head");
 
   g("mouth", "head");
@@ -771,7 +2555,7 @@ export function buildChar(
   g("eye-near", "head", 10, -17);
   g("brow-far", "head", -46, -40);
   g("brow-near", "head", 10, -43);
-  g("arm-near", "upper", -6, -38);
+  g("arm-near", "upper", 1, -38);
 
   // Ground shadows.
 
@@ -802,19 +2586,19 @@ export function buildChar(
   // Tail.
 
   const tailPoints = points(
-    [-27, -18, -24, 14],
-    [3, -14, 8, 14],
-    [29, -11, -5, 12],
-    [51, -19, -35, 11],
-    [65, -37, -65, 9],
-    [69, -53, -88, 6],
-    [76, -56, 26, 5],
-    [83, -40, 85, 9],
-    [77, -15, 121, 11],
-    [57, 8, 151, 14],
-    [29, 20, 169, 15],
-    [-3, 26, 180, 15],
-    [-28, 14, -130, 12]
+    [-30, -23, -20, 14],
+    [3, -15, 8, 13],
+    [29, -7, 0, 12],
+    [51, -12, -26, 11],
+    [65, -28, -49, 9],
+    [72, -46, -66, 6],
+    [79, -49, 20, 4],
+    [85, -36, 88, 8],
+    [79, -12, 125, 10],
+    [59, 8, 151, 12],
+    [29, 18, 169, 15],
+    [-3, 25, 180, 15],
+    [-34, 15, -131, 12]
   );
 
   path("tail-main", "tail", 0, 0, tailPoints, C.skin, {
@@ -823,16 +2607,16 @@ export function buildChar(
   });
 
   const tailShadePoints = points(
-    [-13, 13, 5, 9],
-    [14, 12, -6, 12],
-    [41, 3, -25, 10],
-    [59, -13, -49, 9],
-    [70, -32, -73, 7],
-    [75, -30, 78, 5],
-    [67, -8, 127, 10],
-    [47, 10, 151, 10],
-    [20, 18, 172, 11],
-    [-10, 20, -170, 8]
+    [-20, 12, 9, 11],
+    [12, 15, -3, 13],
+    [40, 7, -20, 10],
+    [59, -6, -42, 9],
+    [73, -25, -66, 7],
+    [79, -32, 76, 4],
+    [73, -8, 125, 8],
+    [50, 10, 153, 11],
+    [20, 20, 173, 12],
+    [-16, 20, -166, 9]
   );
 
   path("tail-form-shadow", "tail", 0, 0, tailShadePoints, C.skinDeep, {
@@ -841,10 +2625,10 @@ export function buildChar(
   });
 
   const tailLightPoints = [
-    curve(24, -2, -3, 0, 8),
-    smooth(41, -8, -27, 8),
-    smooth(55, -19, -51, 7),
-    curve(65, -35, -73, 6, 0)
+    curve(24, 1, 3, 0, 8),
+    smooth(43, -2, -21, 8),
+    smooth(59, -12, -40, 7),
+    curve(72, -30, -62, 7, 0)
   ];
 
   line("tail-highlight", "tail", 0, 0, tailLightPoints, C.light, 2.6, {
@@ -883,7 +2667,7 @@ export function buildChar(
     });
   }
 
-  plate("tail-plate", "tail", 12, -14, 21, 18, 20);
+  plate("tail-plate", "tail", 42, -10, 16, 13, 28);
 
   // Feet and arms.
 
@@ -891,18 +2675,20 @@ export function buildChar(
     const base = near ? C.skin : C.skinMid;
     const dark = near ? C.skinShade : C.skinDeep;
 
-    path(`${parent}-outline`, parent, 0, 0, points(
-      [-17, -57, -43, 10],
-      [7, -63, 9, 13],
-      [24, -47, 73, 11],
-      [24, -22, 101, 11],
-      [12, -3, 156, 9],
-      [-10, 0, 180, 9],
-      [-27, -1, -174, 7],
-      [-36, -10, -103, 6],
-      [-32, -22, -44, 6],
-      [-22, -34, -65, 8]
-    ), base, {
+    // Same sole and claw anchors; different near/far thigh volumes.
+    const legPoints = curves(
+      [-20, -51, -49, 8, 10],
+      [near ? 4 : 10, -65, 5, 11, 12],
+      [near ? 26 : 31, -48, 78, 10, 11],
+      [near ? 14 : 17, -25, 99, 8, 7],
+      [near ? 13 : 20, -4, 154, 7, 8],
+      [-10, 0, 180, 9, 9],
+      [-27, -1, -174, 7, 7],
+      [-36, -10, -103, 6, 6],
+      [-22, -24, -90, 6, 6],
+      [-28, -36, -90, 7, 8]
+    );
+    path(`${parent}-outline`, parent, 0, 0, legPoints, base, {
       fill: shaded(near ? C.skinLight : C.skin, dark, 69, 81, base),
       stroke: stroke()
     });
@@ -915,7 +2701,19 @@ export function buildChar(
       [-8, -3, 180, 10],
       [-29, -5, -145, 5]
     ), C.skinDeep, {
-      opacity: 0.23
+      opacity: 0.23,
+      clipBy: id(`${parent}-outline`)
+    });
+
+    // A shallow crease describes the knee without a separate kneecap.
+    path(`${parent}-knee-fold`, parent, -17, -30, curves(
+      [-9, -2, -28, 0, 4],
+      [0, -3, 13, 4, 4],
+      [8, 1, 35, 4, 0],
+      [0, -1.2, -167, 4, 4]
+    ), C.skinDeep, {
+      opacity: near ? 0.34 : 0.38,
+      clipBy: id(`${parent}-outline`)
     });
 
     oval(`${parent}-haunch-light`, parent, -1, -43, 25, 13, C.light, {
@@ -955,39 +2753,99 @@ export function buildChar(
   }
 
   function makeArm(parent: string, near: boolean): void {
-    path(`${parent}-outline`, parent, 0, 0, points(
-      [-8, -13, -36, 6],
-      [7, -12, 40, 7],
-      [14, 2, 99, 7],
-      [6, 16, 143, 7],
-      [-9, 23, 170, 7],
-      [-18, 17, -100, 5],
-      [-16, 7, -64, 5]
-    ), C.skin, {
-      fill: shaded(
-        near ? C.skinLight : C.skinMid,
-        near ? C.skinShade : C.skinDeep,
-        37, 41, C.skin
-      ),
-      stroke: stroke(INNER)
+    // Shoulder, upper arm, elbow, forearm, wrist and palm.
+    // Keep a broad proximal overlap and a shallower elbow bend.
+    const armPoints = curves(
+      [-9, -7, -50, 4, 6],
+      [7, -8, 42, 6, 5],
+      [12, 5, 96, 5, 6],
+      [6, 17, 137, 6, 6],
+      [-6, 22, 175, 6, 7],
+      [-20, 21, -170, 6, 6],
+      [-34, 18, -145, 5, 4],
+      [-38, 12, -87, 4, 3],
+      [-32, 8, 0, 4, 5],
+      [-20, 9, -4, 5, 5],
+      [-12, 5, -44, 4, 4],
+      [-10, -1, -85, 3, 3]
+    );
+    // The near arm has no closed stroke across its shoulder.
+    // The far arm keeps a full outline behind the chest.
+    path(`${parent}-outline`, parent, 0, 0, armPoints, C.skin, {
+      fill: {
+        // ARGB at the shoulder reveals the actual chest underneath.
+        gradient: near
+          ? linear(4, -9, -13, 18, [
+              ["#0085CE99", 0],
+              ["#4085CE99", 0.23],
+              ["#D984CA95", 0.53],
+              ["#94D39D", 0.76],
+              ["#68B58B", 1]
+            ])
+          : linear(-32, 2, 9, 24, [
+              ["#8DCB98", 0],
+              ["#70B78D", 0.33],
+              ["#5AA487", 0.66],
+              ["#377D68", 1]
+            ])
+      },
+      ...(near ? {} : { stroke: stroke(INNER) })
     });
-
-    oval(`${parent}-light`, parent, 0, -4, 12, 16, C.light, {
-      opacity: near ? 0.31 : 0.13,
-      rotation: 22
+    // Trace only the visible limb perimeter.
+    // Both endpoints are inside the chest, not on its silhouette.
+    if (near) {
+      // Filled variable-width ribbon: the shoulder ends taper to zero.
+      const edge = armPoints.slice(1, 11);
+      const halfWidths = [0.03, 0.48, 0.84, 0.95, 0.95, 0.95, 0.90, 0.82, 0.48, 0.03];
+      const offsetEdge = (p: Point, i: number, side: 1 | -1): Point => {
+        const angle = p.cubic!.rotation;
+        const normal = (angle + 90) * DEG;
+        const w = halfWidths[i] * side;
+        const [di, dout] = distances(p);
+        const incoming = side === 1 ? di : dout;
+        const outgoing = side === 1 ? dout : di;
+        const first = side === 1 ? i === 0 : i === edge.length - 1;
+        const last = side === 1 ? i === edge.length - 1 : i === 0;
+        return curve(
+          p.x + Math.cos(normal) * w,
+          p.y + Math.sin(normal) * w,
+          angle + (side === -1 ? 180 : 0),
+          first ? 0 : incoming,
+          last ? 0 : outgoing
+        );
+      };
+      path(`${parent}-contour`, parent, 0, 0, [
+        ...edge.map((p, i) => offsetEdge(p, i, 1)),
+        ...edge.map((p, i) => offsetEdge(p, i, -1)).reverse()
+      ], C.ink);
+    }
+    // A narrow longitudinal highlight describes the upper arm.
+    oval(`${parent}-light`, parent, -4, 11, 11, 13, C.light, {
+      opacity: near ? 0.15 : 0.12,
+      rotation: 28,
+      clipBy: id(`${parent}-outline`)
     });
-
+    // The claws belong to the projected palm, not the shoulder.
     for (let i = 0; i < 2; i++) {
-      path(`${parent}-claw-${i}`, parent, -12 + i * 7, 17 + i, points(
-        [-3, 0, -83, 2],
-        [0, -5, 0, 2],
-        [3, 0, 80, 2],
-        [3, 5, 170, 2],
-        [-3, 5, -100, 2]
-      ), C.ivory, {
-        fill: shaded(C.ivory, C.ivoryShade, 7, 11),
-        stroke: stroke(FINE)
-      });
+      path(
+        `${parent}-claw-${i}`,
+        parent,
+        -34 + i * 8,
+        16 + i * 1.5,
+        points(
+          [-3, -1, -83, 1.5],
+          [0, -5, 0, 2],
+          [3, -1, 75, 1.8],
+          [2.5, 5, 155, 1.6],
+          [-2.5, 4, -125, 1.5]
+        ),
+        C.ivory,
+        {
+          fill: shaded(C.ivory, C.ivoryShade, 7, 11),
+          stroke: stroke(FINE),
+          rotation: 18 - i * 8
+        }
+      );
     }
   }
 
@@ -997,82 +2855,127 @@ export function buildChar(
   // Body.
 
   const backPlates: PlateSpec[] = [
-    ["back-plate-1", 27, -98, 28, 30, 26],
-    ["back-plate-2", 42, -73, 29, 32, 46],
-    ["back-plate-3", 49, -46, 25, 27, 65],
-    ["back-plate-4", 42, -21, 21, 22, 78]
+    ["back-plate-1", 6, -74, 23, 26, 38],
+    ["back-plate-2", 23, -55, 25, 27, 53],
+    ["back-plate-3", 42, -32, 22, 23, 69],
+    ["back-plate-4", 46, -9, 18, 18, 86]
   ];
 
   for (const [name, x, y, w, h, r] of backPlates) {
     plate(name, "back-plates", x, y, w, h, r);
   }
 
+  // One continuous volume: neck, chest, abdomen and pelvis.
+  // The upper neck extends underneath the animated head.
+  // Its dorsal edge widens gradually into the back and hips.
   path("body-outline", "body", 0, 0, points(
-    [-30, -97, -42, 14],
-    [4, -108, 8, 18],
-    [36, -89, 47, 16],
-    [51, -54, 86, 17],
-    [41, -15, 126, 17],
-    [8, 7, 176, 17],
-    [-29, 1, -151, 16],
-    [-49, -31, -98, 16],
-    [-47, -67, -68, 15]
+    [-35, -92, -25, 10],
+    [-10, -94, 40, 12],
+    [7, -72, 55, 10],
+    [26, -55, 35, 12],
+    [47, -32, 68, 11],
+    [51, -5, 112, 9],
+    [31, 1, 162, 10],
+    [0, -9, -153, 12],
+    [-30, -20, -125, 9],
+    [-40, -35, -82, 13],
+    [-35, -66, -100, 11]
   ), C.skin, {
-    fill: shaded(C.skinLight, C.skinShade, 105, 125, C.skin),
+    fill: {
+      gradient: linear(-24, -82, 32, 20, [
+        ["#68B98D", 0],
+        ["#85CE99", 0.28],
+        ["#79C596", 0.54],
+        ["#63B18B", 0.77],
+        ["#489779", 1]
+      ])
+    },
     stroke: stroke()
   });
 
-  path("body-form-shadow", "body", 0, 0, points(
-    [24, -95, 46, 12],
-    [43, -64, 82, 13],
-    [42, -29, 113, 13],
-    [23, -5, 150, 12],
-    [-1, -1, 195, 9],
-    [16, -25, -67, 12],
-    [25, -61, -94, 12]
+  // Dorsal shading follows the neck-to-pelvis flow.
+  // Avoid a separate dark oval that visually divides the torso.
+  path("body-form-shadow", "body", 0, 0, curves(
+    [-9, -88, 46, 4, 10],
+    [15, -63, 48, 10, 12],
+    [39, -39, 62, 11, 12],
+    [47, -12, 100, 10, 8],
+    [31, -2, 160, 9, 10],
+    [9, -10, -158, 8, 6],
+    [20, -17, -60, 7, 9],
+    [25, -29, -91, 10, 11],
+    [11, -52, -133, 10, 11],
+    [-9, -73, -117, 9, 7]
   ), C.skinDeep, {
-    opacity: 0.16
+    fill: {
+      gradient: linear(-20, -79, 44, 11, [
+        ["#68B98D", 0],
+        ["#4B9D7B", 0.49],
+        ["#347B65", 1]
+      ])
+    },
+    opacity: 0.22,
+    clipBy: id("body-outline")
   });
 
-  path("belly", "body", 0, 0, points(
-    [-32, -75, -40, 10],
-    [-9, -83, 21, 11],
-    [12, -63, 65, 12],
-    [21, -34, 99, 13],
-    [8, -7, 151, 10],
-    [-18, -2, -166, 12],
-    [-39, -20, -115, 10],
-    [-42, -47, -79, 12]
+  // A continuous ventral stripe begins at the throat.
+  // It widens over the chest and abdomen, then tapers at the hips.
+  path("belly", "body", 0, 0, curves(
+    [-32, -73, -40, 5, 8],
+    [-13, -76, 32, 7, 9],
+    [-5, -56, 65, 10, 10],
+    [13, -32, 59, 11, 12],
+    [18, -23, 101, 8, 7],
+    [3, -13, 165, 8, 9],
+    [-21, -17, -151, 9, 8],
+    [-32, -25, -104, 8, 9],
+    [-35, -40, -83, 11, 10],
+    [-29, -59, -92, 8, 7]
   ), C.belly, {
-    fill: shaded(C.bellyLight, C.bellyShade, 73, 91, C.belly)
+    fill: {
+      gradient: linear(-27, -71, 14, 11, [
+        ["#DDE5AD", 0],
+        ["#F5E7B7", 0.24],
+        ["#FFF0CE", 0.48],
+        ["#F4DDA6", 0.75],
+        ["#D8B981", 1]
+      ])
+    },
+    clipBy: id("body-outline")
   });
 
   for (let i = 0; i < 3; i++) {
-    line(`belly-fold-${i}`, "body", -11, -56 + i * 15, [
-      curve(-22 + i, -3, 19, 0, 8),
-      smooth(-5, 2, 4, 9),
-      curve(15 + i, -2, -22, 8, 0)
-    ], C.bellyShade, 1.6, {
-      opacity: 0.62
+    const foldX = -17 + i * 4;
+    const foldY = -43 + i * 15;
+    const halfWidth = 10 + i * 3;
+    line(`belly-fold-${i}`, "body", foldX, foldY, [
+      curve(-halfWidth, -2, 16, 0, 5 + i),
+      smooth(0, 2.5, 0, 6 + i),
+      curve(halfWidth, -2, -18, 5 + i, 0)
+    ], C.bellyShade, 1.45, {
+      opacity: 0.57,
+      clipBy: id("belly")
     });
   }
 
   path("belly-light", "body", 0, 0, points(
-    [-32, -65, -32, 8],
-    [-20, -69, 75, 5],
-    [-19, -47, 100, 8],
-    [-27, -31, 163, 5],
-    [-35, -43, -90, 8]
+    [-28, -63, -35, 5],
+    [-18, -65, 65, 6],
+    [-11, -46, 69, 8],
+    [-14, -22, 130, 8],
+    [-25, -26, -118, 7],
+    [-30, -45, -90, 8]
   ), C.white, {
-    opacity: 0.20
+    opacity: 0.17,
+    clipBy: id("belly")
   });
 
   const bodySpots = [
-    [29, -77, 14, 9, 32],
-    [37, -61, 10, 7, 58],
-    [29, -48, 8, 6, -18],
-    [41, -43, 6, 5, 20],
-    [31, -27, 12, 8, -28]
+    [-4, -75, 8, 5, 46],
+    [17, -55, 11, 7, 49],
+    [32, -39, 13, 9, 35],
+    [42, -20, 8, 6, 71],
+    [31, -14, 12, 8, -26]
   ];
 
   bodySpots.forEach(([x, y, w, h, r], i) => {
@@ -1087,9 +2990,9 @@ export function buildChar(
   // Crest.
 
   const crestPlates: PlateSpec[] = [
-    ["crest-rear", 39, -46, 28, 29, 50],
-    ["crest-middle", 20, -60, 30, 32, 21],
-    ["crest-front", -6, -61, 25, 25, -12]
+    ["crest-rear", 37, -45, 24, 25, 47],
+    ["crest-middle", 19, -60, 27, 29, 22],
+    ["crest-front", -10, -61, 22, 22, -10]
   ];
 
   for (const [name, x, y, w, h, r] of crestPlates) {
@@ -1610,35 +3513,82 @@ export function buildChar(
 
   // Upper head.
 
-  path("head-outline", "head", 0, 0, [
+  // The skull retains its oversized juvenile proportions.
+  // Keep the muzzle and mouth-contact vertices unchanged.
+  // Only the posterior cranium and neck-contact region are rebuilt.
+  const headContour = [
     smooth(-49, -49, -38, 16),
     smooth(-13, -66, -3, 19),
     smooth(25, -59, 29, 18),
-    smooth(49, -32, 67, 17),
-    smooth(54, 1, 98, 15),
-    smooth(40, 25, 143, 14),
-    smooth(15, 31, 179, 10),
+    smooth(47, -32, 67, 15),
+    smooth(51, 0, 100, 13),
+    smooth(40, 22, 145, 11),
+    smooth(20, 29, 179, 9),
     smooth(-1, 22, -166, 8),
     smooth(-27, 24, 179, 13),
     smooth(-54, 24, -177, 13),
     curve(-73, 22, -134, 6, 9),
     smooth(-82, 1, -94, 11),
     smooth(-70, -23, -42, 13)
-  ], C.skin, {
-    fill: shaded(C.skinLight, C.skinShade, 140, 115, C.skin),
-    stroke: stroke()
+  ];
+  // Retain the original closed path for all existing clipBy users.
+  // No stroke is painted across the hidden neck-contact segment.
+  path("head-outline", "head", 0, 0, headContour, C.skin, {
+    fill: shaded(C.skinLight, C.skinShade, 140, 115, C.skin)
+  });
+  // Preserve the original skull geometry and its exact contour endpoints.
+  line(
+    "head-contour",
+    "head",
+    0,
+    0,
+    [
+      ...headContour.slice(6),
+      ...headContour.slice(0, 6)
+    ],
+    C.ink,
+    OUTLINE
+  );
+  // Segment 5 -> 6 is a soft anatomical crease, not an open gap.
+  // The cubic midpoint is (29.9955, 27.8071), tangent 161.09 degrees.
+  // Both ends match the 2.8-unit contour width and tangent.
+  path("head-neck-transition", "head", 0, 0, curves(
+    [39.197, 20.853, 145, 0, 5.5],
+    [29.800, 27.239, 161.09, 2.8, 2.8],
+    [19.976, 27.600, 179, 4.5, 0],
+    [20.024, 30.400, -1, 0, 4.5],
+    [30.190, 28.375, -18.91, 2.8, 2.8],
+    [40.803, 23.147, -35, 5.5, 0]
+  ), C.ink, {
+    fill: {
+      gradient: linear(40, 22, 20, 29, [
+        [C.ink, 0],
+        [C.skinDeep, 0.50],
+        [C.ink, 1]
+      ])
+    }
   });
 
-  path("head-rim-shadow", "head", 0, 0, points(
-    [30, -49, 40, 10],
-    [47, -21, 79, 13],
-    [45, 10, 112, 12],
-    [24, 25, 154, 11],
-    [13, 25, 196, 5],
-    [23, 13, -58, 10],
-    [29, -17, -96, 12]
+  // The lower posterior cheek blends into the neck.
+  // Concentrate the dark rim on the cranium, not its attachment.
+  path("head-rim-shadow", "head", 0, 0, curves(
+    [29, -49, 40, 7, 10],
+    [44, -23, 79, 10, 12],
+    [43, 2, 108, 10, 9],
+    [34, 15, 145, 7, 6],
+    [23, 20, 176, 5, 5],
+    [25, 9, -73, 5, 8],
+    [29, -16, -96, 10, 10]
   ), C.skinDeep, {
-    opacity: 0.17
+    fill: {
+      gradient: linear(39, -29, 21, 24, [
+        ["#337963", 0],
+        ["#479B7C", 0.54],
+        ["#70BB8F", 1]
+      ])
+    },
+    opacity: 0.19,
+    clipBy: id("head-outline")
   });
 
   path("forehead-light", "head", 0, 0, points(
@@ -2279,8 +4229,8 @@ export function buildChar(
     );
   }
 
-  sampled("tail-plate", "x", f => tailField(12, -14, f).x, 2);
-  sampled("tail-plate", "y", f => tailField(12, -14, f).y, 2);
+  sampled("tail-plate", "x", f => tailField(42, -10, f).x, 2);
+  sampled("tail-plate", "y", f => tailField(42, -10, f).y, 2);
 
   tr("tail", "rotation", [
     [0, 0],
@@ -2333,7 +4283,7 @@ export function buildChar(
   ): void {
     const floor = 96;
 
-    tr(name, "y", [
+    const liftKeys: Key[] = [
       [0, floor],
       [s, floor],
       [s + 8, floor, LIFT],
@@ -2342,7 +4292,37 @@ export function buildChar(
       [s + 30, floor, "hold"],
       [s + 43, floor],
       [END, floor]
-    ]);
+    ];
+    tr(name, "y", liftKeys);
+
+    // As the foot rises, the proximal thigh counter-translates.
+    // The knee folds forward, while sole and claw anchors stay fixed.
+    const flexAt = (f: number) => floor - sampleKeys(liftKeys, f);
+    const leg = localShapes.get(id(`${name}-outline`));
+    if (!leg?.points || leg.points.length !== 10) {
+      throw new Error(`dino: unexpected leg topology '${name}'`);
+    }
+    const legBase = leg.points.map(clonePoint);
+    const hipComp = [0.88, 1, 0.83, 0.18, 0, 0, 0, 0, 0.12, 0.42];
+    const kneeShift = [-0.16, 0, 0.08, 0.13, 0, 0, 0, 0, -0.08, -0.24];
+    const tangentShift = [-8, 0, 7, 12, 0, 0, 0, 0, -3, -4];
+    animatePath(`${name}-outline`, legBase, (p, i, f) => {
+      const h = flexAt(f);
+      const u = clamp(h / lift, 0, 1);
+      const [di, dout] = distances(p);
+      const compression = 1 - u * hipComp[i] * 0.12;
+      return curve(
+        p.x + h * kneeShift[i],
+        p.y + h * hipComp[i],
+        (p.cubic?.rotation ?? 0) + u * tangentShift[i],
+        di * compression,
+        dout * compression
+      );
+    });
+    sampled(`${name}-knee-fold`, "x", f => -17 - 0.32 * flexAt(f));
+    sampled(`${name}-knee-fold`, "y", f => -30 + 0.34 * flexAt(f));
+    sampled(`${name}-haunch-light`, "y", f => -43 + 0.68 * flexAt(f));
+    sampled(`${name}-haunch-pin-light`, "y", f => -46 + 0.78 * flexAt(f));
 
     tr(name, "rotation", [
       [0, 0],
@@ -2991,8 +4971,14 @@ export function buildChar(
     f => 61 + Math.sin(TAU * 2 * f / END - 1.10) * 4.0,
     2
   );
-
-  // Structural validation.
+  }
+  // Referencing the declaration does not execute its body.
+  void buildLegacy;
+  // Initialize shapes before resolving animation targets.
+  const buildFace = buildSkeleton();
+  buildFace();
+  buildMotion();
+  // Validate only the nodes registered by the active construction path.
 
   const finalVertices = new Map<string, Point>();
 
@@ -3144,6 +5130,10 @@ export function buildChar(
       `invalid loop '${name}'`
     );
 
+    assert(
+      trackMap.get(name) === track,
+      `invalid track registration '${name}'`
+    );
     keys.forEach((key, i) => {
       const value = key.value;
 
@@ -3163,7 +5153,15 @@ export function buildChar(
           `invalid opacity '${name}'`
         );
       }
-
+      if (
+        track.property === "scaleX" ||
+        track.property === "scaleY"
+      ) {
+        assert(
+          value! > 0,
+          `invalid scale '${name}'`
+        );
+      }
       if (
         track.property === "inDistance" ||
         track.property === "outDistance"
@@ -3310,9 +5308,9 @@ export function buildChar(
     });
   }
 
-  assertPairedPaths("mouth-cavity", "mouth-clip");
-  assertPairedPaths("eye-near-clip", "eye-near-outline");
-  assertPairedPaths("eye-far-clip", "eye-far-outline");
+  // Prevent the underlying white contours from separating during motion.
+  assertPairedPaths("tail-main", "tail-color");
+  assertPairedPaths("foot-near-outline", "foot-near-color");
 
   // Painter-order validation.
 
@@ -3328,131 +5326,139 @@ export function buildChar(
     return value!;
   };
 
-  const mouthOrder = [
-    "mouth-cavity",
-    "mouth-inner-wall",
-    "throat-depth",
-    "mouth-palate",
-    "upper-gum-roll",
-    "oral-floor-shadow",
-    "oral-gum",
-    "oral-gum-bounce",
-    "tongue-contact-shadow",
-    "tongue-shape",
-    "tongue-shine",
-    "jaw-outline",
-    "lower-lip-volume",
-    "jaw-inner-rim",
-    "lower-lip-gloss",
-    "head-outline",
-    "upper-lip-volume",
-    "upper-tooth-main-shape",
-    "rest-smile"
+  const bodyOrder = [
+    "tail-color",
+    "foot-far-color",
+    "arm-far-color",
+    "back-plate-1-color",
+    "back-plate-2-color",
+    "back-plate-3-color",
+    "body-color",
+    "foot-near-color",
+    "head-color",
+    "arm-near-color"
   ];
-
-  for (let i = 1; i < mouthOrder.length; i++) {
+  for (let i = 1; i < bodyOrder.length; i++) {
     assert(
-      z(mouthOrder[i - 1]) < z(mouthOrder[i]),
-      `invalid painter order '${mouthOrder[i]}'`
+      z(bodyOrder[i - 1]) < z(bodyOrder[i]),
+      `invalid painter order '${bodyOrder[i]}'`
     );
   }
 
   for (const eye of ["eye-near", "eye-far"]) {
-    const lid = localShapes.get(id(`${eye}-closed-line`));
-
     assert(
-      !!lid &&
-      lid.closed === true &&
-      !!lid.fill &&
-      !lid.stroke &&
-      lid.points?.length === 8 &&
-      lid.points.every(isAsymmetric),
-      `invalid tapered eyelid '${eye}'`
+      z(`${eye}-sclera`) < z(`${eye}-iris`) &&
+      z(`${eye}-iris`) < z(`${eye}-pupil`) &&
+      z(`${eye}-pupil`) < z(`${eye}-upper-lid`) &&
+      z(`${eye}-upper-lid`) < z(`${eye}-lid-rim`),
+      `invalid eye painter order '${eye}'`
     );
+    for (const suffix of ["upper-lid", "lid-rim"]) {
+      const lid = localShapes.get(id(`${eye}-${suffix}`));
+      assert(
+        !!lid &&
+        lid.closed === true &&
+        !!lid.fill &&
+        lid.points?.length === 8 &&
+        lid.points.every(isAsymmetric),
+        `invalid animated eyelid '${eye}-${suffix}'`
+      );
+    }
   }
 
-  // Confirm that the jaw and oral floor use identical
-  // rotation values at every emitted keyframe.
-
-  const jawRotation = trackMap.get(`${id("jaw")}/rotation`);
-  const floorRotation = trackMap.get(`${id("oral-floor")}/rotation`);
-
+  // The closed mouth must retain its original geometry.
   assert(
-    !!jawRotation &&
-    !!floorRotation &&
-    jawRotation.keyframes.length === floorRotation.keyframes.length,
-    "jaw and oral floor rotation mismatch"
+    !tracks.some(track =>
+      track.target === id("jaw") ||
+      track.target.startsWith(`${id("jaw")}-`) ||
+      track.target.startsWith(`${id("jaw")}#`)
+    ),
+    "unexpected jaw animation"
+  );
+  // The supporting leg and tail attachment must not drift.
+  assert(
+    !tracks.some(track =>
+      track.target === id("foot-far") ||
+      track.target.startsWith(`${id("foot-far")}-`) ||
+      track.target.startsWith(`${id("foot-far")}#`)
+    ),
+    "far hind leg must remain planted"
+  );
+  assert(
+    !tracks.some(track =>
+      track.target === id("tail")
+    ),
+    "tail attachment must remain fixed"
   );
 
-  jawRotation!.keyframes.forEach((key, i) => {
-    const other = floorRotation!.keyframes[i];
-
+  // Detect missing animation systems before serializing the scene.
+  for (const [name, property] of [
+    ["foot-near", "y"],
+    ["body", "scaleY"],
+    ["head-pivot", "x"]
+  ]) {
     assert(
-      key.frame === other.frame &&
-      typeof key.value === "number" &&
-      typeof other.value === "number" &&
-      Math.abs(key.value - other.value) < 1e-7,
-      "oral floor separated from lower jaw"
-    );
-  });
-
-  // Performance guards.
-
-  for (const f of [195, 204, 210]) {
-    assert(
-      sampleKeys(closure, f) > 0.999 &&
-      sampleKeys(closure, f - 1) > 0.999,
-      `eyes open during peak yawn at frame ${f}`
+      trackMap.has(`${id(name)}/${property}`),
+      `missing motion '${name}/${property}'`
     );
   }
-
-  assert(
-    amount(195) > 0.999,
-    "maximum yawn not reached"
-  );
-
-  assert(
-    amount(0) === 0 &&
-    amount(END) === 0,
-    "mouth loop mismatch"
-  );
-
-  assert(
-    sampleKeys(closure, 0) === 0 &&
-    sampleKeys(closure, END) === 0,
-    "eye loop mismatch"
-  );
+  for (const name of [
+    "tail-main",
+    "tail-color",
+    "tail-volume",
+    "tail-rim-light",
+    "foot-near-outline",
+    "foot-near-color",
+    "foot-near-thigh-shadow",
+    "eye-near-upper-lid",
+    "eye-near-lid-rim",
+    "eye-far-upper-lid",
+    "eye-far-lid-rim"
+  ]) {
+    assert(
+      tracks.some(track =>
+        track.target.startsWith(`${id(name)}#p0_`)
+      ),
+      `missing vertex motion '${name}'`
+    );
+  }
 
   const nearFootY = trackMap.get(`${id("foot-near")}/y`);
-  const upperX = trackMap.get(`${id("upper")}/x`);
-  const upperRotation = trackMap.get(`${id("upper")}/rotation`);
-
+  const bodyScaleY = trackMap.get(`${id("body")}/scaleY`);
+  const headPivotX = trackMap.get(`${id("head-pivot")}/x`);
   assert(
     !!nearFootY &&
     nearFootY.keyframes.some(k =>
       k.frame === frame(72) &&
       typeof k.value === "number" &&
-      Math.abs(k.value - 84) < 1e-7
+      Math.abs(k.value - 87) < 1e-7
     ),
     "near foot does not reach the intended lift apex"
   );
-
   assert(
-    !!upperX &&
-    upperX.keyframes.every(k =>
+    !!nearFootY &&
+    nearFootY.keyframes.every(k =>
       typeof k.value === "number" &&
-      Math.abs(k.value) <= 3.2 + 1e-7
+      k.value >= 87 - 1e-7 &&
+      k.value <= 96 + 1e-7
     ),
-    "excessive upper-body translation"
+    "near foot exceeds its motion range"
   );
-
   assert(
-    !!upperRotation &&
-    upperRotation.keyframes.every(k =>
+    !!bodyScaleY &&
+    bodyScaleY.keyframes.every(k =>
       typeof k.value === "number" &&
-      Math.abs(k.value) <= 1.6 + 1e-7
+      Math.abs(k.value - 1) <= 0.012 + 1e-7
     ),
-    "excessive upper-body rotation"
+    "excessive breathing scale"
+  );
+  assert(
+    !!headPivotX &&
+    headPivotX.keyframes.every(k =>
+      typeof k.value === "number" &&
+      Math.abs(k.value + 4) <= 2 + 1e-7
+    ),
+    "excessive neck displacement"
   );
 
   assert(
@@ -3460,6 +5466,11 @@ export function buildChar(
     duration >= 240 &&
     duration <= 300,
     "invalid animation duration"
+  );
+  assert(
+    END === 288 &&
+    duration === END,
+    "animation duration must remain 288 frames"
   );
 
   assert(
@@ -3474,78 +5485,4 @@ export function buildChar(
     loop: "loop",
     tracks
   });
-}
-
-// END OF FILE — dino v8
-//
-// 【完了報告】
-//
-// 修正元：
-//   ODU33104/rive-mcp
-//   chars-wip / 0f95ddb
-//   Blob: 77c09da0855a04a37f498c8f2debaea45c14c821
-//
-// 第7周の自己採点：
-//   4・4・5・4・3・5 = 25 / 30
-//
-// 第8周で実装した変更：
-//
-// (a) 姿勢
-//   ・第一足踏みの頂点は72frameを維持。
-//   ・手前の後脚の持ち上げ量：19 → 12。
-//   ・奥の後脚の持ち上げ量：16 → 10。
-//   ・足の最大回転：10度 → 4.8度。
-//   ・上半身の最大横移動：9 → 3.2。
-//   ・上半身の最大回転：4.5度 → 1.6度。
-//   ・頭の反動、前脚、背びれの振幅も抑制。
-//   ・足踏み時の胴体の潰れを緩和。
-//   ・接地影を新しい持ち上げ量に調整。
-//
-// (b) 閉口時
-//   ・下顎の前端を丸くし、11頂点のcubic輪郭に変更。
-//   ・顎の中央と前面に適度な厚みを追加。
-//   ・顎の外皮と下唇の丸みを別レイヤーに分離。
-//   ・上唇の立体的な曲面を追加。
-//   ・口角の陰影と反射光を追加。
-//   ・閉口時の微笑みを可変幅の塗りパスで表現。
-//   ・完全閉口時に舌が露出する不自然な造形は回避。
-//   ・あくびの予備動作に小さな開口を追加。
-//
-// (c) 開口時
-//   ・口腔外周strokeを細くした。
-//   ・上顎側の歯肉に曲面を追加。
-//   ・下唇の内側に暗色から明色へのグラデーション。
-//   ・下唇と歯肉の境界に控えめな反射光を追加。
-//   ・舌の輪郭と立体的な陰影を維持。
-//   ・口角の暗部を強め、口腔と頬の接続を調整。
-//   ・閉口時の唇から開口時の内側の唇へ連続変化。
-//   ・最大開口角：45度 → 43度。
-//
-// 互換性：
-//   ・指定された3型のimportのみ。
-//   ・buildCharのシグネチャを維持。
-//   ・ファイル内で自己完結。
-//   ・60fps、240〜300frame、loop。
-//   ・頂点参照はshapeId#p0_pointIndex。
-//   ・動的頂点はCubicAsymmetricVertex。
-//   ・頂点propertyは以下の5種類のみ。
-//       x
-//       y
-//       rotation
-//       inDistance
-//       outDistance
-//
-// 検証状況：
-//   ・GitHubから第7周ソースを取得・照合済み。
-//   ・第7周のPNG4時点の外形高さを実測済み。
-//   ・第8周の完全置換用コードを作成。
-//   ・頂点参照、ループ、レイヤー順の検証処理を維持。
-//   ・足踏みの高さと上半身の変位に検証処理を追加。
-//   ・追加した検証処理自体の実行は未実施。
-//   ・tsc、createRiv、Riveランタイム描画は未実施。
-//   ・第8周の画像による改善確認は未実施。
-//   ・唇のクリッピングと実際の重なり順は要描画確認。
-//   ・GitHubへのコミット、pushは行っていない。
-//
-// 前バージョンとの結合は不要。
-// このコードブロック全体でsrc/chars/dino.tsを置き換える。
+  }
