@@ -119,7 +119,7 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     shape("knob-disc","ellipse",0,0,46,46,primary,{parent:"knob"});
     shape("track-active","rect",0,0,108,54,primaryStrong,{cornerRadius:27,opacity:0,z:.25});
     shape("knob-shadow","ellipse",0,2,46,46,primaryStrong,{parent:"knob",opacity:.22,z:.5});
-    shape("knob-glint","ellipse",-6,-9,14,6,primarySoft,{parent:"knob",rotation:-18,opacity:.65,z:2});
+    shape("knob-glint","ellipse",-6,-9,8,8,"#FFFFFF",{parent:"knob",opacity:.90,z:4});
     type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
     const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
       target,property,keyframes:keys.map(([f,value,easing])=>({frame:f===0?0:frames(f),value,...(easing?{easing}:{})}))
@@ -132,7 +132,8 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       motion("knob-shadow","x",[[0,0]]),
       motion("knob-shadow","opacity",[[0,.22]]),
       motion("knob-glint","x",[[0,-6]]),
-      motion("knob-glint","opacity",[[0,.65]])
+      motion("knob-glint","y",[[0,-9]]),
+      motion("knob-glint","opacity",[[0,.90]])
     ]);
     // Limit overshoot to the final approach so the knob stays inside the rail.
     anim("on",21,[
@@ -142,8 +143,9 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       motion("track-active","opacity",[[0,0],[3,.15,"ease-out"],[12,.85,"ease-in-out"],[18,1,"ease-out"],[21,1,"hold"]]),
       motion("knob-shadow","x",[[0,0],[3,0,"hold"],[9,-2,"ease-out"],[15,-1,"ease-in"],[21,0,"ease-out"]]),
       motion("knob-shadow","opacity",[[0,.22],[6,.36,"ease-out"],[15,.30,"ease-in"],[21,.22,"ease-out"]]),
-      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-9,"ease-out"],[15,-5,"ease-out"],[21,-6,"ease-in-out"]]),
-      motion("knob-glint","opacity",[[0,.65],[6,.45,"ease-in"],[15,.78,"ease-out"],[21,.65,"ease-in-out"]])
+      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-10,"ease-out"],[15,-8,"ease-in-out"],[21,-6,"ease-out"]]),
+      motion("knob-glint","y",[[0,-9],[6,-9,"hold"],[12,-11,"ease-out"],[18,-8,"ease-in-out"],[21,-9,"ease-out"]]),
+      motion("knob-glint","opacity",[[0,.90],[6,.78,"ease-in"],[15,1,"ease-out"],[21,.90,"ease-in-out"]])
     ]);
     anim("off",18,[
       motion("knob","x",[[0,27],[3,28,"ease-out"],[12,-29,"ease-in-out"],[18,-27,"ease-out"]]),
@@ -152,8 +154,9 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       motion("track-active","opacity",[[0,1],[3,.82,"ease-out"],[12,.08,"ease-in"],[18,0,"ease-out"]]),
       motion("knob-shadow","x",[[0,0],[3,0,"hold"],[9,2,"ease-out"],[12,1,"ease-in"],[18,0,"ease-out"]]),
       motion("knob-shadow","opacity",[[0,.22],[6,.34,"ease-out"],[12,.28,"ease-in"],[18,.22,"ease-out"]]),
-      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-3,"ease-out"],[12,-7,"ease-out"],[18,-6,"ease-in-out"]]),
-      motion("knob-glint","opacity",[[0,.65],[6,.48,"ease-in"],[12,.76,"ease-out"],[18,.65,"ease-in-out"]])
+      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-3,"ease-out"],[15,-7,"ease-in-out"],[18,-6,"ease-out"]]),
+      motion("knob-glint","y",[[0,-9],[3,-9,"hold"],[9,-11,"ease-out"],[15,-8,"ease-in-out"],[18,-9,"ease-out"]]),
+      motion("knob-glint","opacity",[[0,.90],[6,.76,"ease-in"],[12,.98,"ease-out"],[18,.90,"ease-in-out"]])
     ]);
     scene.stateMachine={name:"Main",inputs:[{name:"isOn",type:"bool",initial:false}],
       states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
@@ -203,7 +206,7 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       shape("selected-disc","rect",0,0,82,82,primaryStrong,{parent:"mark",cornerRadius:15,z:1});
       shapes.push({id:"check",parent:"mark",type:"polygon",x:0,y:0,z:2,opacity:0,closed:false,points:[{x:-22,y:0},{x:-7,y:15},{x:23,y:-19}],stroke:{color:"#FFFFFF",thickness:8,cap:"round",join:"round",trim:{start:0,end:0}}});
     }else{
-      shapes.push({id:"selection-ripple",parent:"root",type:"ellipse",x:0,y:0,width:56,height:56,scaleX:.75,scaleY:.75,opacity:0,z:1,stroke:{color:primary,thickness:3}});
+      shapes.push({id:"selection-ripple",parent:"root",type:"ellipse",x:0,y:0,width:56,height:56,scaleX:.75,scaleY:.75,opacity:0,z:1,stroke:{color:palette.text,thickness:4,cap:"round"}});
       shape("selected-disc","ellipse",0,0,50,50,primaryStrong,{parent:"mark",z:2});
     }
     type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
@@ -222,9 +225,9 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     const onTracks:TrackSpec[]=[
       motion("control","scaleX",[[0,1],[3,.97,"ease-out"],[9,1.015,"ease-out"],[18,1,"ease-in-out"]]),
       motion("control","scaleY",[[0,1],[3,.97,"ease-out"],[9,1.015,"ease-out"],[18,1,"ease-in-out"]]),
-      motion("mark","scaleX",[[0,.05],[3,.18,"ease-out"],[9,checkbox?.96:.94,"ease-out"],[12,checkbox?1.025:1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
-      motion("mark","scaleY",[[0,.05],[3,.14,"ease-out"],[9,checkbox?.94:.92,"ease-out"],[12,checkbox?1.025:1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
-      motion("mark","opacity",[[0,0],[3,.65,"ease-out"],[9,1,"ease-out"]]),
+      motion("mark","scaleX",checkbox?[[0,.05],[3,.68,"emphasized-decel"],[6,.94,"ease-out"],[9,1.025,"ease-out"],[15,.99,"ease-in-out"],[21,1,"ease-out"]]:[[0,.05],[3,.18,"ease-out"],[9,.94,"ease-out"],[12,1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
+      motion("mark","scaleY",checkbox?[[0,.05],[3,.60,"emphasized-decel"],[6,.92,"ease-out"],[9,1.025,"ease-out"],[15,.99,"ease-in-out"],[21,1,"ease-out"]]:[[0,.05],[3,.14,"ease-out"],[9,.92,"ease-out"],[12,1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
+      motion("mark","opacity",checkbox?[[0,0],[3,.95,"ease-out"],[6,1,"ease-out"]]:[[0,0],[3,.65,"ease-out"],[9,1,"ease-out"]]),
       motion("selected-disc","scaleX",[[0,1],[6,.96,"ease-in-out"],[15,1,"ease-out-back"],[21,1,"hold"]]),
       motion("selected-disc","scaleY",[[0,1],[6,.94,"ease-in-out"],[15,1,"ease-out-back"],[21,1,"hold"]])
     ];
@@ -244,29 +247,41 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
         motion("check","opacity",[[0,0]])
       );
       onTracks.push(
-        motion("check","trimEnd",[[0,0],[3,0,"hold"],[9,.38,"ease-out"],[15,1,"ease-in-out"],[21,1,"hold"]]),
-        motion("check","opacity",[[0,0],[3,0,"hold"],[6,1,"ease-out"],[21,1,"hold"]])
+        motion("check","trimEnd",[[0,0],[3,.24,"ease-in-out"],[6,.48,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
+        motion("check","opacity",[[0,0],[3,.90,"ease-out"],[6,1,"ease-out"],[21,1,"hold"]])
       );
       offTracks.push(
-        motion("check","trimEnd",[[0,1],[3,1,"hold"],[9,.30,"ease-in"],[12,0,"ease-out"]]),
-        motion("check","opacity",[[0,1],[6,1,"hold"],[12,0,"ease-in"],[15,0,"hold"]])
+        motion("check","trimEnd",[[0,1],[3,.82,"ease-in"],[9,0,"emphasized-accel"],[15,0,"hold"]]),
+        motion("check","opacity",[[0,1],[3,1,"hold"],[9,.65,"ease-in"],[12,0,"ease-out"],[15,0,"hold"]])
       );
     }else{
-      // Keep the confirmation ripple inside the outer ring.
+      // Keep the ripple concentric and inside the control, including its scaled stroke.
+      const discColor=(keys:Array<[number,string,TrackSpec["keyframes"][number]["easing"]?]>):TrackSpec=>({
+        target:"selected-disc",property:"fillColor",keyframes:keys.map(([f,color,easing])=>({frame:f===0?0:frames(f),color,...(easing?{easing}:{})}))
+      });
       idleTracks.push(
         motion("selection-ripple","scaleX",[[0,.75]]),
         motion("selection-ripple","scaleY",[[0,.75]]),
-        motion("selection-ripple","opacity",[[0,0]])
+        motion("selection-ripple","width",[[0,56]]),
+        motion("selection-ripple","height",[[0,56]]),
+        motion("selection-ripple","opacity",[[0,0]]),
+        discColor([[0,primaryStrong]])
       );
       onTracks.push(
-        motion("selection-ripple","scaleX",[[0,.75],[3,.75,"hold"],[18,1.38,"ease-out"],[21,.75,"hold"]]),
-        motion("selection-ripple","scaleY",[[0,.75],[3,.75,"hold"],[18,1.38,"ease-out"],[21,.75,"hold"]]),
-        motion("selection-ripple","opacity",[[0,0],[3,0,"hold"],[6,.48,"ease-out"],[18,0,"ease-in-out"],[21,0,"hold"]])
+        motion("selection-ripple","scaleX",[[0,.75],[3,.75,"hold"],[9,1.16,"emphasized-decel"],[15,1.32,"ease-out"],[18,1.32,"hold"],[21,.75,"hold"]]),
+        motion("selection-ripple","scaleY",[[0,.75],[3,.75,"hold"],[9,1.16,"emphasized-decel"],[15,1.32,"ease-out"],[18,1.32,"hold"],[21,.75,"hold"]]),
+        motion("selection-ripple","width",[[0,56],[6,56,"hold"],[15,60,"ease-out"],[18,60,"hold"],[21,56,"hold"]]),
+        motion("selection-ripple","height",[[0,56],[6,56,"hold"],[15,60,"ease-out"],[18,60,"hold"],[21,56,"hold"]]),
+        motion("selection-ripple","opacity",[[0,0],[3,0,"hold"],[6,.86,"ease-out"],[12,.64,"ease-in"],[18,0,"ease-in-out"],[21,0,"hold"]]),
+        discColor([[0,primaryStrong],[6,primary,"ease-out"],[12,primary,"hold"],[21,primaryStrong,"ease-in-out"]])
       );
       offTracks.push(
-        motion("selection-ripple","scaleX",[[0,.75],[15,.75,"hold"]]),
-        motion("selection-ripple","scaleY",[[0,.75],[15,.75,"hold"]]),
-        motion("selection-ripple","opacity",[[0,0],[15,0,"hold"]])
+        motion("selection-ripple","scaleX",[[0,.75],[3,.98,"ease-out"],[6,1.20,"ease-out"],[12,.75,"emphasized-accel"],[15,.75,"hold"]]),
+        motion("selection-ripple","scaleY",[[0,.75],[3,.98,"ease-out"],[6,1.20,"ease-out"],[12,.75,"emphasized-accel"],[15,.75,"hold"]]),
+        motion("selection-ripple","width",[[0,56],[3,60,"ease-out"],[12,56,"ease-in"],[15,56,"hold"]]),
+        motion("selection-ripple","height",[[0,56],[3,60,"ease-out"],[12,56,"ease-in"],[15,56,"hold"]]),
+        motion("selection-ripple","opacity",[[0,0],[3,.28,"ease-out"],[6,.42,"ease-out"],[12,0,"ease-in"],[15,0,"hold"]]),
+        discColor([[0,primaryStrong],[3,primaryStrong,"hold"],[9,primary,"ease-in"],[15,primaryStrong,"ease-out"]])
       );
     }
     anim("idle",1,idleTracks);

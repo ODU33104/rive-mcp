@@ -209,10 +209,13 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
   if(id==="tab-indicator"){
     rect("tabs",0,0,170,52,17,bg,{stroke:{color:outline,thickness:2}});
     group("indicator",-41,0);
-    rect("selected",0,0,76,40,13,primary,{parent:"indicator",fill:grad(primary,strong,76,40)});
-    line("first-icon","root",-52,0,[pt(-5,-5),pt(5,-5),pt(5,5),pt(-5,5),pt(-5,-5)],soft,2.5);
-    rect("first-label",-30,0,24,5,2.5,soft);
-    oval("second-icon",29,0,12,12,soft);rect("second-label",49,0,24,5,2.5,soft);
+    // Separate the indicator and glyphs vertically so their paths never intersect.
+    const glyphInk=theme==="dark"?"#F1F5F9":"#253047";
+    rect("selected",0,17,76,6,3,primary,{parent:"indicator",fill:grad(primary,strong,76,6)});
+    line("first-icon","root",-52,-5,[pt(-5,-5),pt(5,-5),pt(5,5),pt(-5,5),pt(-5,-5)],glyphInk,2.5);
+    rect("first-label",-30,-5,24,5,2.5,glyphInk);
+    oval("second-icon",29,-5,12,12,glyphInk,{opacity:.80});
+    rect("second-label",49,-5,24,5,2.5,glyphInk,{opacity:.80});
     type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
     const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
       target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
@@ -223,14 +226,18 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
       motion("indicator","scaleY",[[0,1]]),
       motion("first-icon","opacity",[[0,1]]),
       motion("first-label","opacity",[[0,1]]),
-      motion("second-icon","opacity",[[0,.65]]),
-      motion("second-label","opacity",[[0,.65]]),
+      motion("second-icon","opacity",[[0,.80]]),
+      motion("second-label","opacity",[[0,.80]]),
       motion("first-icon","scaleX",[[0,1]]),
       motion("first-icon","scaleY",[[0,1]]),
       motion("second-icon","scaleX",[[0,1]]),
       motion("second-icon","scaleY",[[0,1]]),
       motion("first-label","scaleX",[[0,1]]),
-      motion("second-label","scaleX",[[0,1]])
+      motion("second-label","scaleX",[[0,1]]),
+      motion("first-icon","y",[[0,-5]]),
+      motion("first-label","y",[[0,-5]]),
+      motion("second-icon","y",[[0,-5]]),
+      motion("second-label","y",[[0,-5]])
     ]);
     const slide=(name:string,toSecond:boolean)=>{
       const d=toSecond?1:-1;
@@ -241,16 +248,20 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
         motion("indicator","x",[[0,-41*d],[3,-40*d,"ease-in-back"],[9,-3*d,"ease-in-out"],[15,39*d,"ease-out"],[18,42*d,"ease-out"],[21,41*d,"ease-in-out"]]),
         motion("indicator","scaleX",[[0,1],[3,.92,"ease-out"],[9,1.22,"ease-in-out"],[15,.94,"ease-out"],[18,.96,"ease-out"],[21,1,"ease-in-out"]]),
         motion("indicator","scaleY",[[0,1],[3,.96,"ease-out"],[9,.91,"ease-in-out"],[15,1.025,"ease-out"],[21,1,"ease-in-out"]]),
-        motion(outgoing+"-icon","opacity",[[0,1],[3,.90,"ease-out"],[12,.65,"ease-in-out"],[21,.65,"hold"]]),
-        motion(outgoing+"-label","opacity",[[0,1],[6,.90,"ease-out"],[15,.65,"ease-in-out"],[21,.65,"hold"]]),
-        motion(incoming+"-icon","opacity",[[0,.65],[6,.65,"hold"],[15,1,"ease-out"],[21,1,"hold"]]),
-        motion(incoming+"-label","opacity",[[0,.65],[9,.65,"hold"],[18,1,"ease-out"],[21,1,"hold"]]),
-        motion(outgoing+"-icon","scaleX",[[0,1],[3,.94,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
-        motion(outgoing+"-icon","scaleY",[[0,1],[3,.94,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
-        motion(incoming+"-icon","scaleX",[[0,1],[6,1,"hold"],[9,.95,"ease-in"],[18,1,"ease-out-back"],[21,1,"hold"]]),
-        motion(incoming+"-icon","scaleY",[[0,1],[6,1,"hold"],[9,.95,"ease-in"],[18,1,"ease-out-back"],[21,1,"hold"]]),
-        motion(outgoing+"-label","scaleX",[[0,1],[6,.96,"ease-out"],[15,1,"ease-in-out"],[21,1,"hold"]]),
-        motion(incoming+"-label","scaleX",[[0,1],[9,1,"hold"],[12,.96,"ease-in"],[21,1,"ease-out-back"]])
+        motion(outgoing+"-icon","opacity",[[0,1],[3,.98,"ease-in"],[9,.80,"emphasized-accel"],[21,.80,"hold"]]),
+        motion(outgoing+"-label","opacity",[[0,1],[3,1,"hold"],[6,.98,"ease-in"],[12,.80,"emphasized-accel"],[21,.80,"hold"]]),
+        motion(incoming+"-icon","opacity",[[0,.80],[6,.80,"hold"],[15,1,"emphasized-decel"],[21,1,"hold"]]),
+        motion(incoming+"-label","opacity",[[0,.80],[9,.80,"hold"],[18,1,"emphasized-decel"],[21,1,"hold"]]),
+        motion(outgoing+"-icon","scaleX",[[0,1],[3,.92,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(outgoing+"-icon","scaleY",[[0,1],[3,.92,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(incoming+"-icon","scaleX",[[0,1],[6,1,"hold"],[9,.94,"ease-in"],[15,1.09,"ease-out"],[21,1,"ease-in-out"]]),
+        motion(incoming+"-icon","scaleY",[[0,1],[6,1,"hold"],[9,.94,"ease-in"],[15,1.09,"ease-out"],[21,1,"ease-in-out"]]),
+        motion(outgoing+"-label","scaleX",[[0,1],[3,1,"hold"],[6,.94,"ease-out"],[15,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(incoming+"-label","scaleX",[[0,1],[9,1,"hold"],[12,.96,"ease-in"],[18,1.045,"ease-out"],[21,1,"ease-in-out"]]),
+        motion(outgoing+"-icon","y",[[0,-5],[3,-3.5,"ease-out"],[9,-3.5,"hold"],[15,-5,"ease-in-out"],[21,-5,"hold"]]),
+        motion(outgoing+"-label","y",[[0,-5],[3,-5,"hold"],[6,-3.8,"ease-out"],[12,-3.8,"hold"],[18,-5,"ease-in-out"],[21,-5,"hold"]]),
+        motion(incoming+"-icon","y",[[0,-5],[6,-5,"hold"],[9,-2.5,"ease-in"],[15,-7,"ease-out"],[21,-5,"ease-in-out"]]),
+        motion(incoming+"-label","y",[[0,-5],[9,-5,"hold"],[12,-3,"ease-in"],[18,-6.5,"ease-out"],[21,-5,"ease-in-out"]])
       ]);
     };
     slide("on",true);slide("off",false);
