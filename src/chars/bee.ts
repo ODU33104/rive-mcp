@@ -690,11 +690,20 @@ export function buildChar(
   // Organic limbs — preserve the approved revision 7 geometry.
   // ------------------------------------------------------------------
 
+  // Revision 11: articulated organic limbs.
+  // Preserve continuous silhouettes and the existing attachment rig.
+  // Separate proximal segments, distal segments and rounded tips
+  // through anatomical contours and clipped material boundaries.
   type LimbArtwork = {
     outline: Point[];
-    shade: Point[];
-    lightPatch: Point[];
     contact: Point[];
+    bend: Point[];
+    lowerClosure: Point[];
+    wrist: Point[];
+    tipClosure: Point[];
+    upperHighlight: Point[];
+    lowerHighlight: Point[];
+    digits: Point[][];
     width: number;
     height: number;
     contactRadius: number;
@@ -705,45 +714,26 @@ export function buildChar(
     tipRotation: number;
     front?: boolean;
   };
-
   const rearLegArt: LimbArtwork = {
+    // Revision 12: fuller organic shin and softly rounded foot.
+    // Keep a readable knee without a thin mechanical connector.
     outline: [
-      c(-9, -4, -59, 4.5, 4.5),
-      c(-1, -10, -4, 5.2, 5.2),
-      c(8.5, -5, 58, 5, 5.2),
-      c(11.5, 7, 76, 5, 5),
-      c(14, 17, 73, 4.5, 4.5),
-      c(17, 25, 99, 4.5, 4.7),
-      c(11.5, 31, 166, 4.8, 5),
-      c(1.5, 31.5, -167, 4.8, 4.8),
-      c(-5.5, 25.5, -100, 4.2, 4.3),
-      c(-5, 16, -91, 4.5, 4.5),
-      c(-5.5, 6, -103, 4.8, 4.5),
-    ],
-    shade: [
-      c(4, -12, 22, 4, 5),
-      c(13, -5, 66, 5, 6),
-      c(17, 10, 74, 6, 5),
-      c(21, 25, 112, 5.5, 5.5),
-      c(12, 35, 167, 5, 6),
-      c(-3, 34, -148, 6, 4.5),
-      c(-7, 26, -44, 4, 4),
-      c(3, 28, -7, 4, 4.5),
-      c(9, 22, -92, 3.8, 5),
-      c(7, 10, -99, 5, 5),
-      c(4, 0, -112, 4.5, 4),
-    ],
-    lightPatch: [
-      c(-6, -3, -61, 2.5, 3.2),
-      c(-0.5, -7, 3, 3, 3.2),
-      c(4.8, -3, 61, 3.2, 3.5),
-      c(6.4, 6, 85, 4, 4),
-      c(6.4, 15, 95, 4, 3.5),
-      c(4.8, 21, 125, 3.1, 3),
-      c(0.5, 22.5, 178, 3, 3),
-      c(-2, 16, -95, 3.5, 4),
-      c(-2.2, 7, -100, 4, 4),
-      c(-4, 1, -117, 3.2, 2.5),
+      c(-8, -4, -59, 3.5),
+      c(-1, -9, 0, 4.3),
+      c(7, -5, 52, 3.8),
+      c(9, 3, 90, 3),
+      c(9.5, 10, 82, 3),
+      c(11.5, 16, 78, 3),
+      c(12, 22, 65, 2.8),
+      c(16, 25.5, 55, 2.5),
+      c(16.5, 30, 115, 2.5),
+      c(10, 34, 177, 3.5),
+      c(0.5, 33, -158, 3.2),
+      c(-5, 28.5, -94, 2.8),
+      c(-3.5, 22, -79, 2.7),
+      c(-2.5, 16, -95, 2.8),
+      c(-3.5, 11, -113, 2.7),
+      c(-6.5, 5.5, -115, 3),
     ],
     contact: [
       c(-13, -7, -48, 5, 6),
@@ -753,53 +743,78 @@ export function buildChar(
       c(2, 13, 169, 5.5, 6),
       c(-11, 9, -126, 6, 5),
     ],
+    bend: [
+      c(-7, 9, 22, 0, 4),
+      c(2, 12, 0, 4, 4),
+      c(12, 9, -22, 4, 0),
+    ],
+    lowerClosure: [
+      p(25, 9),
+      p(25, 40),
+      p(-15, 40),
+      p(-15, 9),
+    ],
+    wrist: [
+      c(-7, 23, 14, 0, 4),
+      c(3, 24.5, -2, 4, 4),
+      c(14, 22, -18, 4, 0),
+    ],
+    tipClosure: [
+      p(25, 22),
+      p(25, 40),
+      p(-15, 40),
+      p(-15, 23),
+    ],
+    upperHighlight: [
+      c(-3.5, -3.5, -18, 0, 2),
+      c(0.5, -3.5, 35, 2, 2),
+      c(3, 2, 83, 2.2, 2),
+      c(2.5, 6, 100, 1.5, 0),
+    ],
+    lowerHighlight: [
+      c(3, 14.5, 54, 0, 2),
+      c(5, 18, 78, 2, 1.5),
+      c(5.5, 21, 95, 1.5, 0),
+    ],
+    digits: [
+      [
+        c(6.5, 28, 78, 0, 1),
+        c(7, 30.5, 95, 1, 0),
+      ],
+      [
+        c(11.5, 27.5, 68, 0, 1),
+        c(12.5, 30, 90, 1, 0),
+      ],
+    ],
     width: 28,
-    height: 42,
+    height: 43,
     contactRadius: 15.5,
-    tipX: 5,
-    tipY: 26.5,
-    tipW: 13,
-    tipH: 7.5,
+    tipX: 3.5,
+    tipY: 27,
+    tipW: 8.5,
+    tipH: 3.5,
     tipRotation: -7,
   };
-
   const middleLegArt: LimbArtwork = {
+    // Revision 12: retain the articulated silhouette while
+    // smoothing the transition from thigh to shin and foot.
     outline: [
-      c(-8, -5, -58, 4, 4.5),
-      c(1, -9, 5, 4.8, 5),
-      c(12, -4, 34, 5, 5),
-      c(20, 4, 53, 4.8, 5),
-      c(25, 13, 73, 4.5, 4.5),
-      c(25, 21, 110, 4.5, 4.5),
-      c(17, 27, 167, 4.8, 5),
-      c(8, 25, -140, 4.5, 4.5),
-      c(4, 17, -103, 4, 4),
-      c(0, 8, -133, 4, 4.5),
-      c(-8, 3, -126, 4.5, 4),
-    ],
-    shade: [
-      c(4, -11, 22, 4, 5),
-      c(18, -3, 43, 5, 6),
-      c(28, 10, 74, 5, 5),
-      c(29, 23, 126, 5, 5),
-      c(17, 31, 177, 5, 6),
-      c(4, 28, -135, 5, 4),
-      c(2, 21, -40, 3.5, 4),
-      c(11, 23, 4, 4.5, 4.5),
-      c(18, 17, -86, 4, 4),
-      c(13, 8, -126, 4.5, 5),
-      c(1, 0, -151, 4.5, 4),
-    ],
-    lightPatch: [
-      c(-5.5, -4, -40, 2.5, 3.2),
-      c(2, -5.8, 13, 3.5, 4),
-      c(11, -1, 39, 4, 4),
-      c(17, 6, 60, 4, 3.8),
-      c(18.5, 14, 91, 3.5, 3.2),
-      c(15, 19, 156, 3, 3),
-      c(10, 14, -111, 3.5, 3.8),
-      c(4, 5, -135, 3.8, 4),
-      c(-3, 1, -135, 3, 2.5),
+      c(-8, -5, -58, 3.5),
+      c(0, -9, 5, 4),
+      c(11, -4, 34, 4),
+      c(17, 1, 55, 3.2),
+      c(19, 7, 55, 2.8),
+      c(23, 11.5, 61, 3),
+      c(24.5, 17, 75, 2.8),
+      c(26, 21.5, 92, 2.4),
+      c(22.5, 26, 151, 2.8),
+      c(16, 28, 180, 3),
+      c(9.5, 24.5, -130, 2.8),
+      c(6.5, 19, -106, 2.6),
+      c(6, 14.5, -117, 2.5),
+      c(3, 10, -137, 2.8),
+      c(-2, 7, -153, 3),
+      c(-7, 3, -123, 3),
     ],
     contact: [
       c(-12, -8, -42, 5, 6),
@@ -809,58 +824,79 @@ export function buildChar(
       c(1, 13, 176, 6, 6),
       c(-12, 7, -123, 5.5, 5),
     ],
+    bend: [
+      c(3, 12, -25, 0, 4),
+      c(11, 7.5, -40, 4, 4),
+      c(19, 0, -55, 4, 0),
+    ],
+    lowerClosure: [
+      p(32, 0),
+      p(34, 35),
+      p(0, 35),
+      p(0, 13),
+    ],
+    wrist: [
+      c(5, 19, 5, 0, 4),
+      c(16, 19, -15, 4, 4),
+      c(26, 13, -35, 4, 0),
+    ],
+    tipClosure: [
+      p(34, 13),
+      p(34, 35),
+      p(0, 35),
+      p(0, 19),
+    ],
+    upperHighlight: [
+      c(-2.5, -3.5, -3, 0, 2),
+      c(4, -2, 23, 2.2, 2),
+      c(10, 2, 40, 2.2, 0),
+    ],
+    lowerHighlight: [
+      c(13, 9, 45, 0, 2),
+      c(17, 13, 67, 2, 1.5),
+      c(18, 16, 85, 1.5, 0),
+    ],
+    digits: [
+      [
+        c(15, 22, 65, 0, 1),
+        c(16, 24.5, 90, 1, 0),
+      ],
+      [
+        c(20, 21, 65, 0, 1),
+        c(21, 23.5, 90, 1, 0),
+      ],
+    ],
     width: 35,
     height: 37,
     contactRadius: 16,
-    tipX: 17,
-    tipY: 21,
-    tipW: 12,
-    tipH: 7,
+    tipX: 15,
+    tipY: 21.5,
+    tipW: 7,
+    tipH: 3.5,
     tipRotation: -12,
   };
-
   const frontArmArt: LimbArtwork = {
+    // Upper arm, elbow and inward-curving forearm.
+    // The hand has a small thumb-like lobe without detached fingers.
     outline: [
-      c(-9, -5, -51, 4.5, 5),
-      c(0, -10, 4, 5.5, 5.5),
-      c(11, -3, 47, 5.2, 5.5),
-      c(16, 9, 84, 5.5, 5.5),
-      c(11.5, 19, 134, 5, 5),
-      c(1, 25, 167, 5, 5.5),
-      c(-9, 27.5, -173, 5.5, 5.5),
-      c(-18, 23, -132, 5, 4.5),
-      c(-20, 16, -75, 4.2, 4.2),
-      c(-15, 9.5, -16, 4.2, 4.2),
-      c(-6, 10, 7, 3.8, 3.1),
-      c(-3, 6.5, -110, 2.8, 3),
-      c(-7, 1.5, -125, 3.2, 3.8),
-    ],
-    shade: [
-      c(3, -13, 24, 4, 6),
-      c(15, -4, 55, 6, 6),
-      c(20, 11, 90, 6, 6),
-      c(13, 24, 145, 6, 6),
-      c(0, 30, 174, 6, 6),
-      c(-15, 30, -152, 6, 5),
-      c(-23, 22, -53, 4, 4),
-      c(-12, 23, -5, 5, 5),
-      c(0, 20, -36, 5, 4.5),
-      c(8, 13, -83, 4.5, 5),
-      c(6, 4, -126, 5, 5),
-      c(-1, -4, -119, 4.5, 4),
-    ],
-    lightPatch: [
-      c(-5.8, -5, -38, 2.8, 3.8),
-      c(2.5, -6, 16, 4, 4),
-      c(9.5, 0, 52, 4, 4.2),
-      c(11, 9, 91, 4.2, 4.2),
-      c(6.5, 16, 138, 4, 4),
-      c(-2, 19.5, 164, 4, 3.5),
-      c(-7, 17, -75, 3, 3),
-      c(-2, 13.5, -17, 3, 3.2),
-      c(3.5, 9, -84, 3, 3.2),
-      c(0.5, 2.5, -126, 3.5, 3.5),
-      c(-5, -1, -115, 3, 2.8),
+      c(-9, -5, -51, 3.8),
+      c(0, -10, 4, 4.5),
+      c(9, -4, 48, 4),
+      c(14, 4, 75, 3.4),
+      c(14, 10, 104, 2.8),
+      c(10, 15, 135, 3),
+      c(5, 19, 155, 3),
+      c(-4, 22, 165, 2.5),
+      c(-9, 26, 168, 2.8),
+      c(-16, 24, -144, 3),
+      c(-20, 19, -90, 2.5),
+      c(-17, 13, -35, 2.7),
+      c(-11, 11, 8, 2.4),
+      c(-7, 13, 10, 2),
+      c(-3, 11, -36, 2.2),
+      c(2, 7, -88, 2.2),
+      c(-2, 3, -141, 2.5),
+      c(-7, 0, -127, 3),
     ],
     contact: [
       c(-14, -8, -48, 5.5, 5.5),
@@ -870,13 +906,57 @@ export function buildChar(
       c(3, 14, 164, 6, 6),
       c(-11, 11, -134, 6, 5.5),
     ],
-    width: 40,
-    height: 39,
+    bend: [
+      c(0, 9, 12, 0, 3),
+      c(7, 11, 0, 3, 3),
+      c(16, 8, -23, 3, 0),
+    ],
+    lowerClosure: [
+      p(23, 8),
+      p(23, 34),
+      p(-28, 34),
+      p(-28, 9),
+      p(-8, 9),
+    ],
+    wrist: [
+      c(-8, 10, 65, 0, 3),
+      c(-5.5, 17, 95, 3, 3),
+      c(-6, 26, 110, 3, 0),
+    ],
+    tipClosure: [
+      p(-6, 34),
+      p(-27, 34),
+      p(-27, 9),
+      p(-8, 9),
+    ],
+    upperHighlight: [
+      c(-3, -5, -12, 0, 2),
+      c(4, -3, 35, 2.5, 2.5),
+      c(8.5, 2, 65, 2, 2),
+      c(9.5, 6, 90, 1.5, 0),
+    ],
+    lowerHighlight: [
+      c(8.5, 13, 135, 0, 2),
+      c(4, 16, 158, 2.5, 2.5),
+      c(-1, 17.5, 170, 2, 0),
+    ],
+    digits: [
+      [
+        c(-16.5, 16, 52, 0, 1.5),
+        c(-14.5, 19, 22, 1.5, 0),
+      ],
+      [
+        c(-17, 21, 20, 0, 1.5),
+        c(-13.5, 22, 0, 1.5, 0),
+      ],
+    ],
+    width: 36,
+    height: 37,
     contactRadius: 18,
-    tipX: -12,
-    tipY: 17.5,
-    tipW: 13,
-    tipH: 7.8,
+    tipX: -12.5,
+    tipY: 15.5,
+    tipW: 7.5,
+    tipH: 4,
     tipRotation: -15,
     front: true,
   };
@@ -951,6 +1031,9 @@ export function buildChar(
   // Organic limb renderer
   // ------------------------------------------------------------------
 
+  // Revision 11: segmented amber material inside a continuous outline.
+  // All artwork remains under the original animated limb group.
+  // No new independent joints or animation tracks are introduced.
   const drawOrganicLimb = (
     name: string,
     x: number,
@@ -959,144 +1042,163 @@ export function buildChar(
     art: LimbArtwork
   ): void => {
     g(name, "abdomen", x, y);
-
     const points = mirrorX(art.outline, side);
-
+    // Revision 13: unify limb materials with the honey-colored body.
+    // Preserve darker proximal segments and brighter rounded tips.
+    // Retain warm brown shadows without a separate wooden appearance.
+    const upperLight = mix(limbLight, honeyLight, 0.55);
+    const upperMid = mix(limbMid, honeyDeep, 0.55);
+    const upperDark = mix(limbDark, stripeDark, 0.18);
+    const lowerLight = mix(limbLight, honeyLight, 0.75);
+    const lowerMid = mix(limbMid, honeyDeep, 0.78);
+    const lowerDark = mix(limbDark, honeyShade, 0.72);
+    const tipLight = mix(honeyLight, cream, 0.35);
+    const tipMid = mix(honey, honeyDeep, 0.10);
+    const tipDark = mix(honeyShade, limbDark, 0.10);
+    const jointInk = mix(ink, limbCrease, 0.35);
+    const fingerInk = mix(limbCrease, ink, 0.25);
+    const jointWidth = WIDTH.inner * 0.85;
+    // Preserve the mask/base/outline contract used by the validator.
     mask(`${name}-mask`, name, points);
-
     path(`${name}-base`, name, 0, 0,
-      points, limbMid, {
+      points, upperMid, {
         fill: {
           gradient: gradient(
-            limbLight, limbMid, limbDark,
-            art.width, art.height
+            upperLight,
+            upperMid,
+            upperDark,
+            art.width,
+            art.height * 0.72
           ),
         },
       });
-
     const paint = `${name}-paint`;
-
     g(paint, name, 0, 0, {
       clipBy: id(`${name}-mask`),
     });
-
-    path(`${name}-form-shade`, paint, 0, 0,
-      mirrorX(art.shade, side), limbDark, {
-        opacity: art.front ? 0.38 : 0.43,
-      });
-
+    // Darken only the anatomical root rather than the entire limb.
+    // This makes the attachment read as a recessed shoulder or hip.
     oval(`${name}-root-depth`, paint,
-      side * -7, -5,
-      art.front ? 23 : 20,
-      art.front ? 21 : 19,
-      limbDark, {
-        opacity: 0.39,
+      side * -5.5, -4.5,
+      19, 17,
+      upperDark, {
+        opacity: 0.64,
         fill: {
           gradient: softGradient(
-            "#B879503E",
-            "#0079503E",
-            art.front ? 12 : 11
+            "#C0603B32",
+            "#00603B32",
+            10
           ),
         },
       });
-
-    path(`${name}-surface-light`, paint, 0, 0,
-      mirrorX(art.lightPatch, side), limbLight, {
+    // Forearm or shin material.
+    // Its curved upper boundary is shared with the elbow/knee seam.
+    // The closure extends beyond the silhouette and is clipped.
+    const lowerPoints = mirrorX([
+      ...art.bend,
+      ...art.lowerClosure,
+    ], side);
+    path(`${name}-lower-segment`, paint, 0, 0,
+      lowerPoints, lowerMid, {
         fill: {
           gradient: gradient(
-            "#F0C792", "#DDB17C", "#B88359",
-            art.width, art.height
+            lowerLight,
+            lowerMid,
+            lowerDark,
+            art.width * 0.78,
+            art.height * 0.82
           ),
         },
-        opacity: 0.56,
       });
-
-    oval(`${name}-soft-volume`, paint,
-      side * -1.5,
-      art.front ? 5 : 7,
-      art.front ? 23 : 19,
-      art.front ? 23 : 26,
-      jointLight, {
-        rotation: side * -14,
-        opacity: 0.39,
+    // Hand or rounded foot material.
+    // Use a definite honey-colored region instead of a diffuse spot.
+    // It shares the original outer silhouette with the rest of the limb.
+    const tipPoints = mirrorX([
+      ...art.wrist,
+      ...art.tipClosure,
+    ], side);
+    path(`${name}-terminal-segment`, paint, 0, 0,
+      tipPoints, tipMid, {
         fill: {
-          gradient: softGradient(
-            "#C0F2CB90",
-            "#00F2CB90",
-            14
+          gradient: gradient(
+            tipLight,
+            tipMid,
+            tipDark,
+            art.front ? 27 : 24,
+            art.front ? 30 : 38
           ),
         },
       });
-
-    if (art.front) {
-      oval(`${name}-hand-color`, paint,
-        side * -12, 19.5, 28, 23,
-        honey, {
-          fill: {
-            gradient: softGradient(
-              "#FFFFD76A",
-              "#00FFD76A",
-              15
-            ),
-          },
-          opacity: 0.96,
-        });
-
-      oval(`${name}-hand-warmth`, paint,
-        side * -12.5, 23.5, 22, 15,
-        honeyDeep, {
-          fill: {
-            gradient: softGradient(
-              "#C0F3A32C",
-              "#00F3A32C",
-              12
-            ),
-          },
-          opacity: 0.48,
-        });
-
-      line(`${name}-hand-crease`, paint, 0, 0,
-        mirrorX([
-          c(-13.5, 19.5, 71, 0, 1.5),
-          c(-12.8, 22.3, 78, 1.5, 0),
-        ], side), limbCrease, WIDTH.fine, {
-          opacity: 0.24,
-        });
-    } else {
-      oval(`${name}-toe-warmth`, paint,
-        side * art.tipX,
-        art.tipY + 2.5,
-        art.tipW * 1.5,
-        art.tipH * 1.8,
-        limbLight, {
-          opacity: 0.35,
-          fill: {
-            gradient: softGradient(
-              "#C0D5A16D",
-              "#00D5A16D",
-              art.tipW
-            ),
-          },
-        });
-    }
-
+    // Revision 12: softer organic amber material.
+    // Broad warm reflections replace narrow metallic-looking streaks.
+    line(`${name}-upper-surface-light`, paint, 0, 0,
+      mirrorX(art.upperHighlight, side),
+      mix(jointLight, honeyLight, 0.30),
+      4.6,
+      { opacity: 0.48 });
+    line(`${name}-upper-specular`, paint, 0, 0,
+      mirrorX(art.upperHighlight, side),
+      limbGlint,
+      WIDTH.fine,
+      { opacity: 0.48 });
+    // Keep the shin and forearm readable as independent volumes.
+    // Reduce the contrast of the specular core.
+    line(`${name}-lower-surface-light`, paint, 0, 0,
+      mirrorX(art.lowerHighlight, side),
+      mix(honeyLight, jointLight, 0.45),
+      4.0,
+      { opacity: 0.42 });
+    line(`${name}-lower-specular`, paint, 0, 0,
+      mirrorX(art.lowerHighlight, side),
+      mix(cream, honeyLight, 0.35),
+      WIDTH.fine * 0.8,
+      { opacity: 0.38 });
+    // A restrained contact crease defines the anatomical bend.
+    // Avoid the dark band characteristic of a mechanical hinge.
+    line(`${name}-bend-shadow`, paint, 0, 0,
+      mirrorX(art.bend, side),
+      upperDark,
+      jointWidth + 0.8,
+      { opacity: 0.18 });
+    line(`${name}-bend-seam`, paint, 0, 0,
+      mirrorX(art.bend, side),
+      mix(jointInk, upperMid, 0.22),
+      jointWidth * 0.85,
+      { opacity: 0.56 });
+    // Preserve hand and foot separation through a warm crease.
+    line(`${name}-terminal-shadow`, paint, 0, 0,
+      mirrorX(art.wrist, side),
+      lowerDark,
+      jointWidth + 0.8,
+      { opacity: 0.20 });
+    line(`${name}-terminal-seam`, paint, 0, 0,
+      mirrorX(art.wrist, side),
+      mix(jointInk, lowerMid, 0.18),
+      jointWidth * 0.9,
+      { opacity: 0.65 });
+    // Rounded terminal reflection with a warm, translucent finish.
+    // Keep the fingertip and toe creases visible.
     oval(`${name}-tip-light`, paint,
       side * art.tipX,
-      art.tipY,
-      art.tipW,
-      art.tipH,
-      art.front ? cream : limbGlint, {
+      art.tipY + (art.front ? 0 : 0.7),
+      art.tipW * 0.92,
+      art.tipH * (art.front ? 1 : 1.18),
+      mix(cream, honeyLight, 0.30), {
         rotation: side * art.tipRotation,
-        opacity: 0.62,
-        fill: {
-          gradient: softGradient(
-            art.front ? "#F0FFF9E7" : "#E0F7D5A4",
-            art.front ? "#00FFF9E7" : "#00F7D5A4",
-            art.tipW * 0.72
-          ),
-        },
+        opacity: 0.53,
       });
-
+    // Short finger or toe creases.
+    // Two restrained marks suggest individual digits without
+    // splitting the terminal contour into detached components.
+    for (let i = 0; i < art.digits.length; i++) {
+      line(`${name}-digit-${i}`, paint, 0, 0,
+        mirrorX(art.digits[i], side),
+        fingerInk,
+        WIDTH.fine,
+        { opacity: art.front ? 0.83 : 0.68 });
+    }
+    // Finish with the same contour weight used for the head and abdomen.
+    // All interior material boundaries are clipped inside this outline.
     contour(`${name}-outline`, name, points, WIDTH.outline);
   };
 
@@ -1178,24 +1280,28 @@ export function buildChar(
       });
   }
 
-  const headPoints: Point[] = [
-    c(0, -44, 0, 28, 28),
-    c(43, -32, 43, 19, 18),
-    c(58, -4, 88, 16, 17),
-    c(48, 27, 135, 16, 18),
-    c(0, 41, 180, 24, 24),
-    c(-48, 27, -135, 18, 16),
-    c(-58, -4, -88, 17, 16),
-    c(-43, -32, -43, 18, 19),
-  ];
-
-  path("head-base", "head", 0, 0, headPoints, honey, {
-    fill: {
-      gradient: gradient(honeyLight, honey, honeyDeep, 116, 87),
-    },
-    stroke: outline,
-  });
-
+  // Revision 10: rebuild the head silhouette as a native ellipse.
+  // Remove the previous eight-vertex outline entirely.
+  // Continuous curvature eliminates the flat forehead and angular
+  // transitions between the crown and the sides of the head.
+  // Keep the existing head rig, facial coordinates and animation.
+  const HEAD_WIDTH = 122;
+  const HEAD_HEIGHT = 94;
+  const HEAD_CENTER_Y = -1.5;
+  oval("head-base", "head",
+    0, HEAD_CENTER_Y, HEAD_WIDTH, HEAD_HEIGHT, honey, {
+      fill: {
+        gradient: gradient(
+          honeyLight,
+          honey,
+          honeyDeep,
+          HEAD_WIDTH,
+          HEAD_HEIGHT
+        ),
+      },
+      stroke: outline,
+    });
+  // Preserve the established facial coloration and proportions.
   path("face-panel", "head", 0, 0, [
     c(0, -7, 0, 19, 19),
     c(35, -12, -3, 13, 12),
@@ -1210,7 +1316,6 @@ export function buildChar(
       gradient: gradient(faceLight, faceMid, faceShade, 105, 50),
     },
   });
-
   path("chin-shade", "head", 0, 0, [
     c(-40, 26, 22, 0, 12),
     c(0, 34, 0, 20, 20),
@@ -1219,7 +1324,6 @@ export function buildChar(
     c(0, 37, 180, 12, 12),
     c(-24, 34, -160, 10, 8),
   ], honeyShade, { opacity: 0.19 });
-
   oval("forehead-ambient-glow", "head",
     -17, -27, 67, 24, honeyLight, {
       rotation: -13,
@@ -1228,7 +1332,6 @@ export function buildChar(
         gradient: softGradient("#C8FFFBE6", "#00FFFBE6", 35),
       },
     });
-
   path("forehead-specular", "head", 0, 0, [
     c(-39, -24, -39, 0, 9),
     c(-22, -34, -15, 10, 12),
@@ -1237,17 +1340,18 @@ export function buildChar(
     c(-26, -25, 154, 7, 7),
     c(-35, -20, 170, 4, 4),
   ], cream, { opacity: 0.77 });
-
   oval("forehead-small-glint", "head",
     -43, -17, 7.5, 3.7, cream, {
       rotation: -56,
       opacity: 0.76,
     });
-
+  // Rebuild the rim highlight to follow the new elliptical surface.
+  // The curve remains inset from the main outline and does not
+  // introduce a secondary angular contour.
   line("head-rim-light", "head", 0, 0, [
-    c(-53, -4, -87, 0, 7),
-    c(-49, -18, -58, 7, 7),
-    c(-41, -28, -39, 6, 0),
+    c(-56, -9, -79, 0, 7),
+    c(-49, -26, -54, 8, 8),
+    c(-34, -39, -28, 7, 0),
   ], honeyLight, WIDTH.highlight, { opacity: 0.52 });
 
   // ------------------------------------------------------------------
