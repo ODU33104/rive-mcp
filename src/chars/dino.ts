@@ -258,6 +258,17 @@ export function buildChar(
     // All pivots are newly positioned for the new anatomy.
     // ----------------------------------------------------------
 
+    // Ground stays in root space so the planted foot never drags its shadow.
+    const groundInk = theme === "dark" ? "#03050E" : "#5B4352";
+    g("ground", "root", 0, 98);
+    oval("ground-ambient", "ground", 7, 0, 156, 21,
+      groundInk, { opacity: 0.055 });
+    oval("ground-soft", "ground", 7, 0, 122, 14,
+      groundInk, { opacity: 0.095 });
+    oval("ground-far-contact", "ground", 33, 0, 54, 8,
+      groundInk, { opacity: 0.14 });
+    oval("ground-near-contact", "ground", -20, 0, 57, 8,
+      groundInk, { opacity: 0.14 });
     g("actor", "root", 0, 0);
 
     // Tail pivot lies inside the pelvis.
@@ -1332,6 +1343,17 @@ export function buildChar(
         clipBy: "dino-head-color"
       });
   
+      // The mouth aperture is the tongue mask; keep the tooth above both.
+      oval("smile-tongue", "head", -27, 28, 25, 7,
+        "#EFA1A1", {
+          opacity: 0,
+          clipBy: "dino-rest-smile",
+          fill: {
+            gradient: linear(-6, -3, 7, 4, [
+              ["#FFD0C3", 0], ["#EFA1A1", 0.46], ["#B85F76", 1]
+            ])
+          }
+        });
       path("mouth-corner-shadow", "head",
         3, 15,
         curves(
@@ -2125,6 +2147,27 @@ export function buildChar(
     tr("foot-near", "y", footLift);
     const liftAt = (f: number): number =>
       floor - sampleKeys(footLift, f);
+    // Shift toward the supporting foot before lifting, then absorb landing.
+    // Upper excludes the feet and tail; its rest transform stays unchanged.
+    const weightX: Key[] = [
+      [0, 0], [35, 0, SOFT], [50, 2.4, SOFT],
+      [64, 3.5, SOFT], [72, 3.8, SOFT], [84, 1.8, SOFT],
+      [101, 0, SOFT], [END, 0]
+    ];
+    const weightY: Key[] = [
+      [0, 0], [35, 0, SOFT], [50, 1.5, SOFT],
+      [64, -1.4, SOFT], [72, -2.8, SOFT], [75, -2.5, FALL],
+      [84, 1.5, SETTLE], [90, 0.4, SOFT], [101, 0], [END, 0]
+    ];
+    tr("upper", "x", weightX);
+    tr("upper", "y", weightY);
+    const footDx = (f: number): number => -0.24 * liftAt(f);
+    sampled("foot-near", "x", f => -11 + footDx(f), 1);
+    // Contact fades with lift while its center remains on the ground.
+    sampled("ground-near-contact", "opacity",
+      f => 0.14 * (1 - 0.72 * smoothstep(liftAt(f) / 9)), 1);
+    sampled("ground-near-contact", "scaleX",
+      f => 1 + 0.10 * smoothstep(liftAt(f) / 9), 1);
     // Counter-translate the proximal thigh to retain pelvic overlap.
     // Distal geometry remains unchanged so the claws follow the sole.
     const legField = (
@@ -2132,16 +2175,18 @@ export function buildChar(
       y: number,
       f: number
     ): Vec => {
+      if (y >= -14) return { x, y };
       const h = liftAt(f);
-      if (h === 0 || y >= -14) {
-        return { x, y };
-      }
-      const u = clamp((-y - 14) / 36, 0, 1);
-      const proximal = u * u * (3 - 2 * u);
+      const hipX = sampleKeys(weightX, f) - footDx(f);
+      const hipY = sampleKeys(weightY, f) + h;
+      // The pelvis follows the torso while the distal sole stays rigid.
+      // Bend forward at the knee instead of shortening the whole leg.
+      const u = clamp((-y - 14) / 35, 0, 1);
+      const proximal = smoothstep(u);
       const kneeWeight = 4 * proximal * (1 - proximal);
       return {
-        x: x - h * 0.13 * kneeWeight,
-        y: y + h * 0.88 * proximal
+        x: x + hipX * proximal - h * 0.46 * kneeWeight,
+        y: y + hipY * proximal - h * 0.12 * kneeWeight
       };
     };
     for (const name of [
@@ -2233,62 +2278,14 @@ export function buildChar(
       );
       // A filled ribbon retains tapered corners during full closure.
       const closedRim = curves(
-        [
-          -rx * 0.96,
-           ry * 0.12,
-           55,
-           0,
-           rx * 0.17
-        ],
-        [
-          -rx * 0.55,
-           ry * 0.61,
-           33,
-           rx * 0.17,
-           rx * 0.21
-        ],
-        [
-           0,
-           ry * 0.81,
-           0,
-           rx * 0.24,
-           rx * 0.24
-        ],
-        [
-           rx * 0.55,
-           ry * 0.61,
-          -33,
-           rx * 0.21,
-           rx * 0.17
-        ],
-        [
-           rx * 0.96,
-           ry * 0.12,
-          -55,
-           rx * 0.17,
-           0
-        ],
-        [
-           rx * 0.54,
-           ry * 0.67,
-           145,
-           rx * 0.17,
-           rx * 0.21
-        ],
-        [
-           0,
-           ry * 0.88,
-           180,
-           rx * 0.24,
-           rx * 0.24
-        ],
-        [
-          -rx * 0.54,
-           ry * 0.67,
-          -145,
-           rx * 0.21,
-           rx * 0.17
-        ]
+        [-rx * 0.90, ry * 0.05,  33, 0, rx * 0.17],
+        [-rx * 0.48, ry * 0.31,  21, rx * 0.16, rx * 0.18],
+        [0,          ry * 0.40,   0, rx * 0.20, rx * 0.20],
+        [ rx * 0.48, ry * 0.31, -21, rx * 0.18, rx * 0.16],
+        [ rx * 0.90, ry * 0.05, -33, rx * 0.17, 0],
+        [ rx * 0.48, ry * 0.41, 151, rx * 0.16, rx * 0.18],
+        [0,          ry * 0.52, 180, rx * 0.20, rx * 0.20],
+        [-rx * 0.48, ry * 0.41,-151, rx * 0.18, rx * 0.16]
       );
       const morphLid = (
         shapeName: string,
@@ -2325,7 +2322,52 @@ export function buildChar(
       };
       morphLid(`${name}-upper-lid`, closedCover);
       morphLid(`${name}-lid-rim`, closedRim);
+      // Once the eye is occluded, reveal the continuous skin beneath it.
+      // Only the tapered seam remains at full closure, not a green disc.
+      const visibleEye = (f: number): number =>
+        1 - smoothstep((closureAt(f) - 0.78) / 0.16);
+      for (const suffix of ["socket", "sclera", "gaze", "upper-lid"]) {
+        const target = `${name}-${suffix}`;
+        const node = localShapes.get(id(target)) ?? localGroups.get(id(target));
+        if (!node) throw new Error(`dino: missing eye layer '${target}'`);
+        const initial = node.opacity ?? 1;
+        const visibility = suffix === "upper-lid"
+          ? (f: number) => 1 - smoothstep((closureAt(f) - 0.94) / 0.06)
+          : visibleEye;
+        sampled(target, "opacity", f => initial * visibility(f), 1);
+      }
+      // Brows anticipate the blink and recover just after the eyelids.
+      const brow = near ? "brow-near" : "brow-far";
+      const browY = near ? -37 : -34;
+      tr(brow, "y", [
+        [0, browY], [128, browY, SOFT], [135, browY - 0.8, SOFT],
+        [142, browY + 2.0, SOFT], [148, browY + 1.5, OPEN],
+        [159, browY], [END, browY]
+      ]);
+      tr(brow, "rotation", [
+        [0, 0], [132, 0, SOFT], [143, near ? -4 : 3, SOFT],
+        [149, near ? -3 : 2, SOFT], [160, 0], [END, 0]
+      ]);
     }
+    // Open the smile inside the existing head silhouette. The upper lip,
+    // tooth and jaw attachment stay fixed, avoiding an external jaw seam.
+    const smileKeys: Key[] = [
+      [0, 0], [108, 0, SOFT], [130, 0.35, SOFT],
+      [144, 1, SOFT], [151, 0.92, SOFT], [173, 0.12, SOFT],
+      [184, 0], [END, 0]
+    ];
+    const smileAt = (f: number): number => sampleKeys(smileKeys, f);
+    const smileBase = preparePath("rest-smile");
+    const lipDrop = [0, 0, 0, 0, 0, 3.8, 7.0, 4.0];
+    animatePath("rest-smile", smileBase, (p, i, f) => {
+      const c = smileAt(f);
+      const [di, dout] = distances(p);
+      return curve(p.x, p.y + lipDrop[i] * c,
+        p.cubic!.rotation + (i === 5 ? -12 : i === 7 ? 12 : 0) * c,
+        di, dout);
+    }, 1);
+    sampled("smile-tongue", "opacity",
+      f => 0.95 * smoothstep((smileAt(f) - 0.26) / 0.55), 1);
     // Move the skull pivot without disturbing the planted feet
     // or introducing an additional rotation at the neck joint.
     tr("head-pivot", "x", [
