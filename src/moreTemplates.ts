@@ -213,7 +213,56 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     line("first-icon","root",-52,0,[pt(-5,-5),pt(5,-5),pt(5,5),pt(-5,5),pt(-5,-5)],soft,2.5);
     rect("first-label",-30,0,24,5,2.5,soft);
     oval("second-icon",29,0,12,12,soft);rect("second-label",49,0,24,5,2.5,soft);
-    return boolean("isSecond",[fixed("indicator","x",-41)],[fixed("indicator","x",41)],"indicator","x",-41,41);
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
+    });
+    anim("idle",1,[
+      motion("indicator","x",[[0,-41]]),
+      motion("indicator","scaleX",[[0,1]]),
+      motion("indicator","scaleY",[[0,1]]),
+      motion("first-icon","opacity",[[0,1]]),
+      motion("first-label","opacity",[[0,1]]),
+      motion("second-icon","opacity",[[0,.65]]),
+      motion("second-label","opacity",[[0,.65]]),
+      motion("first-icon","scaleX",[[0,1]]),
+      motion("first-icon","scaleY",[[0,1]]),
+      motion("second-icon","scaleX",[[0,1]]),
+      motion("second-icon","scaleY",[[0,1]]),
+      motion("first-label","scaleX",[[0,1]]),
+      motion("second-label","scaleX",[[0,1]])
+    ]);
+    const slide=(name:string,toSecond:boolean)=>{
+      const d=toSecond?1:-1;
+      const incoming=toSecond?"second":"first";
+      const outgoing=toSecond?"first":"second";
+      // Stretch only near the center so the indicator cannot cross the rail edge.
+      anim(name,21,[
+        motion("indicator","x",[[0,-41*d],[3,-40*d,"ease-in-back"],[9,-3*d,"ease-in-out"],[15,39*d,"ease-out"],[18,42*d,"ease-out"],[21,41*d,"ease-in-out"]]),
+        motion("indicator","scaleX",[[0,1],[3,.92,"ease-out"],[9,1.22,"ease-in-out"],[15,.94,"ease-out"],[18,.96,"ease-out"],[21,1,"ease-in-out"]]),
+        motion("indicator","scaleY",[[0,1],[3,.96,"ease-out"],[9,.91,"ease-in-out"],[15,1.025,"ease-out"],[21,1,"ease-in-out"]]),
+        motion(outgoing+"-icon","opacity",[[0,1],[3,.90,"ease-out"],[12,.65,"ease-in-out"],[21,.65,"hold"]]),
+        motion(outgoing+"-label","opacity",[[0,1],[6,.90,"ease-out"],[15,.65,"ease-in-out"],[21,.65,"hold"]]),
+        motion(incoming+"-icon","opacity",[[0,.65],[6,.65,"hold"],[15,1,"ease-out"],[21,1,"hold"]]),
+        motion(incoming+"-label","opacity",[[0,.65],[9,.65,"hold"],[18,1,"ease-out"],[21,1,"hold"]]),
+        motion(outgoing+"-icon","scaleX",[[0,1],[3,.94,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(outgoing+"-icon","scaleY",[[0,1],[3,.94,"ease-out"],[12,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(incoming+"-icon","scaleX",[[0,1],[6,1,"hold"],[9,.95,"ease-in"],[18,1,"ease-out-back"],[21,1,"hold"]]),
+        motion(incoming+"-icon","scaleY",[[0,1],[6,1,"hold"],[9,.95,"ease-in"],[18,1,"ease-out-back"],[21,1,"hold"]]),
+        motion(outgoing+"-label","scaleX",[[0,1],[6,.96,"ease-out"],[15,1,"ease-in-out"],[21,1,"hold"]]),
+        motion(incoming+"-label","scaleX",[[0,1],[9,1,"hold"],[12,.96,"ease-in"],[21,1,"ease-out-back"]])
+      ]);
+    };
+    slide("on",true);slide("off",false);
+    scene.stateMachine={name:"Main",inputs:[{name:"isSecond",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isSecond",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/speed),condition:{input:"isSecond",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/speed),condition:{input:"isSecond",value:false}}
+      ]};
+    return {target:"indicator",property:"x",steps:[{input:"isSecond",value:true,advance:.4/speed},{input:"isSecond",value:false,advance:.4/speed},{input:"isSecond",value:true,advance:.4/speed}],expected:[41,-41,41],tolerance:0.025};
   }
   if(id==="weather-rain"){
     group("cloud",0,-24);

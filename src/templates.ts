@@ -117,8 +117,52 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     shape("track","rect",0,0,112,58,outline,{cornerRadius:29});
     group("knob",-27,0);
     shape("knob-disc","ellipse",0,0,46,46,primary,{parent:"knob"});
-    constant("off","knob","x",-27);constant("on","knob","x",27);
-    scene.stateMachine={name:"Main",inputs:[{name:"isOn",type:"bool",initial:false}],states:[{name:"off",animation:"off"},{name:"on",animation:"on"}],transitions:[{from:"entry",to:"off"},{from:"off",to:"on",durationMs:Math.round(180/p.speed),condition:{input:"isOn",value:true}},{from:"on",to:"off",durationMs:Math.round(180/p.speed),condition:{input:"isOn",value:false}}],listeners:[{target:"track",type:"click",actions:[{input:"isOn",value:"toggle"}]}]};
+    shape("track-active","rect",0,0,108,54,primaryStrong,{cornerRadius:27,opacity:0,z:.25});
+    shape("knob-shadow","ellipse",0,2,46,46,primaryStrong,{parent:"knob",opacity:.22,z:.5});
+    shape("knob-glint","ellipse",-6,-9,14,6,primarySoft,{parent:"knob",rotation:-18,opacity:.65,z:2});
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:f===0?0:frames(f),value,...(easing?{easing}:{})}))
+    });
+    anim("idle",1,[
+      motion("knob","x",[[0,-27]]),
+      motion("knob","scaleX",[[0,1]]),
+      motion("knob","scaleY",[[0,1]]),
+      motion("track-active","opacity",[[0,0]]),
+      motion("knob-shadow","x",[[0,0]]),
+      motion("knob-shadow","opacity",[[0,.22]]),
+      motion("knob-glint","x",[[0,-6]]),
+      motion("knob-glint","opacity",[[0,.65]])
+    ]);
+    // Limit overshoot to the final approach so the knob stays inside the rail.
+    anim("on",21,[
+      motion("knob","x",[[0,-27],[3,-28,"ease-out"],[12,24,"ease-in-out"],[15,29,"ease-out"],[21,27,"ease-in-out"]]),
+      motion("knob","scaleX",[[0,1],[3,.93,"ease-out"],[9,1.10,"ease-in-out"],[15,.96,"ease-out"],[21,1,"ease-out-back"]]),
+      motion("knob","scaleY",[[0,1],[3,.95,"ease-out"],[9,.91,"ease-in-out"],[15,1.02,"ease-out"],[21,1,"ease-in-out"]]),
+      motion("track-active","opacity",[[0,0],[3,.15,"ease-out"],[12,.85,"ease-in-out"],[18,1,"ease-out"],[21,1,"hold"]]),
+      motion("knob-shadow","x",[[0,0],[3,0,"hold"],[9,-2,"ease-out"],[15,-1,"ease-in"],[21,0,"ease-out"]]),
+      motion("knob-shadow","opacity",[[0,.22],[6,.36,"ease-out"],[15,.30,"ease-in"],[21,.22,"ease-out"]]),
+      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-9,"ease-out"],[15,-5,"ease-out"],[21,-6,"ease-in-out"]]),
+      motion("knob-glint","opacity",[[0,.65],[6,.45,"ease-in"],[15,.78,"ease-out"],[21,.65,"ease-in-out"]])
+    ]);
+    anim("off",18,[
+      motion("knob","x",[[0,27],[3,28,"ease-out"],[12,-29,"ease-in-out"],[18,-27,"ease-out"]]),
+      motion("knob","scaleX",[[0,1],[3,.94,"ease-out"],[9,1.08,"ease-in-out"],[12,.96,"ease-out"],[18,1,"ease-out-back"]]),
+      motion("knob","scaleY",[[0,1],[3,.95,"ease-out"],[9,.92,"ease-in-out"],[12,1.02,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("track-active","opacity",[[0,1],[3,.82,"ease-out"],[12,.08,"ease-in"],[18,0,"ease-out"]]),
+      motion("knob-shadow","x",[[0,0],[3,0,"hold"],[9,2,"ease-out"],[12,1,"ease-in"],[18,0,"ease-out"]]),
+      motion("knob-shadow","opacity",[[0,.22],[6,.34,"ease-out"],[12,.28,"ease-in"],[18,.22,"ease-out"]]),
+      motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-3,"ease-out"],[12,-7,"ease-out"],[18,-6,"ease-in-out"]]),
+      motion("knob-glint","opacity",[[0,.65],[6,.48,"ease-in"],[12,.76,"ease-out"],[18,.65,"ease-in-out"]])
+    ]);
+    scene.stateMachine={name:"Main",inputs:[{name:"isOn",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isOn",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/p.speed),condition:{input:"isOn",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/p.speed),condition:{input:"isOn",value:false}}
+      ],listeners:[{target:"track",type:"click",actions:[{input:"isOn",value:"toggle"}]}]};
     probe={target:"knob",property:"x",steps:[{input:"isOn",value:true,advance:0.4/p.speed},{input:"isOn",value:false,advance:0.4/p.speed}],expected:[27,-27]};
   } else if(id==="loading-spinner"){
     group("rotor");
@@ -154,20 +198,88 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     }else{
       shapes.push({id:"control",parent:"root",type:"ellipse",x:0,y:0,width:92,height:92,fill:{color:primarySoft},stroke:{color:primary,thickness:5}});
     }
-    scene.groups!.push({id:"mark",parent:"root",x:0,y:0,scaleX:0.05,scaleY:0.05});
+    scene.groups!.push({id:"mark",parent:"root",x:0,y:0,scaleX:0.05,scaleY:0.05,opacity:0});
     if(checkbox){
-      shape("selected-disc","rect",0,0,82,82,primaryStrong,{parent:"mark",cornerRadius:15});
-      shapes.push({id:"check",parent:"mark",type:"polygon",x:0,y:0,closed:false,points:[{x:-22,y:0},{x:-7,y:15},{x:23,y:-19}],stroke:{color:"#FFFFFF",thickness:8,cap:"round",join:"round"}});
-    }else shape("selected-disc","ellipse",0,0,50,50,primaryStrong,{parent:"mark"});
-    const markState=(name:string,value:number)=>anim(name,60,[
-      track("mark","scaleX",[[0,value],[60,value]],"linear"),
-      track("mark","scaleY",[[0,value],[60,value]],"linear"),
-      track("mark","opacity",[[0,value===1?1:0],[60,value===1?1:0]],"linear"),
-    ]);
-    markState("off",0.05);markState("on",1);
+      shape("selected-disc","rect",0,0,82,82,primaryStrong,{parent:"mark",cornerRadius:15,z:1});
+      shapes.push({id:"check",parent:"mark",type:"polygon",x:0,y:0,z:2,opacity:0,closed:false,points:[{x:-22,y:0},{x:-7,y:15},{x:23,y:-19}],stroke:{color:"#FFFFFF",thickness:8,cap:"round",join:"round",trim:{start:0,end:0}}});
+    }else{
+      shapes.push({id:"selection-ripple",parent:"root",type:"ellipse",x:0,y:0,width:56,height:56,scaleX:.75,scaleY:.75,opacity:0,z:1,stroke:{color:primary,thickness:3}});
+      shape("selected-disc","ellipse",0,0,50,50,primaryStrong,{parent:"mark",z:2});
+    }
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:f===0?0:frames(f),value,...(easing?{easing}:{})}))
+    });
+    const idleTracks:TrackSpec[]=[
+      motion("control","scaleX",[[0,1]]),
+      motion("control","scaleY",[[0,1]]),
+      motion("mark","scaleX",[[0,.05]]),
+      motion("mark","scaleY",[[0,.05]]),
+      motion("mark","opacity",[[0,0]]),
+      motion("selected-disc","scaleX",[[0,1]]),
+      motion("selected-disc","scaleY",[[0,1]])
+    ];
+    const onTracks:TrackSpec[]=[
+      motion("control","scaleX",[[0,1],[3,.97,"ease-out"],[9,1.015,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("control","scaleY",[[0,1],[3,.97,"ease-out"],[9,1.015,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("mark","scaleX",[[0,.05],[3,.18,"ease-out"],[9,checkbox?.96:.94,"ease-out"],[12,checkbox?1.025:1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
+      motion("mark","scaleY",[[0,.05],[3,.14,"ease-out"],[9,checkbox?.94:.92,"ease-out"],[12,checkbox?1.025:1.08,"ease-out"],[18,.99,"ease-in-out"],[21,1,"ease-out"]]),
+      motion("mark","opacity",[[0,0],[3,.65,"ease-out"],[9,1,"ease-out"]]),
+      motion("selected-disc","scaleX",[[0,1],[6,.96,"ease-in-out"],[15,1,"ease-out-back"],[21,1,"hold"]]),
+      motion("selected-disc","scaleY",[[0,1],[6,.94,"ease-in-out"],[15,1,"ease-out-back"],[21,1,"hold"]])
+    ];
+    const offTracks:TrackSpec[]=[
+      motion("control","scaleX",[[0,1],[3,.98,"ease-out"],[9,1,"ease-out-back"],[15,1,"hold"]]),
+      motion("control","scaleY",[[0,1],[3,.98,"ease-out"],[9,1,"ease-out-back"],[15,1,"hold"]]),
+      motion("mark","scaleX",[[0,1],[3,1.015,"ease-out"],[12,.08,"ease-in"],[15,.05,"ease-out"]]),
+      motion("mark","scaleY",[[0,1],[3,1.015,"ease-out"],[12,.08,"ease-in"],[15,.05,"ease-out"]]),
+      motion("mark","opacity",[[0,1],[3,1,"hold"],[12,.08,"ease-in"],[15,0,"ease-out"]]),
+      motion("selected-disc","scaleX",[[0,1],[6,.95,"ease-in"],[15,1,"ease-out"]]),
+      motion("selected-disc","scaleY",[[0,1],[6,.92,"ease-in"],[15,1,"ease-out"]])
+    ];
+    if(checkbox){
+      // Separate the confirmation gesture from the selected surface.
+      idleTracks.push(
+        motion("check","trimEnd",[[0,0]]),
+        motion("check","opacity",[[0,0]])
+      );
+      onTracks.push(
+        motion("check","trimEnd",[[0,0],[3,0,"hold"],[9,.38,"ease-out"],[15,1,"ease-in-out"],[21,1,"hold"]]),
+        motion("check","opacity",[[0,0],[3,0,"hold"],[6,1,"ease-out"],[21,1,"hold"]])
+      );
+      offTracks.push(
+        motion("check","trimEnd",[[0,1],[3,1,"hold"],[9,.30,"ease-in"],[12,0,"ease-out"]]),
+        motion("check","opacity",[[0,1],[6,1,"hold"],[12,0,"ease-in"],[15,0,"hold"]])
+      );
+    }else{
+      // Keep the confirmation ripple inside the outer ring.
+      idleTracks.push(
+        motion("selection-ripple","scaleX",[[0,.75]]),
+        motion("selection-ripple","scaleY",[[0,.75]]),
+        motion("selection-ripple","opacity",[[0,0]])
+      );
+      onTracks.push(
+        motion("selection-ripple","scaleX",[[0,.75],[3,.75,"hold"],[18,1.38,"ease-out"],[21,.75,"hold"]]),
+        motion("selection-ripple","scaleY",[[0,.75],[3,.75,"hold"],[18,1.38,"ease-out"],[21,.75,"hold"]]),
+        motion("selection-ripple","opacity",[[0,0],[3,0,"hold"],[6,.48,"ease-out"],[18,0,"ease-in-out"],[21,0,"hold"]])
+      );
+      offTracks.push(
+        motion("selection-ripple","scaleX",[[0,.75],[15,.75,"hold"]]),
+        motion("selection-ripple","scaleY",[[0,.75],[15,.75,"hold"]]),
+        motion("selection-ripple","opacity",[[0,0],[15,0,"hold"]])
+      );
+    }
+    anim("idle",1,idleTracks);
+    anim("on",21,onTracks);
+    anim("off",15,offTracks);
     scene.stateMachine={name:"Main",inputs:[{name:input,type:"bool",initial:false}],
-      states:[{name:"off",animation:"off"},{name:"on",animation:"on"}],
-      transitions:[{from:"entry",to:"off"},{from:"off",to:"on",durationMs:Math.round(180/p.speed),condition:{input,value:true}},{from:"on",to:"off",durationMs:Math.round(180/p.speed),condition:{input,value:false}}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input,value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/p.speed),condition:{input,value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/p.speed),condition:{input,value:false}}
+      ],
       listeners:[{target:"control",type:"click",actions:[{input,value:checkbox?"toggle":true}]}]};
     probe={target:"mark",property:"scaleX",steps:[{input,value:true,advance:0.4/p.speed},{input,value:false,advance:0.4/p.speed},{input,value:true,advance:0.4/p.speed}],expected:[1,0.05,1]};
   } else if(id==="loading-dots"){
