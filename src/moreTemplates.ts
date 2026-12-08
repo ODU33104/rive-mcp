@@ -181,7 +181,60 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     rect("card-face",0,0,138,65,14,primary,{parent:"card",fill:grad(primary,strong,138,65)});
     oval("icon",-44,0,25,25,soft,{parent:"card"});
     rect("title",13,-9,56,6,3,"#FFFFFF",{parent:"card"});rect("sub",4,7,37,4,2,"#FFFFFF",{parent:"card",opacity:.65});
-    return boolean("isOpen",[fixed("card","x",-27),fixed("card","opacity",0)],[fixed("card","x",0),fixed("card","opacity",1)],"card","x",-27,0);
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
+    });
+    // Couple horizontal scale and position so fading can begin without crossing the screen edge.
+    const onTracks:TrackSpec[]=[
+      motion("card","x",[[0,-27],[3,-10,"emphasized-decel"],[9,-1,"smooth"],[12,2,"ease-out"],[18,0,"ease-in-out"]]),
+      motion("card","scaleX",[[0,.70],[3,.94,"emphasized-decel"],[9,1,"smooth"],[12,1.015,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("card","scaleY",[[0,.96],[3,.96,"ease-out"],[9,1.015,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("card","opacity",[[0,0],[3,.65,"emphasized-decel"],[9,1,"ease-out"],[18,1,"hold"]]),
+      motion("card-shadow","y",[[0,4],[3,2.5,"ease-out"],[12,4.8,"ease-out"],[18,4,"ease-in-out"]]),
+      motion("card-shadow","opacity",[[0,.6],[3,.35,"ease-out"],[12,.58,"ease-out"],[18,.6,"ease-in-out"]]),
+      motion("card-face","scaleY",[[0,1],[3,.985,"ease-out"],[12,1,"ease-out-back"],[18,1,"hold"]]),
+      motion("icon","scaleX",[[0,.78],[3,.84,"ease-out"],[9,.95,"ease-out"],[15,1,"ease-out-back"],[18,1,"hold"]]),
+      motion("icon","scaleY",[[0,.78],[3,.84,"ease-out"],[9,1.045,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("icon","opacity",[[0,0],[3,.3,"ease-out"],[9,1,"emphasized-decel"],[18,1,"hold"]]),
+      motion("icon","x",[[0,-46],[3,-46,"hold"],[12,-43.5,"ease-out"],[18,-44,"ease-in-out"]]),
+      motion("title","opacity",[[0,0],[3,0,"hold"],[6,.55,"ease-out"],[12,1,"emphasized-decel"],[18,1,"hold"]]),
+      motion("title","x",[[0,8],[3,8,"hold"],[12,14,"ease-out"],[18,13,"ease-in-out"]]),
+      motion("sub","opacity",[[0,0],[6,0,"hold"],[12,.45,"ease-out"],[15,.65,"ease-out"],[18,.65,"hold"]]),
+      motion("sub","x",[[0,0],[6,0,"hold"],[15,4.8,"ease-out"],[18,4,"ease-in-out"]]),
+      motion("toolbar","opacity",[[0,1],[3,.88,"ease-out"],[9,1,"ease-in-out"]])
+    ];
+    const offTracks:TrackSpec[]=[
+      motion("card","x",[[0,0],[3,2,"ease-out"],[9,-10,"emphasized-accel"],[18,-27,"ease-in"]]),
+      motion("card","scaleX",[[0,1],[3,1.015,"ease-out"],[9,.94,"emphasized-accel"],[18,.70,"ease-in"]]),
+      motion("card","scaleY",[[0,1],[3,1.01,"ease-out"],[12,.96,"ease-in"],[18,.96,"hold"]]),
+      motion("card","opacity",[[0,1],[3,.94,"ease-out"],[9,.35,"ease-in"],[15,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("card-shadow","y",[[0,4],[3,4.8,"ease-out"],[9,2.5,"ease-in"],[18,4,"ease-out"]]),
+      motion("card-shadow","opacity",[[0,.6],[3,.65,"ease-out"],[9,.35,"ease-in"],[18,.6,"ease-out"]]),
+      motion("card-face","scaleY",[[0,1],[3,.985,"ease-in"],[12,1,"ease-out"],[18,1,"hold"]]),
+      motion("icon","scaleX",[[0,1],[3,1,"hold"],[12,.78,"ease-in"],[18,.78,"hold"]]),
+      motion("icon","scaleY",[[0,1],[3,1,"hold"],[12,.78,"ease-in"],[18,.78,"hold"]]),
+      motion("icon","opacity",[[0,1],[3,1,"hold"],[12,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("icon","x",[[0,-44],[3,-43.5,"ease-out"],[12,-46,"ease-in"],[18,-46,"hold"]]),
+      motion("title","opacity",[[0,1],[3,.82,"ease-in"],[9,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("title","x",[[0,13],[3,14,"ease-out"],[12,8,"ease-in"],[18,8,"hold"]]),
+      motion("sub","opacity",[[0,.65],[3,.35,"ease-in"],[6,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("sub","x",[[0,4],[3,3,"ease-in"],[9,0,"ease-in"],[18,0,"hold"]]),
+      motion("toolbar","opacity",[[0,1],[3,.90,"ease-out"],[12,1,"ease-in-out"]])
+    ];
+    anim("idle",1,onTracks.map(t=>({target:t.target,property:t.property,keyframes:[{frame:0,value:t.keyframes[0].value}]})));
+    anim("on",18,onTracks);
+    anim("off",18,offTracks);
+    scene.stateMachine={name:"Main",inputs:[{name:"isOpen",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isOpen",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/speed),condition:{input:"isOpen",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/speed),condition:{input:"isOpen",value:false}}
+      ]};
+    const advance=Math.max(.4/speed,(frame(18)+2)/60);
+    return {target:"card",property:"x",steps:[{input:"isOpen",value:true,advance},{input:"isOpen",value:false,advance},{input:"isOpen",value:true,advance}],expected:[0,-27,0],tolerance:0.025};
   }
   if(id==="card-flip"){
     group("card");
@@ -322,7 +375,58 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     group("play");group("pause",0,0,"root",{opacity:0,scaleX:.55,scaleY:.55});
     path("triangle","play",3,0,[pt(-18,-27,5),pt(26,0,5),pt(-18,27,5)],"#FFFFFF");
     for(const x of [-12,12])rect("pause"+x,x,0,12,45,5,"#FFFFFF",{parent:"pause"});
-    return boolean("isPlaying",[fixed("play","opacity",1),fixed("play","scaleX",1),fixed("pause","opacity",0),fixed("pause","scaleX",.55),fixed("pause","scaleY",.55)],[fixed("play","opacity",0),fixed("play","scaleX",.55),fixed("pause","opacity",1),fixed("pause","scaleX",1),fixed("pause","scaleY",1)],"pause","scaleX",.55,1,[{target:"button-face",type:"click",actions:[{input:"isPlaying",value:"toggle"}]}]);
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
+    });
+    // Make the new action readable before the secondary motion settles.
+    const onTracks:TrackSpec[]=[
+      motion("button-face","scaleX",[[0,1],[3,.95,"ease-out"],[9,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("button-face","scaleY",[[0,1],[3,.935,"ease-out"],[9,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("button-shadow","y",[[0,7],[3,3.5,"ease-out"],[9,8.5,"ease-out"],[18,7,"ease-in-out"]]),
+      motion("button-shadow","opacity",[[0,.58],[3,.72,"ease-out"],[9,.50,"ease-out"],[18,.58,"ease-in-out"]]),
+      motion("play","opacity",[[0,1],[3,.65,"ease-in"],[6,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("play","scaleX",[[0,1],[3,.88,"ease-out"],[6,.55,"ease-in"],[18,.55,"hold"]]),
+      motion("play","scaleY",[[0,1],[3,.94,"ease-out"],[6,.72,"ease-in"],[18,.72,"hold"]]),
+      motion("triangle","rotation",[[0,0],[3,-4,"ease-out"],[6,5,"ease-in"],[12,0,"ease-out"]]),
+      motion("pause","opacity",[[0,0],[3,0,"hold"],[6,.95,"emphasized-decel"],[9,1,"ease-out"],[18,1,"hold"]]),
+      motion("pause","scaleX",[[0,.55],[3,.55,"hold"],[6,.92,"emphasized-decel"],[12,1.035,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("pause","scaleY",[[0,.55],[3,.55,"hold"],[6,.94,"emphasized-decel"],[12,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("pause-12","scaleY",[[0,.86],[3,.86,"hold"],[9,1.06,"ease-out"],[15,1,"ease-in-out"]]),
+      motion("pause12","scaleY",[[0,.86],[3,.86,"hold"],[6,.94,"ease-out"],[12,1.06,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("pause-12","x",[[0,-12],[3,-12,"hold"],[9,-13,"ease-out"],[15,-12,"ease-in-out"]]),
+      motion("pause12","x",[[0,12],[6,12,"hold"],[12,13,"ease-out"],[18,12,"ease-in-out"]])
+    ];
+    const offTracks:TrackSpec[]=[
+      motion("button-face","scaleX",[[0,1],[3,.955,"ease-out"],[9,1.02,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("button-face","scaleY",[[0,1],[3,.94,"ease-out"],[9,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("button-shadow","y",[[0,7],[3,3.8,"ease-out"],[9,8,"ease-out"],[18,7,"ease-in-out"]]),
+      motion("button-shadow","opacity",[[0,.58],[3,.70,"ease-out"],[9,.50,"ease-out"],[18,.58,"ease-in-out"]]),
+      motion("play","opacity",[[0,0],[3,0,"hold"],[6,.95,"emphasized-decel"],[9,1,"ease-out"],[18,1,"hold"]]),
+      motion("play","scaleX",[[0,.55],[3,.55,"hold"],[6,.93,"ease-out"],[12,1.035,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("play","scaleY",[[0,.72],[3,.72,"hold"],[6,.95,"ease-out"],[12,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("triangle","rotation",[[0,0],[3,0,"hold"],[6,-5,"ease-out"],[12,2,"ease-out"],[18,0,"ease-in-out"]]),
+      motion("pause","opacity",[[0,1],[3,.65,"ease-in"],[6,0,"emphasized-accel"],[18,0,"hold"]]),
+      motion("pause","scaleX",[[0,1],[3,1.04,"ease-out"],[9,.55,"ease-in"],[18,.55,"hold"]]),
+      motion("pause","scaleY",[[0,1],[3,.95,"ease-out"],[9,.55,"ease-in"],[18,.55,"hold"]]),
+      motion("pause-12","scaleY",[[0,1],[3,.93,"ease-in"],[9,.86,"ease-out"],[18,.86,"hold"]]),
+      motion("pause12","scaleY",[[0,1],[3,.96,"ease-in"],[6,.90,"ease-in"],[12,.86,"ease-out"]]),
+      motion("pause-12","x",[[0,-12],[3,-10.5,"ease-out"],[9,-12,"ease-in-out"]]),
+      motion("pause12","x",[[0,12],[3,12,"hold"],[6,10.5,"ease-out"],[12,12,"ease-in-out"]])
+    ];
+    anim("idle",1,onTracks.map(t=>({target:t.target,property:t.property,keyframes:[{frame:0,value:t.keyframes[0].value}]})));
+    anim("on",18,onTracks);
+    anim("off",18,offTracks);
+    scene.stateMachine={name:"Main",inputs:[{name:"isPlaying",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isPlaying",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/speed),condition:{input:"isPlaying",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/speed),condition:{input:"isPlaying",value:false}}
+      ],listeners:[{target:"button-face",type:"click",actions:[{input:"isPlaying",value:"toggle"}]}]};
+    const advance=Math.max(.4/speed,(frame(18)+2)/60);
+    return {target:"pause",property:"scaleX",steps:[{input:"isPlaying",value:true,advance},{input:"isPlaying",value:false,advance},{input:"isPlaying",value:true,advance}],expected:[1,.55,1],tolerance:0.025};
   }
   if(id==="menu-close"){
     rect("face",0,0,110,110,26,bg,{stroke:{color:outline,thickness:2}});
@@ -330,14 +434,107 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     rect("upper",0,0,64,7,3.5,strong,{parent:"top"});
     rect("middle",0,0,64,7,3.5,primary);
     rect("lower",0,0,64,7,3.5,strong,{parent:"bottom"});
-    return boolean("isOpen",[fixed("top","y",-20),fixed("bottom","y",20),fixed("top","rotation",0),fixed("bottom","rotation",0),fixed("middle","scaleX",1),fixed("middle","opacity",1)],[fixed("top","y",0),fixed("bottom","y",0),fixed("top","rotation",45),fixed("bottom","rotation",-45),fixed("middle","scaleX",.05),fixed("middle","opacity",0)],"top","y",-20,0,[{target:"face",type:"click",actions:[{input:"isOpen",value:"toggle"}]}]);
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
+    });
+    const mirror=(keys:MotionKey[]):MotionKey[]=>keys.map(([f,value,easing])=>[f,-value,easing]);
+    // Preserve bilateral symmetry during the crossing rather than staggering the arms.
+    const onY:MotionKey[]=[[0,-20],[3,-22,"ease-out"],[6,-13,"smooth"],[9,-2,"emphasized-decel"],[12,0,"ease-out"],[18,0,"hold"]];
+    const onRotation:MotionKey[]=[[0,0],[3,-2,"ease-out"],[6,8,"ease-in"],[9,32,"ease-out"],[12,48,"ease-out"],[18,45,"ease-in-out"]];
+    const onLength:MotionKey[]=[[0,1],[3,.93,"ease-out"],[9,1.035,"ease-out"],[12,1.015,"ease-in-out"],[18,1,"ease-out"]];
+    const offY:MotionKey[]=[[0,0],[3,0,"hold"],[6,-3,"ease-in"],[12,-21.5,"emphasized-decel"],[18,-20,"ease-in-out"]];
+    const offRotation:MotionKey[]=[[0,45],[3,47,"ease-out"],[6,29,"smooth"],[12,-2,"ease-out"],[18,0,"ease-in-out"]];
+    const offLength:MotionKey[]=[[0,1],[3,.96,"ease-out"],[12,1.035,"ease-out"],[18,1,"ease-in-out"]];
+    const onTracks:TrackSpec[]=[
+      motion("top","y",onY),
+      motion("bottom","y",mirror(onY)),
+      motion("top","rotation",onRotation),
+      motion("bottom","rotation",mirror(onRotation)),
+      motion("upper","scaleX",onLength),
+      motion("lower","scaleX",onLength),
+      motion("middle","scaleX",[[0,1],[3,.78,"ease-in"],[6,.05,"emphasized-accel"],[18,.05,"hold"]]),
+      motion("middle","scaleY",[[0,1],[3,.76,"ease-out"],[6,.45,"ease-in"],[18,.45,"hold"]]),
+      motion("middle","opacity",[[0,1],[3,.30,"ease-out"],[6,0,"ease-in"],[18,0,"hold"]]),
+      motion("face","scaleX",[[0,1],[3,.975,"ease-out"],[12,1.015,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("face","scaleY",[[0,1],[3,.96,"ease-out"],[12,1.015,"ease-out"],[18,1,"ease-in-out"]])
+    ];
+    const offTracks:TrackSpec[]=[
+      motion("top","y",offY),
+      motion("bottom","y",mirror(offY)),
+      motion("top","rotation",offRotation),
+      motion("bottom","rotation",mirror(offRotation)),
+      motion("upper","scaleX",offLength),
+      motion("lower","scaleX",offLength),
+      motion("middle","scaleX",[[0,.05],[9,.05,"hold"],[15,.95,"emphasized-decel"],[18,1,"ease-out-back"]]),
+      motion("middle","scaleY",[[0,.45],[9,.45,"hold"],[15,1.04,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("middle","opacity",[[0,0],[9,0,"hold"],[12,.65,"ease-out"],[15,1,"ease-out"],[18,1,"hold"]]),
+      motion("face","scaleX",[[0,1],[3,.98,"ease-out"],[12,1.012,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("face","scaleY",[[0,1],[3,.965,"ease-out"],[12,1.012,"ease-out"],[18,1,"ease-in-out"]])
+    ];
+    anim("idle",1,onTracks.map(t=>({target:t.target,property:t.property,keyframes:[{frame:0,value:t.keyframes[0].value}]})));
+    anim("on",18,onTracks);
+    anim("off",18,offTracks);
+    scene.stateMachine={name:"Main",inputs:[{name:"isOpen",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isOpen",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/speed),condition:{input:"isOpen",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/speed),condition:{input:"isOpen",value:false}}
+      ],listeners:[{target:"face",type:"click",actions:[{input:"isOpen",value:"toggle"}]}]};
+    const advance=Math.max(.4/speed,(frame(18)+2)/60);
+    return {target:"top",property:"y",steps:[{input:"isOpen",value:true,advance},{input:"isOpen",value:false,advance},{input:"isOpen",value:true,advance}],expected:[0,-20,0],tolerance:0.025};
   }
   if(id==="lock-unlock"){
-    group("shackle",0,-17);
-    line("shackle-outline","shackle",0,0,[pt(-24,20),pt(-24,-17,15),pt(-13,-30,9),pt(13,-30,9),pt(24,-17,15),pt(24,20)],strong,9);
+    group("shackle",16,-29);
+    group("shackle-pivot",-40,20,"shackle",{rotation:-28});
+    line("shackle-outline","shackle-pivot",0,0,[pt(0,0),pt(0,-37,15),pt(11,-50,9),pt(37,-50,9),pt(48,-37,15),pt(48,-5)],strong,9);
     rect("case",0,18,96,72,17,primary,{fill:grad(primary,strong,96,72)});
-    oval("keyhole",0,10,15,15,"#FFFFFF");rect("keyslot",0,23,8,18,3,"#FFFFFF");
-    return boolean("isLocked",[fixed("shackle","x",16),fixed("shackle","y",-29)],[fixed("shackle","x",0),fixed("shackle","y",-17)],"shackle","x",16,0,[{target:"case",type:"click",actions:[{input:"isLocked",value:"toggle"}]}]);
+    group("key-symbol");
+    oval("keyhole",0,10,15,15,"#FFFFFF",{parent:"key-symbol"});
+    rect("keyslot",0,23,8,18,3,"#FFFFFF",{parent:"key-symbol"});
+    type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
+    const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
+      target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
+    });
+    // Counter the parent translation so the left leg remains anchored.
+    const onTracks:TrackSpec[]=[
+      motion("shackle","x",[[0,16],[3,17,"ease-out"],[12,0,"smooth"],[21,0,"hold"]]),
+      motion("shackle-pivot","x",[[0,-40],[3,-41,"ease-out"],[12,-24,"smooth"],[21,-24,"hold"]]),
+      motion("shackle","y",[[0,-29],[3,-32,"ease-out"],[9,-32,"hold"],[12,-28,"ease-in"],[15,-17,"emphasized-accel"],[18,-15.5,"ease-out"],[21,-17,"ease-in-out"]]),
+      motion("shackle-pivot","rotation",[[0,-28],[3,-32,"ease-out"],[9,-12,"smooth"],[12,0,"emphasized-decel"],[21,0,"hold"]]),
+      motion("case","scaleX",[[0,1],[12,1,"hold"],[15,1.018,"ease-out"],[18,1.045,"ease-out"],[21,1,"ease-in-out"]]),
+      motion("case","scaleY",[[0,1],[12,1,"hold"],[15,.985,"ease-out"],[18,.945,"ease-out"],[21,1,"ease-out"]]),
+      motion("key-symbol","y",[[0,0],[12,0,"hold"],[15,.7,"ease-out"],[18,2,"ease-out"],[21,0,"ease-in-out"]]),
+      motion("keyhole","scaleX",[[0,1],[15,1,"hold"],[18,.94,"ease-in"],[21,1,"ease-out-back"]]),
+      motion("keyslot","scaleY",[[0,1],[15,1,"hold"],[18,.93,"ease-in"],[21,1,"ease-out-back"]])
+    ];
+    // Lift before rotating to avoid dragging the free leg through the case.
+    const offTracks:TrackSpec[]=[
+      motion("shackle","x",[[0,0],[6,0,"hold"],[15,17.5,"smooth"],[21,16,"ease-in-out"]]),
+      motion("shackle-pivot","x",[[0,-24],[6,-24,"hold"],[15,-41.5,"smooth"],[21,-40,"ease-in-out"]]),
+      motion("shackle","y",[[0,-17],[3,-15.5,"ease-out"],[6,-27,"ease-out"],[9,-32,"emphasized-decel"],[15,-31,"ease-out"],[21,-29,"ease-in-out"]]),
+      motion("shackle-pivot","rotation",[[0,0],[6,0,"hold"],[9,-12,"ease-in"],[15,-31,"ease-out"],[21,-28,"ease-in-out"]]),
+      motion("case","scaleX",[[0,1],[3,1.035,"ease-out"],[9,.985,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("case","scaleY",[[0,1],[3,.96,"ease-out"],[9,1.025,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("key-symbol","y",[[0,0],[3,1.2,"ease-out"],[9,-1.2,"ease-out"],[18,0,"ease-in-out"]]),
+      motion("keyhole","scaleX",[[0,1],[3,.94,"ease-in"],[12,1.035,"ease-out"],[18,1,"ease-in-out"]]),
+      motion("keyslot","scaleY",[[0,1],[6,.94,"ease-in"],[12,1.035,"ease-out"],[21,1,"ease-in-out"]])
+    ];
+    anim("idle",1,onTracks.map(t=>({target:t.target,property:t.property,keyframes:[{frame:0,value:t.keyframes[0].value}]})));
+    anim("on",21,onTracks);
+    anim("off",21,offTracks);
+    scene.stateMachine={name:"Main",inputs:[{name:"isLocked",type:"bool",initial:false}],
+      states:[{name:"idle",animation:"idle"},{name:"off",animation:"off"},{name:"on",animation:"on"}],
+      transitions:[
+        {from:"entry",to:"idle"},
+        {from:"idle",to:"on",condition:{input:"isLocked",value:true}},
+        {from:"off",to:"on",durationMs:Math.round(50/speed),condition:{input:"isLocked",value:true}},
+        {from:"on",to:"off",durationMs:Math.round(50/speed),condition:{input:"isLocked",value:false}}
+      ],listeners:[{target:"case",type:"click",actions:[{input:"isLocked",value:"toggle"}]}]};
+    const advance=Math.max(.4/speed,(frame(21)+2)/60);
+    return {target:"shackle",property:"x",steps:[{input:"isLocked",value:true,advance},{input:"isLocked",value:false,advance},{input:"isLocked",value:true,advance}],expected:[0,16,0],tolerance:0.025};
   }
   if(id==="chat-typing"){
     rect("bubble-shadow",0,7,154,83,29,outline,{opacity:.5});
