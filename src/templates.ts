@@ -118,7 +118,7 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
     group("knob",-27,0);
     shape("knob-disc","ellipse",0,0,46,46,primary,{parent:"knob"});
     shape("track-active","rect",0,0,108,54,primaryStrong,{cornerRadius:27,opacity:0,z:.25});
-    shape("knob-shadow","ellipse",-27,2,42,42,"#101522",{opacity:.22,z:.5});
+    shape("knob-shadow","ellipse",-27,2,44,42,"#101522",{opacity:.22,z:.5});
     shape("knob-glint","ellipse",-6,-9,8,8,"#FFFFFF",{parent:"knob",opacity:.90,z:4});
     type MotionKey=[number,number,TrackSpec["keyframes"][number]["easing"]?];
     const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
@@ -142,9 +142,9 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       motion("knob","scaleX",[[0,1],[3,.86,"ease-out"],[6,.97,"ease-in"],[9,1.15,"ease-out"],[15,.91,"ease-out"],[18,1.035,"ease-out"],[24,1,"ease-in-out"]]),
       motion("knob","scaleY",[[0,1],[3,.94,"ease-out"],[9,.87,"ease-in-out"],[15,1.025,"ease-out"],[18,.985,"ease-out"],[24,1,"ease-in-out"]]),
       motion("track-active","opacity",[[0,0],[3,.04,"ease-out"],[6,.12,"ease-in"],[12,.72,"smooth"],[18,1,"emphasized-decel"],[24,1,"hold"]]),
-      motion("knob-shadow","x",[[0,-27],[3,-27,"hold"],[6,-26,"ease-in"],[9,-20,"ease-in"],[12,2,"smooth"],[15,15,"ease-out"],[18,23,"ease-out"],[21,28,"ease-out"],[24,27,"ease-in-out"]]),
-      motion("knob-shadow","y",[[0,2],[6,2,"hold"],[12,5,"ease-out"],[18,4,"ease-in-out"],[24,2,"ease-out"]]),
-      motion("knob-shadow","opacity",[[0,.22],[6,.22,"hold"],[12,.58,"ease-out"],[15,.64,"ease-in-out"],[21,.34,"ease-out"],[24,.22,"ease-out"]]),
+      motion("knob-shadow","x",[[0,-27],[3,-28.5,"ease-out"],[6,-26,"ease-in"],[12,12.5,"smooth"],[15,24,"ease-out"],[18,28,"ease-out"],[24,27,"ease-in-out"]]),
+      motion("knob-shadow","y",[[0,2],[3,2,"hold"],[6,2.5,"ease-out"],[12,3.5,"ease-out"],[15,4,"ease-out"],[18,4.5,"ease-out"],[24,2,"ease-in-out"]]),
+      motion("knob-shadow","opacity",[[0,.22],[6,.24,"ease-out"],[12,.32,"ease-out"],[15,.35,"ease-out"],[18,.32,"ease-in-out"],[24,.22,"ease-out"]]),
       motion("knob-glint","x",[[0,-6],[6,-6,"hold"],[12,-11,"ease-out"],[18,-3,"ease-out"],[24,-6,"ease-in-out"]]),
       motion("knob-glint","y",[[0,-9],[6,-9,"hold"],[12,-11,"ease-out"],[18,-7,"ease-out"],[24,-9,"ease-in-out"]]),
       motion("knob-glint","opacity",[[0,.90],[6,.76,"ease-in"],[15,1,"emphasized-decel"],[24,.90,"ease-in-out"]])
@@ -154,9 +154,9 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
       motion("knob","scaleX",[[0,1],[3,.87,"ease-out"],[6,1.12,"ease-in-out"],[12,.91,"ease-out"],[15,1.035,"ease-out"],[21,1,"ease-in-out"]]),
       motion("knob","scaleY",[[0,1],[3,.95,"ease-out"],[6,.89,"ease-in"],[12,1.025,"ease-out"],[15,.985,"ease-out"],[21,1,"ease-in-out"]]),
       motion("track-active","opacity",[[0,1],[3,.94,"ease-out"],[6,.76,"ease-in"],[12,.20,"emphasized-accel"],[18,0,"ease-out"],[21,0,"hold"]]),
-      motion("knob-shadow","x",[[0,27],[3,27,"hold"],[6,25,"ease-in"],[9,12,"ease-in"],[12,-12,"emphasized-decel"],[15,-22,"ease-out"],[18,-28,"ease-out"],[21,-27,"ease-in-out"]]),
-      motion("knob-shadow","y",[[0,2],[3,2,"hold"],[9,5,"ease-out"],[15,4,"ease-in-out"],[21,2,"ease-out"]]),
-      motion("knob-shadow","opacity",[[0,.22],[3,.22,"hold"],[9,.56,"ease-out"],[12,.64,"ease-in-out"],[18,.34,"ease-out"],[21,.22,"ease-out"]]),
+      motion("knob-shadow","x",[[0,27],[3,28.5,"ease-out"],[6,25,"ease-in"],[12,-23.5,"emphasized-decel"],[15,-28,"ease-out"],[21,-27,"ease-in-out"]]),
+      motion("knob-shadow","y",[[0,2],[3,2,"hold"],[6,2.5,"ease-out"],[12,4,"ease-out"],[15,4.5,"ease-out"],[21,2,"ease-in-out"]]),
+      motion("knob-shadow","opacity",[[0,.22],[3,.22,"hold"],[9,.30,"ease-out"],[12,.35,"ease-out"],[15,.32,"ease-in-out"],[21,.22,"ease-out"]]),
       motion("knob-glint","x",[[0,-6],[3,-6,"hold"],[9,-1,"ease-out"],[15,-9,"ease-out"],[21,-6,"ease-in-out"]]),
       motion("knob-glint","y",[[0,-9],[3,-9,"hold"],[9,-11,"ease-out"],[15,-7,"ease-out"],[21,-9,"ease-in-out"]]),
       motion("knob-glint","opacity",[[0,.90],[6,.74,"ease-in"],[12,1,"ease-out"],[21,.90,"ease-in-out"]])

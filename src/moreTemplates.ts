@@ -444,19 +444,19 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     const motion=(target:string,property:TrackSpec["property"],keys:MotionKey[]):TrackSpec=>({
       target,property,keyframes:keys.map(([f,value,easing])=>({frame:frame(f),value,...(easing?{easing}:{})}))
     });
-    // Keep one full diagonal visible while the shorter arm crosses its center.
+    // Keep separated bars parallel so their first crossing cannot drift sideways.
     const onY:MotionKey[]=[[0,-20],[3,-23,"ease-out"],[6,-12,"ease-in"],[9,0,"emphasized-decel"],[21,0,"hold"]];
-    const onRotation:MotionKey[]=[[0,0],[3,-2,"ease-out"],[6,12,"ease-in"],[9,35,"smooth"],[12,48,"ease-out"],[18,44,"ease-in-out"],[21,45,"ease-out"]];
+    const onRotation:MotionKey[]=[[0,0],[3,-2,"ease-out"],[6,12,"ease-in"],[9,26,"smooth"],[12,43,"ease-out"],[15,49,"ease-out"],[18,44,"ease-out"],[21,45,"ease-in-out"]];
     const onLength:MotionKey[]=[[0,1],[3,.93,"ease-out"],[9,1,"ease-out"],[15,1.045,"ease-out"],[21,1,"ease-in-out"]];
-    const onBottomY:MotionKey[]=[[0,20],[3,23,"ease-out"],[6,20,"ease-in"],[9,12,"smooth"],[12,0,"emphasized-decel"],[21,0,"hold"]];
-    const onBottomRotation:MotionKey[]=[[0,0],[6,0,"hold"],[9,-12,"ease-in"],[12,-36,"smooth"],[15,-49,"ease-out"],[18,-44,"ease-out"],[21,-45,"ease-in-out"]];
-    const onBottomLength:MotionKey[]=[[0,1],[3,.92,"ease-out"],[6,.72,"ease-in"],[9,.42,"ease-out"],[12,.65,"ease-in"],[15,1.045,"ease-out"],[21,1,"ease-in-out"]];
+    const onBottomY:MotionKey[]=[[0,20],[3,23,"ease-out"],[6,12,"ease-in"],[9,0,"emphasized-decel"],[21,0,"hold"]];
+    const onBottomRotation:MotionKey[]=[[0,0],[3,-2,"ease-out"],[6,12,"ease-in"],[9,26,"smooth"],[12,-15,"smooth"],[15,-49,"ease-out"],[18,-44,"ease-out"],[21,-45,"ease-in-out"]];
+    const onBottomLength=onLength;
     const offY:MotionKey[]=[[0,0],[9,0,"hold"],[12,-11,"ease-in"],[15,-22.5,"emphasized-decel"],[21,-20,"ease-in-out"]];
-    const offRotation:MotionKey[]=[[0,45],[3,49,"ease-out"],[6,42,"ease-in"],[9,34,"smooth"],[12,18,"ease-in"],[15,-2,"ease-out"],[21,0,"ease-in-out"]];
+    const offRotation:MotionKey[]=[[0,45],[3,49,"ease-out"],[6,39,"ease-in"],[9,26,"smooth"],[12,15,"ease-in"],[15,-2,"ease-out"],[21,0,"ease-in-out"]];
     const offLength:MotionKey[]=[[0,1],[3,1.02,"ease-out"],[9,1,"ease-in-out"],[15,1.035,"ease-out"],[21,1,"ease-in-out"]];
-    const offBottomY:MotionKey[]=[[0,0],[3,0,"hold"],[6,5,"ease-in"],[9,14,"smooth"],[12,21,"ease-out"],[15,22.5,"ease-out"],[21,20,"ease-in-out"]];
-    const offBottomRotation:MotionKey[]=[[0,-45],[3,-42,"ease-out"],[6,-32,"ease-in"],[9,-12,"smooth"],[12,0,"ease-out"],[15,2,"ease-out"],[21,0,"ease-in-out"]];
-    const offBottomLength:MotionKey[]=[[0,1],[3,.92,"ease-out"],[6,.60,"ease-in"],[9,.42,"ease-out"],[12,.72,"ease-out"],[15,1.035,"ease-out"],[21,1,"ease-in-out"]];
+    const offBottomY:MotionKey[]=[[0,0],[9,0,"hold"],[12,11,"ease-in"],[15,22.5,"emphasized-decel"],[21,20,"ease-in-out"]];
+    const offBottomRotation:MotionKey[]=[[0,-45],[3,-49,"ease-out"],[6,-10,"smooth"],[9,26,"ease-out"],[12,15,"ease-in"],[15,-2,"ease-out"],[21,0,"ease-in-out"]];
+    const offBottomLength=offLength;
     const onTracks:TrackSpec[]=[
       motion("top","y",onY),
       motion("bottom","y",onBottomY),
@@ -516,14 +516,14 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
     const onTracks:TrackSpec[]=[
       motion("shackle","x",[[0,16],[3,17,"ease-out"],[12,0,"smooth"],[21,0,"hold"]]),
       motion("shackle-pivot","x",[[0,-40],[3,-41,"ease-out"],[12,-24,"smooth"],[21,-24,"hold"]]),
-      motion("shackle","y",[[0,-29],[3,-33,"ease-out"],[9,-33,"hold"],[12,-30,"ease-in"],[15,-10,"emphasized-accel"],[18,-20,"ease-out"],[21,-16,"ease-out"],[24,-17,"ease-in-out"],[27,-17,"hold"]]),
-      motion("shackle-pivot","rotation",[[0,-28],[3,-34,"ease-out"],[9,-12,"smooth"],[12,0,"emphasized-decel"],[27,0,"hold"]]),
-      motion("case","scaleX",[[0,1],[15,1,"hold"],[18,1.10,"ease-out"],[21,.975,"ease-out"],[24,1.015,"ease-out"],[27,1,"ease-in-out"]]),
-      motion("case","scaleY",[[0,1],[15,1,"hold"],[18,.88,"ease-out"],[21,1.035,"ease-out"],[24,.985,"ease-out"],[27,1,"ease-in-out"]]),
-      motion("case","y",[[0,18],[15,18,"hold"],[18,21,"ease-out"],[21,17,"ease-out"],[24,18.5,"ease-out"],[27,18,"ease-in-out"]]),
-      motion("key-symbol","y",[[0,0],[18,0,"hold"],[21,4,"ease-out"],[24,-1.5,"ease-out"],[27,0,"ease-in-out"]]),
-      motion("keyhole","scaleX",[[0,1],[18,1,"hold"],[21,.85,"ease-out"],[24,1.04,"ease-out"],[27,1,"ease-in-out"]]),
-      motion("keyslot","scaleY",[[0,1],[18,1,"hold"],[21,.87,"ease-out"],[24,1.035,"ease-out"],[27,1,"ease-in-out"]])
+      motion("shackle","y",[[0,-29],[3,-33,"ease-out"],[8,-33,"hold"],[11,-30,"ease-in"],[14,-10,"emphasized-accel"],[18,-20,"ease-out"],[22,-16,"ease-out"],[25,-17,"ease-in-out"],[28,-17,"hold"]]),
+      motion("shackle-pivot","rotation",[[0,-28],[3,-34,"ease-out"],[9,-12,"smooth"],[12,0,"emphasized-decel"],[28,0,"hold"]]),
+      motion("case","scaleX",[[0,1],[14,1,"hold"],[19,1.10,"ease-out"],[23,.975,"ease-out"],[28,1,"ease-in-out"]]),
+      motion("case","scaleY",[[0,1],[14,1,"hold"],[19,.88,"ease-out"],[23,1.035,"ease-out"],[28,1,"ease-in-out"]]),
+      motion("case","y",[[0,18],[14,18,"hold"],[19,21,"ease-out"],[23,17,"ease-out"],[28,18,"ease-in-out"]]),
+      motion("key-symbol","y",[[0,0],[19,0,"hold"],[24,6,"ease-out"],[28,0,"ease-out-back"]]),
+      motion("keyhole","scaleX",[[0,1],[19,1,"hold"],[24,.82,"ease-out"],[28,1,"ease-out-back"]]),
+      motion("keyslot","scaleY",[[0,1],[19,1,"hold"],[24,.84,"ease-out"],[28,1,"ease-out-back"]])
     ];
     // Lift before rotating to avoid dragging the free leg through the case.
     const offTracks:TrackSpec[]=[
@@ -539,7 +539,7 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
       motion("keyslot","scaleY",[[0,1],[3,1,"hold"],[6,.90,"ease-out"],[12,1.04,"ease-out"],[21,1,"ease-in-out"]])
     ];
     anim("idle",1,onTracks.map(t=>({target:t.target,property:t.property,keyframes:[{frame:0,value:t.keyframes[0].value}]})));
-    anim("on",27,onTracks);
+    anim("on",28,onTracks);
     anim("off",21,offTracks);
     const mix=Math.round(25/speed);
     scene.stateMachine={name:"Main",inputs:[{name:"isLocked",type:"bool",initial:false}],
@@ -550,7 +550,7 @@ export function buildMoreTemplate(id:Id,scene:SceneSpec,p:Record<string,string>,
         {from:"off",to:"on",durationMs:mix,condition:{input:"isLocked",value:true}},
         {from:"on",to:"off",durationMs:mix,condition:{input:"isLocked",value:false}}
       ],listeners:[{target:"case",type:"click",actions:[{input:"isLocked",value:"toggle"}]}]};
-    const advance=Math.max(.5/speed,(frame(27)+3)/60);
+    const advance=Math.max(.5/speed,(frame(28)+3)/60);
     return {target:"shackle",property:"x",steps:[{input:"isLocked",value:true,advance},{input:"isLocked",value:false,advance},{input:"isLocked",value:true,advance}],expected:[0,16,0],tolerance:0.025};
   }
   if(id==="chat-typing"){
