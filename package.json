@@ -58,6 +58,7 @@
     "templates:preview": "node scripts/generate-template-previews.mjs",
     "test:studio-templates": "node test/studioTemplates.mjs",
     "test:custom-template": "node test/customTemplate.mjs",
+    "test:motion": "node test/motion.mjs",
     "test:studio-custom-template": "node test/studioCustomTemplate.mjs",
     "test:studio-keynudge": "node test/studioKeyNudge.mjs",
     "test:gallery-preferences": "node test/galleryPreferences.mjs",

@@ -385,6 +385,9 @@ export interface SMStateSpec {
     input: string; // number入力名。値で複数アニメをミックス
     animations: Array<{ animation: string; value: number }>;
   };
+  // Direct blend: each animation is applied with mix = its number input / 100 (clamped to 0..1). Put a base pose on a
+  // lower layer so the result is base + (pose - base) * mix, exact and stateless (blend1d converges to a non-linear fixed point).
+  blendDirect?: { animations: Array<{ animation: string; input: string }> };
   fireEvent?: string; // state 進入時に発火する events[].id
 }
 export interface SMTransitionSpec {
@@ -392,6 +395,11 @@ export interface SMTransitionSpec {
   to: string;
   durationMs?: number;
   exitTimeMs?: number;
+  // 遷移の mix に掛ける補間。名前付き/カスタム3次ベジェ/elastic-*。省略は線形。hold は無効（線形扱い）
+  easing?: EasingName | [number, number, number, number];
+  amplitude?: number; // elastic-* 専用。既定 1
+  period?: number; // elastic-* 専用。既定 0.5（秒）
+  flags?: number; // StateTransition.flags の生ビット（exitTimeMs 指定時の 4 に OR される）
   condition?: { input: string; op?: "==" | "!=" | "<=" | ">=" | "<" | ">"; value?: number | boolean };
 }
 export interface SMLayerSpec {
@@ -1675,6 +1683,23 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         }
       }
     }
+    // 遷移の補間（StateTransition.interpolationType/interpolatorId）
+    const trEasingNeeds = (tr: { easing?: unknown; amplitude?: number; period?: number }) => {
+      const e = tr.easing as EasingName | [number, number, number, number] | undefined;
+      if (!e || e === "hold" || e === "linear") return;
+      if (Array.isArray(e)) neededCustom.set(customEasingKey(e), e);
+      else if (EASING_BEZIER[e]) neededEasings.add(e);
+      else if (e in ELASTIC_EASING_VALUE) {
+        const amplitude = tr.amplitude ?? 1;
+        const period = tr.period ?? 0.5;
+        neededElastics.set(elasticKey(e, amplitude, period), { easing: e, amplitude, period });
+      }
+    };
+    for (const sm of normalizeSMs(ab.stateMachine)) {
+      for (const layer of sm.layers ?? [{ transitions: sm.transitions ?? [] }]) {
+        for (const tr of layer.transitions ?? []) trEasingNeeds(tr);
+      }
+    }
     for (const name of neededEasings) {
       const [x1, y1, x2, y2] = EASING_BEZIER[name]!;
       interpolatorIds.set(name, push({ type: "CubicEaseInterpolator", props: { x1, y1, x2, y2 } }));
@@ -1884,10 +1909,22 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
             if (toId === undefined) throw new Error(`Transition target '${tr.to}' not found in layer`);
             const props: Record<string, unknown> = { stateToId: toId };
             if (tr.durationMs) props.duration = tr.durationMs;
+            if (tr.easing && tr.easing !== "hold" && tr.easing !== "linear") {
+              const idKey = Array.isArray(tr.easing)
+                ? customEasingKey(tr.easing)
+                : tr.easing in ELASTIC_EASING_VALUE
+                  ? elasticKey(tr.easing, tr.amplitude ?? 1, tr.period ?? 0.5)
+                  : tr.easing;
+              const ipId = interpolatorIds.get(idKey);
+              if (ipId === undefined) throw new Error(`Transition easing '${String(tr.easing)}' is not supported`);
+              props.interpolationType = 2;
+              props.interpolatorId = ipId;
+            }
             if (tr.exitTimeMs !== undefined) {
               props.exitTime = tr.exitTimeMs;
               props.flags = 4;
             }
+            if (tr.flags) props.flags = ((props.flags as number | undefined) ?? 0) | tr.flags;
             push({ type: "StateTransition", props });
             if (tr.condition) {
               const inputId = inputIds.get(tr.condition.input);
@@ -1929,6 +1966,15 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
               const animationId = animationNames.indexOf(ba.animation);
               if (animationId < 0) throw new Error(`Blend animation '${ba.animation}' not found`);
               push({ type: "BlendAnimation1D", props: { animationId, value: ba.value } });
+            }
+          } else if (st.blendDirect) {
+            push({ type: "BlendStateDirect", props: {} });
+            for (const ba of st.blendDirect.animations) {
+              const animationId = animationNames.indexOf(ba.animation);
+              if (animationId < 0) throw new Error(`Blend animation '${ba.animation}' not found`);
+              const inputId = inputIds.get(ba.input);
+              if (inputId === undefined) throw new Error(`Blend input '${ba.input}' not found`);
+              push({ type: "BlendAnimationDirect", props: { animationId, inputId } });
             }
           } else {
             const animationId = animationNames.indexOf(st.animation ?? "");

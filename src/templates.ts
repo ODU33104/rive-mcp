@@ -5,6 +5,8 @@ import type { SceneSpec, ShapeSpec, TrackSpec, AnimationSpec } from "./rivWriter
 import { buildMascotIdle } from "./mascotTemplate.js";
 import { buildMoreTemplate, moreTemplateIds } from "./moreTemplates.js";
 import { buildAtmosphere, atmosphereIds } from "./atmosphereTemplates.js";
+import { uiBuilders } from "./ui/index.js";
+import type { BehaviorProbe, UiBuilder } from "./ui/types.js";
 import { buildCharTemplate, charIds, charRegistry } from "./charTemplates.js";
 
 export const templateIds = ["success-check", "toggle-switch", "loading-spinner", "progress-ring", "mascot-idle", "checkbox", "radio-button", "loading-dots", "error-cross", "warning-pulse", ...moreTemplateIds, ...atmosphereIds, ...charIds] as const;
@@ -72,13 +74,8 @@ export const templateRegistry = [
   { id: "bokeh-lights", category: "background", color: "#9B83DB", input: null },
   ...charRegistry,
 ] as const;
-export interface BehaviorProbe {
-  target: string;
-  property: "x" | "y" | "rotation" | "scaleX" | "scaleY";
-  steps: Array<{ input: string; value?: boolean | number; advance: number }>;
-  expected: number[];
-  tolerance?: number;
-}
+export type { BehaviorProbe } from "./ui/types.js";
+export const uiOverrides: Record<string, UiBuilder> = { ...uiBuilders };
 export function buildTemplate(id: TemplateId, raw: Customization = {}) {
   const meta = templateRegistry.find(t => t.id === id);
   if (!meta) throw new Error("Unknown template: " + id);
@@ -103,7 +100,8 @@ export function buildTemplate(id: TemplateId, raw: Customization = {}) {
   });
   const anim = (name:string,duration:number,tracks:TrackSpec[],loop:AnimationSpec["loop"]="oneShot") => anims.push({name,fps:60,duration:frames(duration),tracks,loop});
   const constant = (name:string,target:string,property:TrackSpec["property"],value:number) => anim(name,60,[track(target,property,[[0,value],[60,value]],"linear")]);
-  if(id==="success-check"){
+  const ui = uiOverrides[id];
+  if (ui) { probe = ui({id,scene,palette,speed:p.speed,theme:p.theme,width:p.width,height:p.height,frames}) ?? undefined; } else if(id==="success-check"){
     group("badge");
     shape("halo","ellipse",0,0,124,124,primarySoft,{parent:"badge"});
     shape("disc","ellipse",0,0,96,96,primaryStrong,{parent:"badge"});

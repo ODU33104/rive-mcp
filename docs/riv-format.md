@@ -77,6 +77,18 @@ ToC: varuint propertyKey... 0終端
 - `MeshVertex` は Mesh の子。x/y は画像中心原点の natural pixel 空間、u/v は 0-1
 - MeshVertex の x/y は keyable。ただし propertyKey は **Vertex.x(24)/y(25)**（Node.x(13)/y(14) と別物）
 - StateTransition の exit time: `flags=4` + `exitTime`（ms）で「遷移元アニメを指定時間再生後に遷移」
+- StateTransition の補間（実測済み。local/sm-probe/FINDINGS.md）: `interpolationType`(349)=2 + `interpolatorId`(350)=アートボード内ローカル index の CubicEaseInterpolator / ElasticInterpolator。
+  遷移の mix（0→1、`duration` ms）にそのカーブが掛かる。ベジェは y が 1 を超えれば mix>1（行き過ぎ）になり、2 つの姿勢アニメの値・色・opacity は外挿される
+  （実測: ease-out-back で x の最大 32.28 = 理論値 32.281、誤差 0.001 未満。opacity/色は画素で 0.7/255 以内、範囲外はクランプ）。
+  KeyFrame と違い「次の区間」へのシフトは不要（遷移自身に 1 つ付く）。省略時は線形。rivWriter は SMTransitionSpec.easing / amplitude / period で書く
+- 遷移の割り込み（実測）: 既定（flags 無し）では、mix 中は戻す遷移が評価されず、mix の完了後に始まる（飛びは無いが戻りが最大 duration 遅れる）。
+  `flags` のビット 32 を付けた遷移は mix 中でも即始まるが、戻りの起点は「遷移先の姿勢そのもの」になり、現在の混合姿勢ではない（1 サンプルで |遷移先姿勢 − 現在値| 飛ぶ）。ビット 8/16/64/128 は変化なし、1 は遷移を無効にする、2 は duration を割合扱いにする
+- bool の initial=true は `entry → on`（条件 true）を `entry → off`（無条件）より前に書くと、動かずに on の姿勢で始まる（実測）。レイヤーの「飾り」用 oneShot が条件付き遷移で再発火しないよう、rest 状態は入力値ごとに 2 つ（restOn/restOff）に分ける
+- BlendState1D は点の間が線形にならない（実測）: ランタイムはプロパティを毎フレーム初期化せず、前フレームの値 v に A を mix (1−t)、続けて B を mix t で重ねる。
+  v ← v·t(1−t) + A(1−t)² + B·t の不動点は A + (B−A)·t/(1−t+t²)（t=0.5 で 0.667）。点の上では正確、点の間は膨らむ（5% 刻みで可動範囲の 0.95%、10% 刻みで 1.90%）
+- 数値入力に正確に追従させる構成（実測: 0〜100 の全整数で誤差 0、範囲外はクランプ、前フレームに依存しない）: 下のレイヤーで 0% の姿勢（1 フレームのアニメ）を毎フレーム適用し、
+  上のレイヤーの `BlendStateDirect` に `BlendAnimationDirect`（100% の姿勢、`inputId` = 数値入力）を 1 つ置く。mix = 入力/100（0..1 にクランプ）なので 値 = 0% + (100% − 0%)·入力/100。
+  rivWriter は SMStateSpec.blendDirect で書く。点を増やした blend1d（21 点）は膨らみと速度の波打ちが残るため退けた。段階的に変わる値（セルの点灯など）だけ別レイヤーの blend1d に分ける
 
 ## Audio（実装済み・検証済み）
 
