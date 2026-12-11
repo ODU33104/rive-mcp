@@ -8,6 +8,7 @@
 // - シーンJSONモード: クリック選択・ドラッグ移動・インスペクタ編集 → 自動再ビルド
 // - rivのみモード: /tree で構造展開、/edit（editRiv）で生プロパティ編集
 // - 「AIへの指示」ボックス: UIから指示を積む → MCPツール riv_studio_notes で取得
+import { safePath } from "./pathGuard.js";
 import { createServer, type Server } from "node:http";
 import { readFileSync, writeFileSync, existsSync, watch, mkdirSync, mkdtempSync, rmSync, unlinkSync, type FSWatcher } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
@@ -89,14 +90,14 @@ export function resolveSceneAssets(spec: SceneSpec, baseDir: string): void {
   const imageLists = [spec.images ?? [], ...(spec.artboards ?? []).map((a) => a.images ?? [])];
   for (const img of imageLists.flat()) {
     if (!img.bytes && img.pngPath) {
-      const p = resolve(baseDir, img.pngPath);
+      const p = safePath(img.pngPath, baseDir);
       if (!existsSync(p)) throw new Error(`Image file not found: ${p}`);
       img.bytes = new Uint8Array(readFileSync(p));
     }
   }
   for (const font of spec.fonts ?? []) {
     if (!font.bytes) {
-      const p = font.path ? resolve(baseDir, font.path) : join(ASSETS_DIR, "inter.ttf");
+      const p = font.path ? safePath(font.path, baseDir) : join(ASSETS_DIR, "inter.ttf");
       if (!existsSync(p)) throw new Error(`Font file not found: ${p}`);
       font.bytes = new Uint8Array(readFileSync(p));
     }
@@ -888,7 +889,7 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
           for (const img of lists.flat()) {
             try {
               if (img.pngPath) {
-                const p = resolve(dirname(scenePath), img.pngPath);
+                const p = safePath(img.pngPath, dirname(scenePath));
                 if (existsSync(p)) sizes[img.id] = pngSize(new Uint8Array(readFileSync(p)));
               }
             } catch {

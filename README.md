@@ -286,6 +286,10 @@ npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RP
 - Luau scripting and the Layout engine are not generated (runtime spec still moving)
 - Screenshot detection (`riv_ui_detect`) is sensitive to small pixel changes: a lossless PNG re-encode is identical, but ±2 RGB noise reclassifies most vector panels and can nearly triple the element count. Every flat fill is test-rendered against the screenshot before it ships, so what survives is measured to match — the cost is that fidelity wins over editability on photo-heavy pages, where most elements come back as slices that only fade. See [docs/ui-screenshot-to-prototype.md](docs/ui-screenshot-to-prototype.md) for the measured numbers and the rest of the limits
 
+## File access
+
+Every path a tool takes, to read or to write, must resolve inside an allowed folder. By default that is the server's working directory (your home folder when the server is started with `/` as its working directory). Paths that leave it through `..`, an absolute path or a symbolic link are refused. To allow other folders, set `RIVE_MCP_ROOTS` to a list separated by `:` (`;` on Windows), for example `claude mcp add --scope user -e RIVE_MCP_ROOTS=/Users/me/designs rive -- npx -y rive-mcp-server`. Setting it replaces the default, so include the working directory if you still want it.
+
 ## Network access
 
 The server runs locally. It makes outside requests only in these cases:

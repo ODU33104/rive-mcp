@@ -1,4 +1,5 @@
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
+import { safePath } from "./pathGuard.js";
 import { z } from "zod";
 import { resolve, extname } from "node:path";
 import { buildTemplate, customizationSchema, templateIds, type TemplateId, type Customization } from "./templates.js";
@@ -48,7 +49,7 @@ export async function quickCreate(host:Pick<RiveHost,"inspect"|"renderFrames"|"p
   const customId=template!==undefined&&!(templateIds as readonly string[]).includes(template)?template:undefined;
   if((scene||compose||customId)&&(customization.color!==undefined||customization.mood!==undefined||customization.theme!=="dark"||customization.speed!==1||customization.scale!==1||customization.width!==256||customization.height!==256))throw Error("Scene must define its own styling and dimensions; template customization is not applicable");
   if(!previewOnly&&!outPath) throw new Error("outPath is required unless previewOnly=true");
-  const path=outPath&&!previewOnly?resolve(outPath):null;
+  const path=outPath&&!previewOnly?safePath(outPath):null;
   if(path&&extname(path).toLowerCase()!==".riv") throw new Error("Output extension must be .riv");
   const before=path?snapshotOutput(path):null;
   if(before!==null&&!overwrite) throw new Error("Output exists; overwrite defaults to false");

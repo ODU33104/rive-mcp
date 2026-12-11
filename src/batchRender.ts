@@ -1,6 +1,7 @@
 // riv_batch_render: 複数の .riv × 複数フォーマットを1呼び出しで逐次書き出す (CI向け)。
 // 同一の RiveHost (headless Chromium 1ページ) を使い回し、1ジョブずつ順番にレンダーする。
 // 1ジョブの失敗は全体を止めず、ジョブごとの成否レポートを返す。
+import { safePath } from "./pathGuard.js";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, type Dirent } from "node:fs";
 import { resolve, join, dirname, basename, extname } from "node:path";
 import type { RiveHost } from "./riveHost.js";
@@ -124,18 +125,21 @@ function loadRivBytes(path: string): Buffer {
 
 function resolveFiles(job: BatchJobSpec, cwd: string): string[] {
   if (job.rivPath) {
-    const abs = resolve(cwd, job.rivPath);
+    const abs = safePath(job.rivPath, cwd);
     return existsSync(abs) ? [abs] : [];
   }
   if (job.glob) {
-    return simpleGlob(job.glob, cwd).filter((f) => f.toLowerCase().endsWith(".riv"));
+    // 許可ルート外（絶対パスの glob やルート外を指すリンク）に当たったものは捨てる
+    return simpleGlob(job.glob, cwd).filter((f) => f.toLowerCase().endsWith(".riv")).flatMap((f) => {
+      try { return [safePath(f)]; } catch { return []; }
+    });
   }
   return [];
 }
 
 function outputPath(file: string, job: BatchJobSpec, ext: string, cwd: string): string {
-  const dir = resolve(cwd, job.outDir ?? dirname(file));
-  return join(dir, `${basename(file, extname(file))}.${ext}`);
+  const dir = safePath(job.outDir ?? dirname(file), cwd);
+  return safePath(join(dir, `${basename(file, extname(file))}.${ext}`));
 }
 
 async function inferDuration(host: RiveHost, bytes: Buffer, job: BatchJobSpec): Promise<number> {
@@ -273,7 +277,13 @@ export async function runBatchRender(
   const overallStart = Date.now();
   for (let ji = 0; ji < jobs.length; ji++) {
     const job: BatchJobSpec = { ...defaults, ...jobs[ji] };
-    const files = resolveFiles(job, cwd);
+    let files: string[];
+    try {
+      files = resolveFiles(job, cwd);
+    } catch (e) {
+      results.push({ job: ji, rivPath: job.rivPath ?? job.glob ?? "?", format: job.format ?? "?", success: false, error: e instanceof Error ? e.message : String(e), durationMs: 0 });
+      continue;
+    }
     if (!files.length) {
       results.push({
         job: ji,

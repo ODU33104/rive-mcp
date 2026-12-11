@@ -43,6 +43,7 @@ import { runAbCompare, type AbCompareOptions } from "./abCompare.js";
 import { prepareScene } from "./prepareScene.js";
 import { quickCreate, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
+import { safePath } from "./pathGuard.js";
 
 const host = new RiveHost(PAGE_SCRIPT);
 
@@ -75,7 +76,7 @@ function err(message: string): ToolResult {
 }
 
 function loadRiv(path: string): { bytes: Buffer; abs: string } {
-  const abs = resolve(path);
+  const abs = safePath(path);
   if (!existsSync(abs)) throw new Error(`File not found: ${abs}. Check the path (relative paths resolve against the working directory), or use riv_list to find .riv files in a folder.`);
   const bytes = readFileSync(abs);
   if (bytes.length < 4 || bytes.toString("latin1", 0, 4) !== "RIVE") {
@@ -134,13 +135,14 @@ server.registerTool(
     },
   },
   wrap(async ({ dir }: { dir: string }) => {
-    const root = resolve(dir);
+    const root = safePath(dir);
     if (!existsSync(root)) return err(`Directory not found: ${root}. Pass an existing folder (relative paths resolve against the working directory).`);
     const found: Array<{ path: string; sizeKB: number; format: string }> = [];
     const walk = (d: string, depth: number) => {
       if (depth > 6 || found.length >= 200) return;
       for (const entry of readdirSync(d, { withFileTypes: true })) {
         if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+        if (entry.isSymbolicLink()) continue; // リンク先がルート外のことがある
         const p = join(d, entry.name);
         if (entry.isDirectory()) walk(p, depth + 1);
         else if (entry.name.toLowerCase().endsWith(".riv")) {
@@ -255,7 +257,7 @@ server.registerTool(
         format: "png",
       });
       const png = result.frames[0];
-      const out = resolve(
+      const out = safePath(
         a.outPath ??
           join(dirname(abs), `${basename(abs, extname(abs))}.frame.png`)
       );
@@ -325,7 +327,7 @@ server.registerTool(
         result.height,
         fps
       );
-      const out = resolve(
+      const out = safePath(
         a.outPath ?? join(dirname(abs), `${basename(abs, extname(abs))}.preview.gif`)
       );
       writeFileSync(out, gif);
@@ -404,7 +406,7 @@ server.registerTool(
         result.frames.map((f) => new Uint8Array(Buffer.from(f, "base64"))),
         { delayMs: Math.round(1000 / fps), loops: a.loops ?? 0 }
       );
-      const out = resolve(
+      const out = safePath(
         a.out ?? join(dirname(abs), `${basename(abs, extname(abs))}.apng`)
       );
       writeFileSync(out, apng);
@@ -737,7 +739,7 @@ server.registerTool(
       bytes: { before: original.length, after: current.length },
       visual: finalVisual,
     };
-    if (!dryRun) writeFileSync(resolve(out ?? join(dirname(abs), `${basename(abs, extname(abs))}.repaired.riv`)), current);
+    if (!dryRun) writeFileSync(safePath(out ?? join(dirname(abs), `${basename(abs, extname(abs))}.repaired.riv`)), current);
     return { content: [{ type: "text", text: JSON.stringify(report, null, 2) }] };
   })
 );
@@ -834,7 +836,7 @@ server.registerTool(
 // SVG→シーン断片。プレビュー用の一時rivも組んで画像を返す
 async function svgToSpecFile(svgText: string, outSpec: string, idPrefix?: string) {
   const res = importSvg(svgText, { idPrefix });
-  const specPath = resolve(outSpec);
+  const specPath = safePath(outSpec);
   writeFileSync(specPath, JSON.stringify({ sourceWidth: res.width, sourceHeight: res.height, shapes: res.shapes }, null, 0));
   const previewScene: SceneSpec = {
     artboard: { name: "SvgPreview", width: Math.max(64, res.width), height: Math.max(64, res.height) },
@@ -867,7 +869,7 @@ server.registerTool(
     },
   },
   wrap(async ({ svgPath, svg, outSpec, idPrefix }: { svgPath?: string; svg?: string; outSpec: string; idPrefix?: string }) => {
-    const text = svg ?? (svgPath ? readFileSync(resolve(svgPath), "utf8") : null);
+    const text = svg ?? (svgPath ? readFileSync(safePath(svgPath), "utf8") : null);
     if (!text) return err("Provide svgPath or svg");
     const out = await svgToSpecFile(text, outSpec, idPrefix);
     return { content: [{ type: "text", text: out.text }, { type: "image", data: out.image, mimeType: "image/png" }] };
@@ -938,10 +940,10 @@ server.registerTool(
     },
   },
   wrap(async ({ path, json, outSpec, idPrefix }: { path?: string; json?: string; outSpec: string; idPrefix?: string }) => {
-    const text = json ?? (path ? readFileSync(resolve(path), "utf8") : null);
+    const text = json ?? (path ? readFileSync(safePath(path), "utf8") : null);
     if (!text) return err("Provide path or json");
     const res = importLottie(text, { idPrefix });
-    const specPath = resolve(outSpec);
+    const specPath = safePath(outSpec);
     writeFileSync(
       specPath,
       JSON.stringify(
@@ -1004,7 +1006,7 @@ server.registerTool(
   }) => {
     const { bytes, abs } = loadRiv(path);
     const result = exportLottie(bytes, { artboard, animation, fps });
-    const outPath = resolve(out ?? (abs.replace(/\.riv$/i, "") + ".lottie.json"));
+    const outPath = safePath(out ?? (abs.replace(/\.riv$/i, "") + ".lottie.json"));
     writeFileSync(outPath, result.json, "utf8");
     return {
       content: [{
@@ -1041,7 +1043,7 @@ server.registerTool(
     let text = `decompiled ${coverage.decompiled} objects; skipped: ${JSON.stringify(coverage.skipped)}`;
     if (coverage.warnings.length) text += `\nwarnings: ${coverage.warnings.slice(0, 12).join("; ")}`;
     if (outSpec) {
-      const p = resolve(outSpec);
+      const p = safePath(outSpec);
       writeFileSync(p, JSON.stringify(scene, null, 1));
       text += `\nscene spec -> ${p}`;
     } else {
@@ -1145,7 +1147,7 @@ Audio: "audio":[{"id":"beep","path":"./beep.wav"}] embeds a WAV/MP3/FLAC file (p
     async ({ outPath, scene, previewTime }: { outPath: string; scene: Record<string, unknown>; previewTime?: number }) => {
       const spec = prepareScene(scene);
       const { bytes, warnings } = createRiv(spec);
-      const out = resolve(outPath);
+      const out = safePath(outPath);
       writeFileSync(out, bytes);
       // 公式ランタイムで検証 + プレビュー
       const buf = Buffer.from(bytes);
@@ -1210,7 +1212,7 @@ server.registerTool(
   wrap(async ({ path, outPath, edits }: { path: string; outPath?: string; edits: EditOp[] }) => {
     const { bytes, abs } = loadRiv(path);
     const result = editRiv(bytes, edits);
-    const out = resolve(outPath ?? abs);
+    const out = safePath(outPath ?? abs);
     writeFileSync(out, result.bytes);
     const r = await host.renderFrames(Buffer.from(result.bytes), { frameCount: 1, format: "png" });
     return {
@@ -1252,7 +1254,7 @@ server.registerTool(
       if (dryRun) {
         return { content: [{ type: "text", text: JSON.stringify(report, null, 1) }] };
       }
-      const out = resolve(outPath ?? abs);
+      const out = safePath(outPath ?? abs);
       writeFileSync(out, outBytes);
       const r = await host.renderFrames(Buffer.from(outBytes), { frameCount: 1, format: "png" });
       return {
@@ -1294,14 +1296,14 @@ server.registerTool(
       outDir: string;
       regions: Array<{ name: string; polygon: Array<[number, number]>; keepInBase?: boolean }>;
     }) => {
-      const src = resolve(pngPath);
+      const src = safePath(pngPath);
       if (!existsSync(src)) return err(`PNG not found: ${src}. Check the path (relative paths resolve against the working directory).`);
-      const dir = resolve(outDir);
+      const dir = safePath(outDir);
       mkdirSync(dir, { recursive: true });
       const result = await host.sliceImage(readFileSync(src), regions);
       const placements: Record<string, unknown>[] = [];
       for (const p of result.parts) {
-        writeFileSync(join(dir, `${p.name}.png`), Buffer.from(p.png, "base64"));
+        writeFileSync(safePath(join(dir, `${p.name}.png`)), Buffer.from(p.png, "base64"));
         placements.push({ name: p.name, x: p.x, y: p.y, width: p.width, height: p.height,
           centerX: p.x + p.width / 2, centerY: p.y + p.height / 2 });
       }
@@ -1359,7 +1361,7 @@ server.registerTool(
       furColor?: string;
       headRatio?: number;
     }) => {
-      const src = resolve(a.pngPath);
+      const src = safePath(a.pngPath);
       if (!existsSync(src)) return err(`PNG not found: ${src}. Check the path (relative paths resolve against the working directory).`);
       const png = readFileSync(src);
       const regions = Object.entries(a.parts ?? {}).map(([name, def]) => ({ name, polygon: def.polygon }));
@@ -1376,7 +1378,7 @@ server.registerTool(
         eyes: a.eyes,
       });
       const { bytes } = createRiv(spec);
-      const out = resolve(a.outPath);
+      const out = safePath(a.outPath);
       writeFileSync(out, bytes);
       const info = await host.inspect(Buffer.from(bytes));
       const r = await host.renderFrames(Buffer.from(bytes), {
@@ -1514,7 +1516,7 @@ server.registerTool(
         height: a.height,
         background: a.background,
       });
-      const out = resolve(a.out ?? join(dirname(abs), `${basename(abs, extname(abs))}.webm`));
+      const out = safePath(a.out ?? join(dirname(abs), `${basename(abs, extname(abs))}.webm`));
       writeFileSync(out, Buffer.from(result.base64, "base64"));
       return {
         content: [
@@ -1588,7 +1590,7 @@ server.registerTool(
         height: a.height,
         background: a.background,
       });
-      const out = resolve(a.out ?? join(dirname(abs), `${basename(abs, extname(abs))}.sprites.png`));
+      const out = safePath(a.out ?? join(dirname(abs), `${basename(abs, extname(abs))}.sprites.png`));
       writeFileSync(out, Buffer.from(result.image, "base64"));
       const metaPath = (out.toLowerCase().endsWith(".png") ? out.slice(0, -4) : out) + ".json";
       const meta = { cellW: result.cellW, cellH: result.cellH, cols: result.cols, rows: result.rows, count: result.count, fps: result.fps };
@@ -1673,7 +1675,7 @@ server.registerTool(
   wrap(async ({ path, outDir }: { path: string; outDir?: string }) => {
     const { bytes, abs } = loadRiv(path);
     const assets = extractAssets(bytes);
-    const dir = resolve(outDir ?? join(dirname(abs), `${basename(abs, extname(abs))}.assets`));
+    const dir = safePath(outDir ?? join(dirname(abs), `${basename(abs, extname(abs))}.assets`));
     if (assets.length) mkdirSync(dir, { recursive: true });
     const written: Array<{ name: string; type: string; sizeKB: number; path: string }> = [];
     const usedNames = new Set<string>();
@@ -1747,7 +1749,7 @@ server.registerTool(
         height: a.height,
         background: a.background,
       });
-      const out = resolve(a.out ?? join(dirname(absA), `${basename(absA, extname(absA))}.vs.${basename(absB)}.diff.png`));
+      const out = safePath(a.out ?? join(dirname(absA), `${basename(absA, extname(absA))}.vs.${basename(absB)}.diff.png`));
       writeFileSync(out, Buffer.from(result.diffImage, "base64"));
       return {
         content: [
@@ -1827,7 +1829,7 @@ server.registerTool(
       stopStudio();
       return { content: [{ type: "text", text: "Studio stopped." }] };
     }
-    const handle = startStudio({ rivPath: resolve(path), scenePath, port, share, sharePort, shareHost });
+    const handle = startStudio({ rivPath: safePath(path), scenePath: scenePath ? safePath(scenePath) : undefined, port, share, sharePort, shareHost });
     await handle.ready;
     let shareText = "";
     if (handle.share) {
@@ -1936,7 +1938,7 @@ function vectorSceneOf(
   fonts?: Array<{ family?: string; path: string }>
 ) {
   const userFonts: VectorFont[] = (fonts ?? []).map((f) => {
-    const p = resolve(f.path);
+    const p = safePath(f.path);
     if (!existsSync(p)) throw new Error(`Font file not found: ${p}. Check the path in fonts[].`);
     return { label: basename(p), bytes: new Uint8Array(readFileSync(p)), family: f.family };
   });
@@ -1950,7 +1952,7 @@ function vectorSceneOf(
     // （http(s) は svgImport が警告して捨てる）
     resolveHref: (href) => {
       if (!baseDir) return null;
-      const p = resolve(baseDir, decodeURIComponent(href.split("#")[0]));
+      let p: string; try { p = safePath(decodeURIComponent(href.split("#")[0]), baseDir); } catch { return null; }
       return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
     },
   });
@@ -1963,7 +1965,7 @@ function vectorSceneFrom(
   maxElements?: number,
   fonts?: Array<{ family?: string; path: string }>
 ) {
-  const src = resolve(svgPath);
+  const src = safePath(svgPath);
   if (!existsSync(src)) throw new Error(`SVG not found: ${src}. Check svgPath (relative paths resolve against the working directory).`);
   return vectorSceneOf(readFileSync(src, "utf8"), dirname(src), src, maxElements, fonts);
 }
@@ -2031,7 +2033,7 @@ async function svgPrototype(a: {
   // **base 画像を貼らない。** スクリーンショット経路が最背面に元画像を置くのは
   // 「検出できなかった画素を失わないため」で、ベクター入力にはそれが無い。貼ると
   // 要素を動かした瞬間に下から同じ絵が出てきて二重になる（ラスタ切り出しと同じ壊れ方）。
-  const out = resolve(a.outPath);
+  const out = safePath(a.outPath);
   mkdirSync(dirname(out), { recursive: true });
   const { bytes, warnings: writerWarnings } = createRiv(built.spec);
   writeFileSync(out, bytes);
@@ -2112,7 +2114,7 @@ server.registerTool(
       if (a.overlayPath) {
         // オーバーレイは SVG をラスタライズした絵の上に描く（番号を見て役割を決めるのは
         // 人/LLM なので、見るものはスクリーンショット経路と同じ形でなければならない）
-        overlayPath = resolve(a.overlayPath);
+        overlayPath = safePath(a.overlayPath);
         writeFileSync(overlayPath, await host.drawOverlay(await host.rasterize(svgText), overlayLabels(scene.elements)));
       }
       const editable = editableRatio(scene.elements);
@@ -2136,7 +2138,7 @@ server.registerTool(
       };
     }
     if (!a.imagePath) return err("Provide imagePath (screenshot), svgPath (vector source) or figmaUrl");
-    const src = resolve(a.imagePath);
+    const src = safePath(a.imagePath);
     if (!existsSync(src)) return err(`Image not found: ${src}. Check imagePath (relative paths resolve against the working directory).`);
     const png = readFileSync(src);
     const det = await detectUiElements(host, png, { minArea: a.minArea ?? 576, maxElements: a.maxElements ?? 120 });
@@ -2150,7 +2152,7 @@ server.registerTool(
     const palette = paletteFromColors(det.sampledColors);
     let overlayPath: string | undefined;
     if (a.overlayPath) {
-      overlayPath = resolve(a.overlayPath);
+      overlayPath = safePath(a.overlayPath);
       writeFileSync(overlayPath, await host.drawOverlay(png, overlayLabels(elements)));
     }
     return {
@@ -2227,7 +2229,7 @@ server.registerTool(
     }
     if (a.svgPath || a.figmaUrl) return svgPrototype(a);
     if (!a.imagePath) return err("Provide imagePath (screenshot), svgPath (vector source) or figmaUrl");
-    const src = resolve(a.imagePath);
+    const src = safePath(a.imagePath);
     if (!existsSync(src)) return err(`Image not found: ${src}. Check imagePath (relative paths resolve against the working directory).`);
     const png = readFileSync(src);
     const det = await detectUiElements(host, png, { minArea: a.minArea ?? 576, maxElements: a.maxElements ?? 120 });
@@ -2259,7 +2261,7 @@ server.registerTool(
       : { width: det.width, height: det.height, parts: [], base: png.toString("base64") };
     attachRasterAssets(built.spec, sliced);
 
-    const out = resolve(a.outPath);
+    const out = safePath(a.outPath);
     mkdirSync(dirname(out), { recursive: true });
     const { bytes, warnings: writerWarnings } = createRiv(built.spec);
     writeFileSync(out, bytes);
@@ -2338,7 +2340,7 @@ server.registerTool(
     const destBase =
       (scope ?? "project") === "user"
         ? join(homedir(), ".claude", "skills")
-        : join(resolve(projectDir ?? process.cwd()), ".claude", "skills");
+        : join(projectDir ? safePath(projectDir) : process.cwd(), ".claude", "skills");
     const copied: string[] = [];
     const copyDir = (from: string, to: string) => {
       mkdirSync(to, { recursive: true });
