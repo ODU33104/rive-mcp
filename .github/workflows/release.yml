@@ -40,6 +40,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes
+      # mcp-publisher は版を固定する（最新リリースに配布ファイルが無い日があり、失敗しても緑に見える）
       # MCP Registry（io.github.ODU33104/rive-mcp）。npm 公開が済んだ後なので、失敗しても公開は取り消さない
       # npm のレジストリに新版が見えるまで数分かかることがあるので、見えるまで待つ
       - name: Wait for npm
@@ -52,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo modelcontextprotocol/registry --pattern 'mcp-publisher_*linux_amd64.tar.gz' --output mcp-publisher.tar.gz
+          gh release download v1.8.24 --repo modelcontextprotocol/registry --pattern 'mcp-publisher_*linux_amd64.tar.gz' --output mcp-publisher.tar.gz
           tar xzf mcp-publisher.tar.gz mcp-publisher
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
