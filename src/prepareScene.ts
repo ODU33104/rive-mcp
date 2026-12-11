@@ -1,4 +1,5 @@
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
+import { safePath } from "./pathGuard.js";
 import { existsSync,readFileSync } from "node:fs";
 import { resolve,basename,join,dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ export function prepareScene(scene:Record<string,unknown>):SceneSpec {
     spec.groups = spec.groups ?? [];
     spec.shapes = spec.shapes ?? [];
     for (const imp of spec.imports) {
-      const p = resolve(imp.spec);
+      const p = safePath(imp.spec);
       if (!existsSync(p)) throw new Error(`import spec not found: ${p}. Create it first with riv_import_svg or riv_asset_search (outSpec), or fix the path.`);
       const frag = JSON.parse(readFileSync(p, "utf8")) as { shapes: NonNullable<SceneSpec["shapes"]> };
       const gid = imp.id ?? basename(p).replace(/\.(scene\.)?json$/i, "");
@@ -31,7 +32,7 @@ export function prepareScene(scene:Record<string,unknown>):SceneSpec {
   const imageLists = [spec.images ?? [], ...(spec.artboards ?? []).map((a) => a.images ?? [])];
   for (const img of imageLists.flat()) {
     if (!img.bytes && img.pngPath) {
-      const p = resolve(img.pngPath);
+      const p = safePath(img.pngPath);
       if (!existsSync(p)) throw new Error(`Image file not found: ${p}. Check the image pngPath (relative paths resolve against the working directory).`);
       img.bytes = new Uint8Array(readFileSync(p));
     }
@@ -39,7 +40,7 @@ export function prepareScene(scene:Record<string,unknown>):SceneSpec {
   const audioLists = [spec.audio ?? [], ...(spec.artboards ?? []).map((a) => a.audio ?? [])];
   for (const clip of audioLists.flat()) {
     if (!clip.bytes && clip.path) {
-      const p = resolve(clip.path);
+      const p = safePath(clip.path);
       if (!existsSync(p)) throw new Error(`Audio file not found: ${p}. Check the audio path (relative paths resolve against the working directory).`);
       clip.bytes = new Uint8Array(readFileSync(p));
     }
@@ -48,7 +49,7 @@ export function prepareScene(scene:Record<string,unknown>):SceneSpec {
     if (!font.bytes) {
       // path 省略時は同梱 Inter (OFL) を使用
       const p = font.path
-        ? resolve(font.path)
+        ? safePath(font.path)
         : join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "inter.ttf");
       if (!existsSync(p)) throw new Error(`Font file not found: ${p}. Check the font path, or omit path to use the bundled Inter font.`);
       font.bytes = new Uint8Array(readFileSync(p));

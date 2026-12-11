@@ -1,6 +1,7 @@
 // riv_ab_compare: 2つの .riv を同条件でレンダーし、横/縦並びの1本の GIF/APNG に合成する
 // (目視レビュー用。riv_visual_diff の画素差分とは役割が異なる — あちらは同一素材の定量比較、
 // こちらは別々の素材を並べて眺めるためのもの)。
+import { safePath } from "./pathGuard.js";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { resolve, join, dirname, basename, extname } from "node:path";
 import type { RiveHost } from "./riveHost.js";
@@ -40,7 +41,7 @@ export interface AbCompareResult {
 }
 
 function loadRivBytes(path: string): { bytes: Buffer; abs: string } {
-  const abs = resolve(path);
+  const abs = safePath(path);
   if (!existsSync(abs)) throw new Error(`File not found: ${abs}`);
   const bytes = readFileSync(abs);
   if (bytes.length < 4 || bytes.toString("latin1", 0, 4) !== "RIVE") {
@@ -262,7 +263,7 @@ export async function runAbCompare(host: RiveHost, opts: AbCompareOptions): Prom
   }
 
   const defaultOut = join(dirname(absA), `${basename(absA, extname(absA))}.vs.${basename(absB, extname(absB))}.ab.${format}`);
-  const outPath = resolve(opts.out ?? defaultOut);
+  const outPath = safePath(opts.out ?? defaultOut);
   mkdirSync(dirname(outPath), { recursive: true });
 
   if (format === "gif") {

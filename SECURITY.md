@@ -2,7 +2,11 @@
 
 ## Reporting
 
-Please report security problems by opening an issue at https://github.com/ODU33104/rive-mcp/issues (leave out anything exploitable until it is fixed, and say you have details to share).
+Please report security problems privately through GitHub: https://github.com/ODU33104/rive-mcp/security/advisories/new . Do not put exploitable details in a public issue.
+
+## File access
+
+Tool paths are confined to the allowed folders (the working directory by default, or `RIVE_MCP_ROOTS`). Each path is resolved with `realpath`, so `..`, absolute paths and symbolic links cannot reach outside them; output paths that do not exist yet are checked against their nearest existing parent. This applies to every tool input and output path, to paths inside scene JSON (images, fonts, audio, imports) and to `<image href>` in imported SVG.
 
 ## What the editable Studio does (`riv_studio`)
 
