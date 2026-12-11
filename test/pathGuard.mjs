@@ -124,9 +124,9 @@ try {
 } catch (e) {
   check("結合テストが最後まで走る", false, String(e));
 } finally {
-  child.kill();
-  rmSync(work, { recursive: true, force: true });
-  rmSync(outside, { recursive: true, force: true });
+  await new Promise((r) => { child.once("exit", r); child.kill(); setTimeout(r, 3000); });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  rmSync(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   if (prevRoots !== undefined) process.env.RIVE_MCP_ROOTS = prevRoots;
 }
 
