@@ -46,6 +46,8 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 
 ## 模板详情
 
+50 个非角色模板的动画由弹簧模型计算，并烘焙为关键帧，各段之间的速度保持连续。在真实运行时以 240 Hz 测量，这些模板均不存在速度拐点，循环接缝处的数值偏差在 0.5% 以内；由数值驱动的模板（进度环和进度条、电池指示器、速度表）在 0 到 100 的每个整数处都精确跟随输入。测量仅涵盖位置、旋转和缩放，角色类模板尚未纳入。
+
 如需将自己的场景保存为模板，请把它与 `register: {"id": "my-hero-card", "label": "Hero card"}` 一起通过 `scene` 传给 `riv_quick_create`。id 必须以 `my-` 开头，只能包含小写字母、数字和连字符，长度不超过 40 个字符。不能使用内置 id；已存在的 id 除非设置 `overwrite: true`，否则会被拒绝。每个模板以一个 JSON 文件的形式保存在 `RIVE_MCP_TEMPLATES_DIR` 指定的文件夹中（默认为 `~/.rive-mcp/templates`），之后可用 `template: "my-hero-card"` 调用。自定义模板不能包含文字或图片，注册后的模板会出现在 Studio 图库的 "custom" 类别下。
 
 如需把多个内置模板合并为一个 .riv 文件，请向 `riv_quick_create` 传入 `compose` 并指定 2 到 4 个模板。每一项可以单独设置自定义内容和可选的 `name`，每个模板都会成为同一个 .riv 中的独立画板。`compose` 不能与顶层自定义内容同时使用。在 Studio 图库中，收藏和预设可以导出为 `rive-mcp-gallery-settings.json` 并再次导入；无效的值和重复的键会被拒绝，已有的有效预设会保留，冲突会被报告。在 Animate 模式下选中关键帧后，左右方向键每次移动 1 帧，Shift 加左右方向键每次移动 10 帧。
