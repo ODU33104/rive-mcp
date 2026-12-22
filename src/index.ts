@@ -22,7 +22,7 @@ import { preflightRiv, preflightTargets, preflightVersions } from "./rivPrefligh
 import { repairRiv, type RepairFix } from "./rivRepair.js";
 import { createRiv, type SceneSpec } from "./rivWriter.js";
 import { editRiv, type EditOp } from "./rivEdit.js";
-import { optimizeRiv } from "./rivOptimize.js";
+import { summarizeOptimize, optimizeRiv } from "./rivOptimize.js";
 import { extractAssets } from "./rivAssets.js";
 import { startStudio, stopStudio, takeStudioNotes, postStudioReply, studioAuthHeaders } from "./studio.js";
 import { buildCharacterRig } from "./rigCharacter.js";
@@ -32,7 +32,7 @@ import { parseVectorScene, editableRatio, attachTextRasters, type VectorFont } f
 import { fetchFigmaSvg } from "./figmaImport.js";
 import { buildPrototypeScene, attachRasterAssets, ROLE_MOTION, type Role } from "./uiPrototype.js";
 import { overlayLabels } from "./uiOverlay.js";
-import { computeMetrics, CRITIQUE_CHECKLIST, composeFilmstrip, composeOnionSkin, encodePng, motionReport } from "./critique.js";
+import { computeMetrics, CRITIQUE_CHECKLIST, composeFilmstrip, composeOnionSkin, encodePng, motionReport, summarizeMetrics } from "./critique.js";
 import { importSvg } from "./svgImport.js";
 import { importLottie } from "./lottieImport.js";
 import { exportLottie } from "./lottieExport.js";
@@ -44,6 +44,7 @@ import { prepareScene } from "./prepareScene.js";
 import { quickCreate, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
 import { measurePerf, type PerfOptions } from "./rivPerf.js";
+import { loadScene, slimPlayReport } from "./rivScene.js";
 import { safePath } from "./pathGuard.js";
 
 const host = new RiveHost(PAGE_SCRIPT);
@@ -440,7 +441,7 @@ server.registerTool(
   {
     title: "Interactively drive a state machine",
     description:
-      "Run a .riv state machine step by step: set/fire inputs, advance time, observe state transitions, and optionally capture frames. Returns a transition report.",
+      "Run a .riv state machine step by step: set/fire inputs, advance time, observe state transitions, and optionally capture frames. Returns a transition report: blend states are named blend(animation), and inputs lists all inputs at init, then only the ones that changed.",
     inputSchema: {
       path: z.string().describe("Path to the .riv file"),
       stateMachine: z.string().optional().describe("State machine name (default: first)"),
@@ -478,7 +479,7 @@ server.registerTool(
       const content: ToolResult["content"] = [
         {
           type: "text",
-          text: JSON.stringify({ stateMachine: smName, report: result.report }, null, 2),
+          text: JSON.stringify({ stateMachine: smName, report: slimPlayReport(result.report, playedStateMachine(bytes, a.artboard, smName)) }),
         },
       ];
       for (const frame of result.frames) {
@@ -488,6 +489,12 @@ server.registerTool(
     }
   )
 );
+
+function playedStateMachine(bytes: Buffer, artboard: string | undefined, name: string) {
+  const artboards = loadScene(bytes);
+  const ab = artboards.find((a) => a.name === artboard) ?? artboards[0];
+  return ab?.stateMachines.find((s) => s.name === name);
+}
 
 // ---- riv_generate_code -------------------------------------------------
 server.registerTool(
@@ -796,7 +803,7 @@ server.registerTool(
   {
     title: "Critique a .riv: filmstrip + onion skin + motion vectors + metrics + checklist",
     description:
-      "One-call review bundle for the render→critique→revise loop. Returns (1) a FILMSTRIP image — N frames left→right across the duration, so motion is readable as a sequence, (2) an ONION-SKIN image — all frames ghost-overlaid so every mover leaves a visible trail (use it to check trajectories and travel direction vs the artwork's facing), (3) a MOTION REPORT — displacement/rotation vector per animated object (round trips and loops report their farthest offset) computed from the file data, (4) objective design metrics + lint findings, and (5) a fixed 7-axis scoring checklist (incl. spatial/directional coherence). LOOK at the images, score each axis 1-5, fix anything below 4 (riv_edit / regenerate), then re-run. Iterate at least twice before delivering any non-trivial scene.",
+      "One-call review bundle for the render→critique→revise loop. Returns (1) a FILMSTRIP image — N frames left→right across the duration, so motion is readable as a sequence, (2) an ONION-SKIN image — all frames ghost-overlaid so every mover leaves a visible trail (use it to check trajectories and travel direction vs the artwork's facing), (3) a MOTION REPORT — displacement/rotation vector per animated object (round trips and loops report their farthest offset) computed from the file data, (4) objective design metrics + lint counts with the top rules (full list: riv_lint), and (5) a fixed 7-axis scoring checklist (incl. spatial/directional coherence). LOOK at the images, score each axis 1-5, fix anything below 4 (riv_edit / regenerate), then re-run. Iterate at least twice before delivering any non-trivial scene.",
     inputSchema: {
       path: z.string().describe("Path to the .riv file"),
       artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
@@ -839,10 +846,10 @@ server.registerTool(
           {
             type: "text",
             text:
-              `Sampled "${anim?.name ?? a.stateMachine ?? "?"}" at t=[${times.join(", ")}]s (cells ${r.width}x${r.height}). ` +
+              `Sampled ${a.stateMachine ? `state machine "${a.stateMachine}"` : `animation "${anim?.name ?? "?"}"`} at t=[${times.join(", ")}]s (cells ${r.width}x${r.height}). ` +
               `Image 1 = filmstrip (time flows left→right), image 2 = onion skin (motion trails).\n` +
               `${motionReport(bytes)}\n` +
-              `METRICS ${JSON.stringify(metrics, null, 1)}\n\n${CRITIQUE_CHECKLIST}`,
+              `METRICS ${JSON.stringify(summarizeMetrics(metrics))}\n\n${CRITIQUE_CHECKLIST}`,
           },
           { type: "image" as const, data: stripPng, mimeType: "image/png" },
           { type: "image" as const, data: onionPng, mimeType: "image/png" },
@@ -1271,30 +1278,33 @@ server.registerTool(
       outPath: z.string().optional().describe("Output path (default: overwrite source)"),
       removeUnreferenced: z.boolean().optional().describe("Remove unreferenced interpolators/events/empty tracks (default true)"),
       thinKeyframes: z.boolean().optional().describe("Douglas-Peucker thin redundant keyframes on linear-only runs (default true)"),
+      limit: z.number().int().min(0).max(1000).optional().describe("Max entries listed in removed[] and thinned[] (default 10, largest reductions first). Totals are always reported"),
       tolerance: z.number().min(0).max(1).optional().describe("Thinning tolerance as a ratio of each track's own value range (default 0.01 = 1%, conservative)"),
       dryRun: z.boolean().optional().describe("Report the plan only; don't write anything (default false)"),
     },
   },
   wrap(
-    async ({ path, outPath, removeUnreferenced, thinKeyframes, tolerance, dryRun }: {
+    async ({ path, outPath, removeUnreferenced, thinKeyframes, tolerance, dryRun, limit }: {
       path: string;
       outPath?: string;
       removeUnreferenced?: boolean;
       thinKeyframes?: boolean;
       tolerance?: number;
       dryRun?: boolean;
+      limit?: number;
     }) => {
       const { bytes, abs } = loadRiv(path);
-      const { bytes: outBytes, report } = optimizeRiv(bytes, { removeUnreferenced, thinKeyframes, tolerance, dryRun });
+      const { bytes: outBytes, report: full } = optimizeRiv(bytes, { removeUnreferenced, thinKeyframes, tolerance, dryRun });
+      const report = summarizeOptimize(full, limit ?? 10);
       if (dryRun) {
-        return { content: [{ type: "text", text: JSON.stringify(report, null, 1) }] };
+        return { content: [{ type: "text", text: JSON.stringify(report) }] };
       }
       const out = safePath(outPath ?? abs);
       writeFileSync(out, outBytes);
       const r = await host.renderFrames(Buffer.from(outBytes), { frameCount: 1, format: "png" });
       return {
         content: [
-          { type: "text", text: `Optimized -> ${out}\n${JSON.stringify(report, null, 1)}` },
+          { type: "text", text: `Optimized -> ${out}\n${JSON.stringify(report)}` },
           { type: "image", data: r.frames[0], mimeType: "image/png" },
         ],
       };

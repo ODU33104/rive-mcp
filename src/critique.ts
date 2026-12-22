@@ -3,7 +3,7 @@
 // 返し、「見て→採点して→直す」ループを最小トークンで回せるようにする。
 import { deflateSync } from "node:zlib";
 import { readRiv, loadDefs } from "./rivBinary.js";
-import { lintRiv, type LintFinding } from "./rivLint.js";
+import { lintRiv, groupFindings, type LintFinding } from "./rivLint.js";
 
 export interface CritiqueMetrics {
   vector: { bezierPaths: number; cubicVertices: number; straightVertices: number; primitives: number; pathRatio: number };
@@ -194,6 +194,21 @@ export function composeOnionSkin(frames: Uint8Array[], w: number, h: number): { 
 // 各アニメーションの「何がどっちへどれだけ動くか」をテキスト化する。
 // 素材の向きと進行方向の照合(チェックリスト7)に使う。
 
+/** riv_critique の出力用。全件は riv_lint で見るので、件数と重い順の3規則だけにする */
+export function summarizeMetrics(metrics: CritiqueMetrics) {
+  const n = (s: LintFinding["severity"]) => metrics.lint.filter((f) => f.severity === s).length;
+  return {
+    ...metrics,
+    lint: {
+      errors: n("error"),
+      warnings: n("warning"),
+      infos: n("info"),
+      top: groupFindings(metrics.lint).slice(0, 3).map((g) => `${g.severity} ${g.rule} x${g.count}`),
+      details: "riv_lint",
+    },
+  };
+}
+
 export function motionReport(bytes: Uint8Array): string {
   const dump = readRiv(bytes, { tolerant: true });
   const objects = dump.objects;
@@ -219,10 +234,11 @@ export function motionReport(bytes: Uint8Array): string {
   let animName = "";
   let objectLi = -1;
   let prop = "";
-  let values: Array<{ frame: number; value: number }> = [];
+  let loopMode = 0;
+  let values: Array<{ frame: number; value: number; interp: number }> = [];
   // dx/dy/rot は開始→終了の差。開始位置へ戻る往復・ループは差が 0 になるので、
   // その場合は開始位置から最も離れた点を backX/backY/backRot に持つ。
-  type Mv = { name: string; dx: number; dy: number; rot: number; backX: number; backY: number; backRot: number; scale: number };
+  type Mv = { name: string; dx: number; dy: number; rot: number; backX: number; backY: number; backRot: number; scale: number; wrapX: number; wrapY: number };
   let movers = new Map<number, Mv>();
 
   const flushProp = () => {
@@ -239,7 +255,25 @@ export function motionReport(bytes: Uint8Array): string {
     const min = isScale ? 0.02 : prop === "rotation" ? (2 * Math.PI) / 180 : 0.5;
     if (Math.abs(isScale ? range : peak) < min) return;
     let m = movers.get(objectLi);
-    if (!m) { m = { name: names.get(objectLi) ?? `object#${objectLi}`, dx: 0, dy: 0, rot: 0, backX: 0, backY: 0, backRot: 0, scale: 0 }; movers.set(objectLi, m); }
+    if (!m) { m = { name: names.get(objectLi) ?? `object#${objectLi}`, dx: 0, dy: 0, rot: 0, backX: 0, backY: 0, backRot: 0, scale: 0, wrapX: 0, wrapY: 0 }; movers.set(objectLi, m); }
+    // loop では終端から先頭へ必ず飛び戻るので、始点と終点の差は移動量ではない。
+    // 長い時間をかけて進んでいる向きを「進んで回り込む」として報告する
+    if (loopMode === 1 && (prop === "x" || prop === "y") && Math.abs(net) >= min) {
+      const side = { frames: [0, 0], delta: [0, 0] };
+      for (let n = 1; n < keys.length; n++) {
+        const a = keys[n - 1], b = keys[n];
+        const d = b.value - a.value;
+        if (!d || a.interp === 0 || b.frame - a.frame <= 2) continue;
+        const i = d > 0 ? 1 : 0;
+        side.frames[i] += b.frame - a.frame;
+        side.delta[i] += d;
+      }
+      const travel = side.delta[side.frames[1] >= side.frames[0] ? 1 : 0];
+      if (Math.abs(travel) >= min) {
+        if (prop === "x") m.wrapX = travel; else m.wrapY = travel;
+      }
+      return;
+    }
     const returns = Math.abs(net) < min;
     if (prop === "x") { if (returns) m.backX = peak; else m.dx = net; }
     else if (prop === "y") { if (returns) m.backY = peak; else m.dy = net; }
@@ -250,8 +284,8 @@ export function motionReport(bytes: Uint8Array): string {
     flushProp();
     if (!animName || !movers.size) { movers = new Map(); return; }
     const entries = [...movers.values()]
-      .map((m) => ({ ...m, dist: Math.hypot(m.dx, m.dy), backDist: Math.hypot(m.backX, m.backY) }))
-      .sort((a, b) => Math.max(b.dist, b.backDist) - Math.max(a.dist, a.backDist))
+      .map((m) => ({ ...m, dist: Math.hypot(m.dx, m.dy), backDist: Math.hypot(m.backX, m.backY), wrapDist: Math.hypot(m.wrapX, m.wrapY) }))
+      .sort((a, b) => Math.max(b.dist, b.backDist, b.wrapDist) - Math.max(a.dist, a.backDist, a.wrapDist))
       .slice(0, 10);
     const dir = (dx: number, dy: number) => {
       const parts: string[] = [];
@@ -263,6 +297,7 @@ export function motionReport(bytes: Uint8Array): string {
     for (const m of entries) {
       const bits: string[] = [];
       if (m.dist >= 2) bits.push(`moves ${dir(m.dx, m.dy)} (${Math.round(m.dx)}, ${Math.round(m.dy)})px`);
+      if (m.wrapDist >= 2) bits.push(`travels ${dir(m.wrapX, m.wrapY)} and wraps around (loop, not a net move)`);
       if (m.backDist >= 2) bits.push(`moves ${dir(m.backX, m.backY)} (${Math.round(m.backX)}, ${Math.round(m.backY)})px and returns`);
       if (Math.abs(m.rot) >= 2) bits.push(`rotates ${Math.round(m.rot)}°`);
       if (Math.abs(m.backRot) >= 2) bits.push(`swings ${Math.round(m.backRot)}° and returns`);
@@ -284,6 +319,7 @@ export function motionReport(bytes: Uint8Array): string {
       case "LinearAnimation":
         flushAnim();
         animName = (o.properties.name as string) ?? "?";
+        loopMode = (o.properties.loopValue as number) ?? 0;
         break;
       case "KeyedObject":
         flushProp();
@@ -295,7 +331,7 @@ export function motionReport(bytes: Uint8Array): string {
         break;
       case "KeyFrameDouble":
         if (prop && animName) {
-          values.push({ frame: (o.properties.frame as number) ?? 0, value: (o.properties.value as number) ?? 0 });
+          values.push({ frame: (o.properties.frame as number) ?? 0, value: (o.properties.value as number) ?? 0, interp: (o.properties.interpolationType as number) ?? 1 });
         }
         break;
       default:

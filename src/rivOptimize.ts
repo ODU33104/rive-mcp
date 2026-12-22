@@ -294,3 +294,19 @@ export function optimizeRiv(bytes: Uint8Array, opts: OptimizeOptions = {}): { by
     report: { before, after, removed: removedList, thinned, dryRun },
   };
 }
+
+/** ツール応答用。件数の合計と、減りが大きい順の上位だけを返す */
+export function summarizeOptimize(report: OptimizeReport, limit = 10) {
+  const removedByReason: Record<string, number> = {};
+  for (const r of report.removed) removedByReason[r.reason] = (removedByReason[r.reason] ?? 0) + 1;
+  return {
+    dryRun: report.dryRun,
+    before: report.before,
+    after: report.after,
+    removedCount: report.removed.length,
+    removedByReason,
+    thinnedTracks: report.thinned.length,
+    removed: report.removed.slice(0, limit),
+    thinned: [...report.thinned].sort((a, b) => b.before - b.after - (a.before - a.after)).slice(0, limit),
+  };
+}

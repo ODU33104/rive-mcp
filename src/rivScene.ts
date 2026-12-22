@@ -232,3 +232,45 @@ export function blendDirectLoads(ab: SceneArtboard): BlendLoad[] {
   }
   return loads;
 }
+
+/** stateChanged が "unknown" を返すブレンド状態に名前を付け、入力は変化した分だけ残す（最初は全部） */
+export function slimPlayReport(report: Array<Record<string, unknown>>, sm: SceneStateMachine | undefined) {
+  const last = new Map<string, string>();
+  return report.map((entry) => {
+    const out: Record<string, unknown> = { ...entry };
+    const changed = entry.statesChanged as string[] | undefined;
+    if (sm && changed?.includes("unknown")) out.statesChanged = nameBlendStates(changed, sm);
+    const inputs = entry.inputs as Array<{ name: string; value?: unknown }> | undefined;
+    if (inputs) {
+      const diff = inputs.filter((i) => last.get(i.name) !== JSON.stringify(i));
+      for (const i of inputs) last.set(i.name, JSON.stringify(i));
+      if (diff.length) out.inputs = diff;
+      else delete out.inputs;
+    }
+    for (const key of ["properties", "propertyWarnings"]) {
+      const v = out[key];
+      if (v && typeof v === "object" && Object.keys(v).length === 0) delete out[key];
+    }
+    return out;
+  });
+}
+
+// ランタイムは変化した状態をレイヤー順に返すので、前から順に対応するレイヤーを探す
+function nameBlendStates(changed: string[], sm: SceneStateMachine): string[] {
+  const blends = sm.layers.map((l) => l.states.filter((s) => s.type.startsWith("BlendState")));
+  let from = 0;
+  return changed.map((name, n) => {
+    if (name !== "unknown") {
+      const at = sm.layers.findIndex((l, i) => i >= from && l.states.some((s) => s.animations.includes(name)));
+      if (at >= 0) from = at + 1;
+      return name;
+    }
+    const candidates = blends.map((s, i) => ({ s, i })).filter((c) => c.i >= from && c.s.length);
+    const remaining = changed.slice(n).filter((c) => c === "unknown").length;
+    // 候補が残りの unknown より多いと、どのレイヤーかは決められないので全部並べる
+    const picked = candidates.length > remaining ? candidates : candidates.slice(0, 1);
+    if (picked.length === 0) return name;
+    if (picked.length === 1) from = picked[0].i + 1;
+    return `blend(${[...new Set(picked.flatMap((c) => c.s.flatMap((s) => s.animations)))].join("|")})`;
+  });
+}

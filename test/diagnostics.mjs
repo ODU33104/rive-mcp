@@ -2,8 +2,10 @@
 import { strict as assert } from "node:assert";
 import { createRiv } from "../dist/rivWriter.js";
 import { lintRiv, groupFindings } from "../dist/rivLint.js";
-import { loadScene, vertexKeyedShapes, objectLabel } from "../dist/rivScene.js";
+import { loadScene, vertexKeyedShapes, objectLabel, slimPlayReport } from "../dist/rivScene.js";
 import { measurePerf } from "../dist/rivPerf.js";
+import { motionReport, computeMetrics, summarizeMetrics } from "../dist/critique.js";
+import { summarizeOptimize } from "../dist/rivOptimize.js";
 import { RiveHost } from "../dist/riveHost.js";
 import { PAGE_SCRIPT } from "../dist/pageScript.js";
 
@@ -102,6 +104,47 @@ await check("vertex-keyed shapes are listed by name", () => {
   assert.deepEqual(vertexKeyedShapes(ab, new Set(["wave"])), [{ name: "scale0", vertices: 220 }]);
   assert.deepEqual(vertexKeyedShapes(ab, new Set(["lean"])), []);
   assert.ok(objectLabel(ab, 9999).startsWith("object#"));
+});
+
+console.log("play / optimize output");
+await check("blend states get a name and unchanged inputs are omitted", () => {
+  const [ab] = loadScene(heavy);
+  const inputs = [{ name: "mouseX", type: "number", value: 50 }];
+  const r = slimPlayReport(
+    [
+      { step: "init", statesChanged: ["wave", "unknown"], inputs, properties: {} },
+      { step: 0, statesChanged: [], inputs, properties: {} },
+      { step: 1, statesChanged: [], inputs: [{ ...inputs[0], value: 70 }] },
+    ],
+    ab.stateMachines[0]
+  );
+  assert.deepEqual(r[0].statesChanged, ["wave", "blend(lean)"]);
+  assert.equal(r[0].inputs.length, 1);
+  assert.ok(!("inputs" in r[1]) && !("properties" in r[1]));
+  assert.equal(r[2].inputs[0].value, 70);
+});
+await check("optimize summary caps the lists and keeps totals", () => {
+  const thinned = Array.from({ length: 30 }, (_, i) => ({ animation: "a", objectId: i, property: "x", before: 10 + i, after: 2 }));
+  const s = summarizeOptimize({ before: {}, after: {}, removed: [{ index: 1, typeName: "T", reason: "empty-track" }], thinned, dryRun: true }, 5);
+  assert.equal(s.thinnedTracks, 30);
+  assert.equal(s.thinned.length, 5);
+  assert.equal(s.thinned[0].objectId, 29);
+  assert.equal(s.removedByReason["empty-track"], 1);
+});
+
+console.log("critique");
+await check("a wrapping loop is not reported as a net move", () => {
+  const bytes = make({
+    shapes: [rect("fish", 200)],
+    animations: [{ name: "swim", duration: 240, loop: "loop", tracks: [{ target: "fish", property: "x", keyframes: [{ frame: 0, value: 200 }, { frame: 100, value: 420 }, { frame: 101, value: -40 }, { frame: 200, value: 100 }] }] }],
+  });
+  const report = motionReport(bytes);
+  assert.ok(report.includes("travels right and wraps") && !report.includes("moves left"), report);
+});
+await check("critique metrics keep only lint counts and top rules", () => {
+  const s = summarizeMetrics(computeMetrics(heavy));
+  assert.equal(s.lint.warnings >= 1, true);
+  assert.ok(s.lint.top.length <= 3 && !JSON.stringify(s).includes("blendDirect、"));
 });
 
 const host = new RiveHost(PAGE_SCRIPT);
