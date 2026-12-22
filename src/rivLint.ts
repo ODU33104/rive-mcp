@@ -327,7 +327,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
           findings.push({
             severity: "info",
             rule: "unused-input",
-            message: `StateMachine "${smName}" の input "${name}" はどの遷移条件からも参照されていません`,
+            message: `StateMachine "${smName}" の input "${name}" は遷移条件・ブレンド・リスナーのどれからも参照されていません`,
           });
         }
       });
@@ -439,6 +439,14 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
     if (/^Transition.*Condition$/.test(o.typeName)) {
       if (lastTransition) lastTransition.hasCondition = true;
       if (typeof o.properties.inputId === "number") usedInputIds.add(o.properties.inputId as number);
+      continue;
+    }
+    // Direct Blend は state 側ではなく子の BlendAnimationDirect が input を持つ。
+    // blendSource が 0(input) 以外のときは inputId は使われない。
+    if (o.typeName === "BlendAnimationDirect") {
+      if (typeof o.properties.inputId === "number" && (o.properties.blendSource ?? 0) === 0) {
+        usedInputIds.add(o.properties.inputId);
+      }
       continue;
     }
     if (o.typeName.startsWith("Listener") && typeof o.properties.inputId === "number") {

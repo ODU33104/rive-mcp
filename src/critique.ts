@@ -202,8 +202,8 @@ export function motionReport(bytes: Uint8Array): string {
   if (defs) {
     for (const [tn, props] of [
       ["Node", { x: "x", y: "y" }],
+      ["RootBone", { x: "x", y: "y" }],
       ["TransformComponent", { rotation: "rotation", scaleX: "scaleX", scaleY: "scaleY" }],
-      ["WorldTransformComponent", { opacity: "opacity" }],
     ] as const) {
       const t = defs.types[tn];
       if (!t) continue;
@@ -219,43 +219,57 @@ export function motionReport(bytes: Uint8Array): string {
   let animName = "";
   let objectLi = -1;
   let prop = "";
-  let first: number | null = null, last: number | null = null;
-  type Mv = { name: string; dx: number; dy: number; rot: number; scale: number };
+  let values: Array<{ frame: number; value: number }> = [];
+  // dx/dy/rot は開始→終了の差。開始位置へ戻る往復・ループは差が 0 になるので、
+  // その場合は開始位置から最も離れた点を backX/backY/backRot に持つ。
+  type Mv = { name: string; dx: number; dy: number; rot: number; backX: number; backY: number; backRot: number; scale: number };
   let movers = new Map<number, Mv>();
 
   const flushProp = () => {
-    if (objectLi < 0 || first === null || last === null || !prop) { first = last = null; return; }
-    const delta = last - first;
-    if (Math.abs(delta) < (prop.startsWith("scale") ? 0.02 : 0.5)) { first = last = null; return; }
+    const keys = values.sort((a, b) => a.frame - b.frame);
+    values = [];
+    if (objectLi < 0 || !keys.length || !prop) return;
+    const first = keys[0].value;
+    const net = keys[keys.length - 1].value - first;
+    const peak = keys.reduce((p, k) => (Math.abs(k.value - first) > Math.abs(p) ? k.value - first : p), 0);
+    const all = keys.map((k) => k.value);
+    const range = Math.max(...all) - Math.min(...all);
+    const isScale = prop.startsWith("scale");
+    // rotation はラジアンで保存されている
+    const min = isScale ? 0.02 : prop === "rotation" ? (2 * Math.PI) / 180 : 0.5;
+    if (Math.abs(isScale ? range : peak) < min) return;
     let m = movers.get(objectLi);
-    if (!m) { m = { name: names.get(objectLi) ?? `object#${objectLi}`, dx: 0, dy: 0, rot: 0, scale: 0 }; movers.set(objectLi, m); }
-    if (prop === "x") m.dx = delta;
-    else if (prop === "y") m.dy = delta;
-    else if (prop === "rotation") m.rot = (delta * 180) / Math.PI;
-    else if (prop.startsWith("scale")) m.scale = Math.max(m.scale, Math.abs(delta));
-    first = last = null;
+    if (!m) { m = { name: names.get(objectLi) ?? `object#${objectLi}`, dx: 0, dy: 0, rot: 0, backX: 0, backY: 0, backRot: 0, scale: 0 }; movers.set(objectLi, m); }
+    const returns = Math.abs(net) < min;
+    if (prop === "x") { if (returns) m.backX = peak; else m.dx = net; }
+    else if (prop === "y") { if (returns) m.backY = peak; else m.dy = net; }
+    else if (prop === "rotation") { if (returns) m.backRot = (peak * 180) / Math.PI; else m.rot = (net * 180) / Math.PI; }
+    else if (isScale) m.scale = Math.max(m.scale, range);
   };
   const flushAnim = () => {
     flushProp();
     if (!animName || !movers.size) { movers = new Map(); return; }
     const entries = [...movers.values()]
-      .map((m) => ({ ...m, dist: Math.hypot(m.dx, m.dy) }))
-      .sort((a, b) => b.dist - a.dist)
+      .map((m) => ({ ...m, dist: Math.hypot(m.dx, m.dy), backDist: Math.hypot(m.backX, m.backY) }))
+      .sort((a, b) => Math.max(b.dist, b.backDist) - Math.max(a.dist, a.backDist))
       .slice(0, 10);
-    const dir = (m: { dx: number; dy: number }) => {
+    const dir = (dx: number, dy: number) => {
       const parts: string[] = [];
-      if (Math.abs(m.dy) > 2) parts.push(m.dy < 0 ? "up" : "down");
-      if (Math.abs(m.dx) > 2) parts.push(m.dx < 0 ? "left" : "right");
+      if (Math.abs(dy) > 2) parts.push(dy < 0 ? "up" : "down");
+      if (Math.abs(dx) > 2) parts.push(dx < 0 ? "left" : "right");
       return parts.length ? parts.join("-") : "in place";
     };
-    lines.push(`animation "${animName}":`);
+    const header = lines.push(`animation "${animName}":`);
     for (const m of entries) {
       const bits: string[] = [];
-      if (m.dist >= 2) bits.push(`moves ${dir(m)} (${Math.round(m.dx)}, ${Math.round(m.dy)})px`);
+      if (m.dist >= 2) bits.push(`moves ${dir(m.dx, m.dy)} (${Math.round(m.dx)}, ${Math.round(m.dy)})px`);
+      if (m.backDist >= 2) bits.push(`moves ${dir(m.backX, m.backY)} (${Math.round(m.backX)}, ${Math.round(m.backY)})px and returns`);
       if (Math.abs(m.rot) >= 2) bits.push(`rotates ${Math.round(m.rot)}°`);
+      if (Math.abs(m.backRot) >= 2) bits.push(`swings ${Math.round(m.backRot)}° and returns`);
       if (m.scale >= 0.02) bits.push(`scales ±${m.scale.toFixed(2)}`);
       if (bits.length) lines.push(`  - ${m.name}: ${bits.join(", ")}`);
     }
+    if (lines.length === header) lines.pop();
     movers = new Map();
   };
 
@@ -281,9 +295,7 @@ export function motionReport(bytes: Uint8Array): string {
         break;
       case "KeyFrameDouble":
         if (prop && animName) {
-          const v = (o.properties.value as number) ?? 0;
-          if (first === null) first = v;
-          last = v;
+          values.push({ frame: (o.properties.frame as number) ?? 0, value: (o.properties.value as number) ?? 0 });
         }
         break;
       default:
@@ -294,6 +306,6 @@ export function motionReport(bytes: Uint8Array): string {
   }
   flushAnim();
   return lines.length
-    ? `MOTION REPORT (net displacement per animation — verify each direction matches the artwork's facing):\n${lines.join("\n")}`
+    ? `MOTION REPORT (displacement per animation — verify each direction matches the artwork's facing):\n${lines.join("\n")}`
     : "MOTION REPORT: no transform motion found.";
 }

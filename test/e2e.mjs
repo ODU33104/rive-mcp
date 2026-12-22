@@ -1283,6 +1283,91 @@ try {
     lintBrokenText
   );
 
+  // riv_lint: Direct Blend だけで使う number input は使用中。同じ SM の本当に未使用な input は報告する
+  const blendLintPath = join(root, "samples", "e2e-lint-blend-direct.riv");
+  await callTool("riv_create", {
+    outPath: blendLintPath,
+    scene: {
+      artboard: { width: 100, height: 100 },
+      shapes: [{ id: "sq", type: "rect", x: 50, y: 50, width: 20, height: 20, fill: { color: "#e94560" } }],
+      animations: [{ name: "right", duration: 1, tracks: [{ target: "sq", property: "x", keyframes: [{ frame: 0, value: 80 }] }] }],
+      stateMachine: {
+        name: "Blend",
+        inputs: [{ name: "mouseX", type: "number" }, { name: "leftover", type: "number" }],
+        states: [{ name: "mix", blendDirect: { animations: [{ animation: "right", input: "mouseX" }] } }],
+        transitions: [{ from: "entry", to: "mix" }],
+      },
+    },
+  });
+  const blendUnused = JSON.parse(textOf(await callTool("riv_lint", { path: blendLintPath }))).findings
+    .filter((f) => f.rule === "unused-input");
+  check(
+    "riv_lint counts Direct Blend inputs as used and still reports unused ones",
+    blendUnused.length === 1 && blendUnused[0].message.includes("leftover"),
+    JSON.stringify(blendUnused)
+  );
+
+  // riv_critique: 開始位置へ戻るループ/往復と 28° 未満の回転も動きとして報告し、静止・不透明度だけは報告しない
+  const motionScene = async (name, tracks) => {
+    const path = join(root, "samples", name);
+    await callTool("riv_create", {
+      outPath: path,
+      scene: {
+        artboard: { width: 200, height: 200 },
+        shapes: [{ id: "box", type: "rect", x: 50, y: 50, width: 20, height: 20, fill: { color: "#e94560" } }],
+        animations: [{ name: "anim", duration: 60, loop: "loop", tracks }],
+      },
+    });
+    return textOf(await callTool("riv_critique", { path, frames: 2, width: 120 }));
+  };
+  const there = (property, a, b) => ({ target: "box", property, keyframes: [{ frame: 0, value: a }, { frame: 30, value: b, easing: "ease-in-out" }, { frame: 60, value: a, easing: "ease-in-out" }] });
+  const loopReport = await motionScene("e2e-critique-loop.riv", [there("x", 50, 130), there("rotation", 0, 10), there("scaleY", 1, 1.4)]);
+  check(
+    "riv_critique reports motion of loops that return to the start",
+    loopReport.includes("moves right (80, 0)px and returns") && loopReport.includes("swings 10° and returns") && loopReport.includes("scales ±0.40"),
+    loopReport.slice(0, 600)
+  );
+  const stillReport = await motionScene("e2e-critique-still.riv", [there("x", 50, 50), there("opacity", 0, 1)]);
+  check(
+    "riv_critique still reports no transform motion for a static scene",
+    stillReport.includes("no transform motion found"),
+    stillReport.slice(0, 600)
+  );
+
+  // riv_create: description の Direct Blend + listener 例はそのまま通り、lint も綺麗
+  const createDesc = tools.tools.find((t) => t.name === "riv_create").description;
+  const exampleLine = createDesc.split("\n").find((l) => l.startsWith('{"artboard"') && l.includes('"blendDirect"'));
+  const examplePath = join(root, "samples", "e2e-desc-example.riv");
+  const exampleMade = await callTool("riv_create", { outPath: examplePath, scene: JSON.parse(exampleLine ?? "{}") });
+  const exampleLint = JSON.parse(textOf(await callTool("riv_lint", { path: examplePath })));
+  check(
+    "riv_create description example (blendDirect + listeners) is accepted as written",
+    !exampleMade.isError && textOf(exampleMade).includes("validated") && exampleLint.errorCount === 0 &&
+      exampleLint.warningCount === 0 && !exampleLint.findings.some((f) => f.rule === "unused-input"),
+    textOf(exampleMade).slice(0, 300) + JSON.stringify(exampleLint)
+  );
+
+  // riv_create: scenePath は inline の scene と同じバイト列を作る
+  const fileScene = {
+    artboard: { width: 100, height: 100 },
+    shapes: [{ id: "sq", type: "rect", x: 50, y: 50, width: 20, height: 20, fill: { color: "#e94560" } }],
+  };
+  const scenePath = join(root, "samples", "e2e-scene.json");
+  writeFileSync(scenePath, JSON.stringify(fileScene));
+  const fromInlinePath = join(root, "samples", "e2e-scene-inline.riv");
+  const fromFilePath = join(root, "samples", "e2e-scene-file.riv");
+  await callTool("riv_create", { outPath: fromInlinePath, scene: fileScene });
+  const fromFile = await callTool("riv_create", { outPath: fromFilePath, scenePath });
+  check(
+    "riv_create scenePath builds the same bytes as inline scene",
+    !fromFile.isError && readFileSync(fromFilePath).equals(readFileSync(fromInlinePath)),
+    textOf(fromFile).slice(0, 300)
+  );
+  const noScene = await callTool("riv_create", { outPath: fromFilePath });
+  check("riv_create requires scene or scenePath", noScene.isError && textOf(noScene).includes("scene or scenePath"), textOf(noScene));
+  const outsideScene = await callTool("riv_create", { outPath: fromFilePath, scenePath: join(dirname(root), "outside-scene.json") });
+  check("riv_create rejects scenePath outside allowed roots", outsideScene.isError && textOf(outsideScene).includes("outside the allowed folder"), textOf(outsideScene));
+
   // riv_edit: プロパティ変更
   const edited = await callTool("riv_edit", {
     path: genPath,
