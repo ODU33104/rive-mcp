@@ -248,7 +248,15 @@ export interface ShapeSpec {
   pathX?: number; // rect/ellipse/triangle のパス自体のShape内オフセット (主にdecompile復元用)
   pathY?: number;
   // polygon専用: 複数輪郭（穴あき形状・複合パス）。points の代わりに指定
-  subpaths?: Array<{ closed?: boolean; points: NonNullable<ShapeSpec["points"]> }>;
+  subpaths?: Array<{
+    closed?: boolean;
+    points: NonNullable<ShapeSpec["points"]>;
+    // 以下 2 つは generators の展開が使う。node: この輪郭を載せる pathNodes[].id。skin: at は頂点ごとのボーン列上の位置（ハンドルも同じ重みにすると接線が折れない）
+    node?: string;
+    skin?: { bones: string[]; at: number[] };
+  }>;
+  // generators の展開用: 図形の中の入れ子ノード。輪郭だけを別々に回せて、塗りと描画回数は 1 図形のまま
+  pathNodes?: Array<{ id: string; x: number; y: number; parent?: string }>;
   points?: Array<{
     x: number;
     y: number;
@@ -601,6 +609,13 @@ export const EASING_BEZIER: Record<string, [number, number, number, number] | nu
   "emphasized-decel": [0.05, 0.7, 0.1, 1], // M3 emphasized decelerate — 入場・到着
   "emphasized-accel": [0.3, 0, 0.8, 0.15], // M3 emphasized accelerate — 退場・離脱
 };
+
+// ボーン列上の位置 u（0..本数）を、隣り合う 2 本の重み [values, indices] にする（byte 詰め、tendon は 1 始まり）
+function boneBlend(u: number, count: number): [number, number] {
+  const c = Math.min(count - 1, Math.max(0, u - 0.5)), i = Math.min(Math.floor(c), Math.max(0, count - 2));
+  const b = Math.round(255 * Math.min(1, c - i));
+  return b ? [(255 - b) | (b << 8), (i + 1) | ((i + 2) << 8)] : [255, i + 1];
+}
 
 // ElasticInterpolator.easingValue: Easing::easeIn=0 / easeOut=1 / easeInOut=2 (rive-runtime)
 export const ELASTIC_EASING_VALUE: Record<string, number> = {
@@ -1356,12 +1371,21 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
 
       if (s.clipBy) pendingClips.push({ nodeId: shape, source: s.clipBy, owner: s.id });
 
+      const pathNodeIds = new Map<string, number>();
+      for (const n of s.pathNodes ?? []) {
+        const id = push({ type: "Node", props: { name: n.id, parentId: n.parent === undefined ? shape : pathNodeIds.get(n.parent)!, x: n.x, y: n.y } });
+        pathNodeIds.set(n.id, id);
+        groupIds.set(n.id, id);
+      }
+
       if (s.type === "polygon") {
         const subpaths = s.subpaths ?? (s.points ? [{ closed: s.closed, points: s.points }] : []);
         if (!subpaths.length || subpaths.some((sp) => sp.points.length < 2))
           throw new Error(`polygon '${s.id}' needs points (>=2 per subpath)`);
         subpaths.forEach((sp, subpathIndex) => {
-          const path = push({ type: "PointsPath", props: { parentId: shape, isClosed: sp.closed ?? s.closed ?? true } });
+          const parentId = "node" in sp && sp.node !== undefined ? pathNodeIds.get(sp.node)! : shape;
+          const path = push({ type: "PointsPath", props: { parentId, isClosed: sp.closed ?? s.closed ?? true } });
+          const skin = "skin" in sp ? sp.skin : undefined;
           sp.points.forEach((p, pointIndex) => {
             const vertexKey = `${s.id}#p${subpathIndex}_${pointIndex}`;
             let vid: number;
@@ -1403,7 +1427,17 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
             }
             vertexIds.set(vertexKey, vid);
             vertexTypes.set(vertexKey, vtype);
+            if (skin) {
+              const [values, indices] = boneBlend(skin.at[pointIndex], skin.bones.length);
+              push({ type: "CubicWeight", props: { parentId: vid, values, indices, inValues: values, inIndices: indices, outValues: values, outIndices: indices } });
+            }
           });
+          if (skin) {
+            const world = matMul(s.parent === undefined ? matIdentity : worldOf.get(s.parent)!, matTRS(s.x, s.y, 0));
+            const matrix = (m: Mat) => ({ xx: m.xx, xy: m.yx, yx: m.xy, yy: m.yy, tx: m.tx, ty: m.ty });
+            const skinId = push({ type: "Skin", props: { parentId: path, ...matrix(world) } });
+            for (const bone of skin.bones) push({ type: "Tendon", props: { parentId: skinId, boneId: boneIds.get(bone)!, ...matrix(worldOf.get(bone)!) } });
+          }
         });
       } else {
         const typeName = s.type === "rect" ? "Rectangle" : s.type === "ellipse" ? "Ellipse" : "Triangle";
