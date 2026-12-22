@@ -28,6 +28,7 @@ export const dict: Record<string, string> = {
   tlUnitFrames: 'Quadros', tlUnitSeconds: 'Segundos',
   tlCurrent: 'Atual', tlDuration: 'Duração', tlSpeed: 'Velocidade', tlSnap: 'Encaixar keys',
   tlToStart: 'Ir ao início', tlPrevKey: 'Keyframe anterior', tlNextKey: 'Próximo keyframe',
+  ipRotation: 'Rotação', ipOpacity: 'Opacidade', ipCornerRadius: 'Raio do canto', ipWidth: 'Largura', ipHeight: 'Altura', ipScaleX: 'Escala X', ipScaleY: 'Escala Y', ipStroke: 'Traçado', ipThickness: 'Espessura', ipContent: 'Conteúdo', ipFontSize: 'Tamanho da fonte', ipColor: 'Cor', ipBackground: 'Fundo', ipLength: 'Comprimento', ipAmplitude: 'Amplitude', ipPeriod: 'Período', ipValue: 'Valor', ipStopPos: 'Posição da cor (0 a 1)', ipGradLinear: 'Gradiente linear', ipGradRadial: 'Gradiente radial', drivenBy: 'Animado por: ', drivenNote: 'Os campos com ● são animados. A reprodução sobrescreve o que você mudar aqui; edite o valor da chave.', drivenFix: 'Editar chave',
   ipPosition: 'Posição', ipSize: 'Tamanho', ipScale: 'Escala', ipTransform: 'Transformação', ipFill: 'Preenchimento', ipText: 'Texto', ipEasing: 'Easing',
   hGraph: 'Grafo SM', graphHint: 'Arraste os nós para organizá-los (salvo automaticamente). Clique em um nó ou aresta para ver os detalhes abaixo.',
   graphReset: 'Redefinir layout',

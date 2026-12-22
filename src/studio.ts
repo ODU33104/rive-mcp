@@ -1047,7 +1047,8 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
             const { bytes, warnings } = createRiv(spec);
             suppressWatch = Date.now() + 400;
             writeFileSync(rivPath, bytes);
-            if (scenePath) writeFileSync(scenePath, body);
+            // 画面からは詰めた JSON を受け取る（整形すると大きな場面が本文の上限を超える）。ファイルは整形して残す
+            if (scenePath) writeFileSync(scenePath, JSON.stringify(JSON.parse(body), null, 2));
             send(200, "application/json; charset=utf-8", JSON.stringify({ ok: true, bytes: bytes.length, warnings }));
             notify();
           } catch (e) {
@@ -1557,6 +1558,15 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
   .pcell > label { color:var(--text-dim); font-size:var(--fs-body); min-width:10px; flex-shrink:0; }
   .pcell > label.dragv { cursor:ew-resize; user-select:none; }
   .colorCombo { display:flex; align-items:center; gap:6px; }
+  .prop > label.driven::before, .pcell > label.driven::before, .prop2 .prowLabel.driven::before {
+    content:''; display:inline-block; width:6px; height:6px; margin-right:3px; border-radius:50%; background:var(--warn); }
+  .drivenNote { border:1px solid var(--border); border-left:2px solid var(--warn); border-radius:4px; padding:6px 8px; margin:0 0 8px; color:var(--text-dim); }
+  .drivenNote .dRow { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; color:var(--text); }
+  .drivenNote .dRow span { min-width:0; overflow-wrap:anywhere; }
+  .gstop { display:grid; grid-template-columns:68px 1fr 56px; align-items:center; gap:6px; margin:3px 0; }
+  .gstop > label { color:var(--text-dim); font-size:var(--fs-body); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gstop input { min-width:0; width:100%; }
+  .gstop .colorCombo input[type=color] { flex-shrink:0; width:28px; }
   .colorCombo input[type=text] { font-family:var(--mono); font-size:var(--fs-body); }
   input[type=range] { height:auto; flex:1.4; accent-color:var(--accent); padding:0; border:0; background:transparent; box-shadow:none !important; }
   input[type=checkbox] { width:15px; height:15px; accent-color:var(--accent); }
@@ -2186,8 +2196,25 @@ function pushHistory() {
     redoStack = [];
   } catch {}
 }
+// spec が作り直されても、同じ id の対象が残っていれば選択し直す
+function findSceneSel(was) {
+  if (!was || was.src !== 'scene' || !sceneSpec) return null;
+  const ab = abSpec();
+  if (was.kind === 'artboard') return { src: 'scene', kind: 'artboard', obj: ab };
+  const list = { shape: ab.shapes, image: ab.images, text: ab.texts, group: ab.groups, bone: ab.bones, nested: ab.nested }[was.kind];
+  const obj = (list ?? []).find((o) => o.id === was.obj.id);
+  return obj ? { src: 'scene', kind: was.kind, obj } : null;
+}
+function findRivSel(was) {
+  if (!was || was.src !== 'riv' || !gTree) return null;
+  for (const ab of gTree.artboards ?? []) {
+    const node = ab.nodes.find((n) => n.index === was.node.index && n.type === was.node.type && n.name === was.node.name);
+    if (node) return { src: 'riv', node };
+  }
+  return null;
+}
 function afterHistoryChange() {
-  sel = null; clearKeySel();
+  sel = findSceneSel(sel); clearKeySel();
   $('scene').value = JSON.stringify(sceneSpec, null, 2);
   buildTree(); renderInspector(); drawSelBox(); renderTimeline();
   doRebuild();
@@ -2309,8 +2336,60 @@ function startAnimLoopIfNeeded() {
 }
 
 // ---- Rive 起動 ---------------------------------------------------------------
+// 非表示（display:none の iframe など）の間はキャンバスの寸法が 0 になる。その値で描画面を作ると
+// width=height=0 が残り、表示に戻しても空のままでクリックも当たらないので、大きさが出るまで待つ
+let needsFit = false;
+function fitCanvas() {
+  needsFit = !$('stage').clientWidth || !$('stage').clientHeight;
+  if (needsFit || !r) return;
+  r.resizeDrawingSurfaceToCanvas();
+}
+new ResizeObserver(() => {
+  if (!needsFit) return;
+  fitCanvas();
+  if (needsFit || !r) return;
+  if (paused || mode === 'anim') { try { r.drawFrame(); } catch {} }
+  drawSelBox();
+}).observe($('stage'));
 let bootSeq = 0; // 連続リロード時に破棄済みインスタンスの stale コールバックを無視する
-function boot(artboard, smName, animName) {
+let playedSec = 0; // ステートマシンを再生した累計秒。読み直し後に同じ所まで早送りする
+let pendingResume = null; // 読込前に次の reload が来ても、直前の位置を失わないために持つ
+const RESUME_MAX_SEC = 30; // 早送りの上限（同期処理で画面が固まらないように）
+function captureResume() {
+  if (pendingResume) return pendingResume;
+  if (!r) return null;
+  const inputs = {};
+  if (mode === 'sm') {
+    try {
+      for (const i of r.stateMachineInputs($('smSel').value) ?? []) {
+        if (i.type !== rive.StateMachineInputType.Trigger) inputs[i.name] = i.value;
+      }
+    } catch {}
+  }
+  return { t: mode === 'anim' ? curTimeSec : playedSec, paused, inputs };
+}
+// ステートマシンは任意時刻へ飛べないので、入力値を戻してから経過時間ぶん進める。
+// trigger・ポインタ操作で移った状態は再現できない
+function resumeStateMachine(res) {
+  try {
+    for (const i of r.stateMachineInputs($('smSel').value) ?? []) if (i.name in res.inputs) i.value = res.inputs[i.name];
+  } catch {}
+  let left = Math.min(res.t, RESUME_MAX_SEC);
+  // 長く再生した後は刻みを粗くして、大きな作品でも待たせない（30 秒で 180 回）
+  const step = Math.max(1 / 30, left / 180);
+  while (left > 1e-6) {
+    const dt = Math.min(step, left);
+    // 途中の刻みでは図形の再計算をしない（advanceAndApply を毎回呼ぶと 1,000 図形の作品で 10 秒かかる）
+    for (const sm of r.animator.stateMachines) sm.advance(dt);
+    // SM の無いアートボードは既定のアニメーションが流れているので、同じだけ進める
+    for (const a of r.animator.animations) { a.advance(dt); a.apply(1); }
+    left -= dt;
+  }
+  for (const sm of r.animator.stateMachines) sm.advanceAndApply(0);
+  playedSec = res.t;
+  renderInputs();
+}
+function boot(artboard, smName, animName, resume) {
   if (r) { try { r.cleanup(); } catch {} r = null; }
   const myBoot = ++bootSeq;
   rivAnimData = null; // アートボード/SM/アニメ切替・再読込のたびに /anim キャッシュを破棄
@@ -2318,6 +2397,8 @@ function boot(artboard, smName, animName) {
   stopAnimLoop();
   clearOnionCanvas(); // アートボード/SM/アニメ切替のたびにオニオンスキンの残像を消す
   paused = false; $('pauseBtn').textContent = '⏸';
+  playedSec = 0;
+  pendingResume = resume ?? null;
   const opts = {
     src: '/file.riv?' + Date.now(),
     canvas: cv,
@@ -2325,18 +2406,26 @@ function boot(artboard, smName, animName) {
     autoBind: true,
     onLoad: () => {
       if (myBoot !== bootSeq) return;
-      r.resizeDrawingSurfaceToCanvas();
+      fitCanvas();
       populate();
       updateAiContextChip();
       const defaultSM = $('smSel').value;
       if (mode === 'sm' && !smName && defaultSM && defaultSM !== '-') {
-        boot(artboard ?? r.activeArtboard, defaultSM);
+        boot(artboard ?? r.activeArtboard, defaultSM, undefined, resume);
         return;
       }
+      pendingResume = null;
+      if (resume?.paused) { paused = true; $('pauseBtn').textContent = '▶'; }
       if (mode === 'anim') {
         try { r.pause(); } catch {}
-        animCurT = 0;
+        animCurT = resume?.t ?? 0;
+        if (resume) seekTo(animCurT);
         startAnimLoopIfNeeded();
+      } else if (resume) {
+        try {
+          resumeStateMachine(resume);
+          if (resume.paused) { r.pause(); r.drawFrame(); }
+        } catch (e) { log('resume: ' + e, 'error'); }
       }
       $('status').textContent = 'ready';
       guideStep(1);
@@ -2352,6 +2441,7 @@ function boot(artboard, smName, animName) {
   if (mode === 'sm') { if (smName) opts.stateMachines = smName; }
   else if (animName) { opts.animations = animName; }
   r = new rive.Rive(opts);
+  r.on(rive.EventType.Advance, (e) => { if (myBoot === bootSeq && mode === 'sm' && !paused) playedSec += Number(e.data) || 0; });
   r.on(rive.EventType.RiveEvent, (e) => log('event: ' + JSON.stringify(e.data), 'event'));
   r.on(rive.EventType.StateChange, (e) => {
     log('state: ' + JSON.stringify(e.data), 'state');
@@ -2784,7 +2874,7 @@ function scheduleRebuild(delay = 300) {
 async function doRebuild() {
   if (!sceneSpec) return;
   $('status').textContent = 'building…';
-  const res = await (await fetch('/rebuild', { method: 'POST', body: JSON.stringify(sceneSpec, null, 2) })).json();
+  const res = await (await fetch('/rebuild', { method: 'POST', body: JSON.stringify(sceneSpec) })).json();
   if (res.ok) { $('status').textContent = 'ready'; $('dirtyBadge').style.display = 'none'; }
   else { log(t('rebuildNg') + res.error, 'error'); toast(t('rebuildNg') + res.error, 'err'); $('status').textContent = 'error'; }
 }
@@ -2909,9 +2999,68 @@ function attachKey(cell, input) {
   if (b) cell.appendChild(b);
 }
 
+// インスペクタの欄名。辞書に無い名前は生のプロパティ名のまま出す
+const PROP_LABEL_KEYS = { x: 'X', y: 'Y', width: 'ipWidth', height: 'ipHeight', rotation: 'ipRotation', opacity: 'ipOpacity',
+  cornerRadius: 'ipCornerRadius', scale: 'ipScale', scaleX: 'ipScaleX', scaleY: 'ipScaleY', fill: 'ipFill', fillColor: 'ipFill',
+  stroke: 'ipStroke', thickness: 'ipThickness', text: 'ipContent', fontSize: 'ipFontSize', color: 'ipColor',
+  background: 'ipBackground', colorValue: 'ipColor', length: 'ipLength', easing: 'ipEasing', amplitude: 'ipAmplitude', period: 'ipPeriod' };
+function propLabel(name) {
+  const k = PROP_LABEL_KEYS[name];
+  return !k ? name : k.length === 1 ? k : t(k);
+}
+// このプロパティにキーを持つアニメーション（シーンモードのみ）
+function animsDriving(target, prop) {
+  if (!sceneSpec || !target) return [];
+  return (abSpec()?.animations ?? []).filter((a) => (a.tracks ?? []).some((tr) => tr.target === target && tr.property === prop));
+}
+function markDriven(label, input) {
+  const info = input && input._key;
+  if (!info) return;
+  const anims = animsDriving(info.target, info.prop);
+  if (!anims.length) return;
+  label.classList.add('driven');
+  label.title = t('drivenBy') + anims.map((a) => a.name).join(', ');
+}
+// アニメが上書きする欄があるときの案内と、キーの編集画面への入口
+function drivenNote(box, target) {
+  if (!sceneSpec || !target) return;
+  const anims = (abSpec()?.animations ?? []).filter((a) => (a.tracks ?? []).some((tr) => tr.target === target));
+  if (!anims.length) return;
+  const note = document.createElement('div'); note.className = 'drivenNote';
+  const msg = document.createElement('div'); msg.textContent = t('drivenNote'); note.appendChild(msg);
+  for (const a of anims) {
+    for (const tr of (a.tracks ?? []).filter((x) => x.target === target)) {
+      const row = document.createElement('div'); row.className = 'dRow';
+      const name = document.createElement('span'); name.textContent = a.name + ' · ' + propLabel(tr.property);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mini drivenFix'; b.textContent = t('drivenFix');
+      b.onclick = () => editDrivingKey(a.name, target, tr.property);
+      row.appendChild(name); row.appendChild(b); note.appendChild(row);
+    }
+  }
+  box.appendChild(note);
+}
+function editDrivingKey(animName, target, prop) {
+  const anim = (abSpec()?.animations ?? []).find((a) => a.name === animName);
+  const tr = anim && (anim.tracks ?? []).find((x) => x.target === target && x.property === prop);
+  const k = tr && (tr.keyframes ?? []).slice().sort((a, b) => a.frame - b.frame)[0];
+  if (!k) return;
+  setEditMode('animate');
+  $('animSel').value = animName;
+  mode = 'anim';
+  scrubAnim = animName;
+  const sec = k.frame / (anim.fps ?? 60);
+  boot($('artboardSel').value, null, animName, { t: sec, paused: true });
+  $('scrub').disabled = false;
+  renderTimeline();
+  curTimeSec = sec;
+  setSingleKeySel({ tr, k });
+  renderTimeline(); renderInspector();
+}
+
 function propRow(labelText, input) {
   const row = document.createElement('div'); row.className = 'prop';
-  const l = document.createElement('label'); l.textContent = labelText;
+  const l = document.createElement('label'); l.textContent = propLabel(labelText);
+  markDriven(l, input);
   bindLabelDrag(l, input);
   row.appendChild(l); row.appendChild(input);
   attachKey(row, input);
@@ -2927,6 +3076,7 @@ function pairRow(aLabel, aInput, bLabel, bInput, rowLabel) {
   const mk = (lb, inp) => {
     const c = document.createElement('div'); c.className = 'pcell';
     const l = document.createElement('label'); l.textContent = lb;
+    markDriven(l, inp);
     bindLabelDrag(l, inp);
     c.appendChild(l); c.appendChild(inp);
     attachKey(c, inp);
@@ -2952,14 +3102,25 @@ function colorField(get, set) {
   const c = document.createElement('input'); c.type = 'color';
   const hx = document.createElement('input'); hx.type = 'text'; hx.spellcheck = false;
   const cur = String(get() ?? '#ffffff');
-  c.value = cur.slice(0, 7); hx.value = cur;
+  // 8桁は #AARRGGBB（rivWriter.parseColor）。ピッカーには RGB だけを渡し、アルファは書き戻す
+  const rgbOf = (v) => {
+    let h = v.slice(1);
+    if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+    return '#' + (h.length === 8 ? h.slice(2) : h);
+  };
+  c.value = rgbOf(cur); hx.value = cur;
   let armed = true;
   c.addEventListener('focus', () => { armed = true; });
-  c.oninput = () => { if (armed) { pushHistory(); armed = false; } hx.value = c.value; set(c.value); };
+  c.oninput = () => {
+    if (armed) { pushHistory(); armed = false; }
+    const now = String(get() ?? '');
+    const v = now.length === 9 ? '#' + now.slice(1, 3) + c.value.slice(1) : c.value;
+    hx.value = v; set(v);
+  };
   hx.onchange = () => {
     let v = hx.value.trim();
     if (v && v[0] !== '#') v = '#' + v;
-    if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v)) { pushHistory(); c.value = v.slice(0, 7); hx.value = v; set(v); }
+    if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v)) { pushHistory(); c.value = rgbOf(v); hx.value = v; set(v); }
     else { hx.value = String(get() ?? '#ffffff'); }
   };
   wrap.appendChild(c); wrap.appendChild(hx);
@@ -3232,6 +3393,21 @@ function selectField(options, get, set) {
   return s;
 }
 
+function gradientRows(box, g) {
+  const head = document.createElement('div'); head.className = 'hint';
+  head.textContent = t(g.type === 'radial' ? 'ipGradRadial' : 'ipGradLinear');
+  box.appendChild(head);
+  const stops = g.stops ?? [];
+  stops.forEach((stop, i) => {
+    const row = document.createElement('div'); row.className = 'gstop';
+    const l = document.createElement('label'); l.textContent = t('ipColor') + ' ' + (i + 1);
+    const cf = colorField(() => stop.color, (v) => { stop.color = v; scheduleRebuild(); });
+    const pos = numField(() => stop.position ?? i / Math.max(1, stops.length - 1), (v) => { stop.position = Math.max(0, Math.min(1, v)); scheduleRebuild(); }, 0.05);
+    pos.title = t('ipStopPos'); pos.setAttribute('aria-label', t('ipStopPos') + ' ' + (i + 1));
+    row.appendChild(l); row.appendChild(cf); row.appendChild(pos);
+    box.appendChild(row);
+  });
+}
 function renderInspector() {
   updateAiContextChip();
   const box = $('inspector');
@@ -3259,6 +3435,11 @@ function renderInspector() {
     title.style.cssText = 'font-weight:600;margin-bottom:6px;color:var(--accent)';
     title.textContent = tr.target + ' · ' + tr.property + '  (f' + k.frame + ')';
     box.appendChild(title);
+    if (typeof k.value === 'number') {
+      box.appendChild(propRow(t('ipValue'), numField(() => k.value, (v) => { k.value = v; scheduleRebuild(0); }, 0.05)));
+    } else if (typeof k.color === 'string') {
+      box.appendChild(propRow(t('ipValue'), colorField(() => k.color, (v) => { k.color = v; scheduleRebuild(); })));
+    }
     inspSection(box, t('ipEasing'));
     box.appendChild(propRow('easing', selectField(EASING_OPTIONS, () => k.easing ?? 'linear', (v) => {
       if (v === 'linear') { delete k.easing; delete k.amplitude; delete k.period; }
@@ -3288,6 +3469,7 @@ function renderInspector() {
     title.style.cssText = 'font-weight:600;margin-bottom:6px;color:var(--accent)';
     title.textContent = (o.id ?? o.name ?? kind) + '  (' + kind + ')';
     box.appendChild(title);
+    drivenNote(box, o.id);
     const NF = (key, step = 1, dflt = 0) => {
       const i = numField(() => o[key] ?? dflt, (v) => { o[key] = v; scheduleRebuild(); }, step);
       i._key = { target: o.id, prop: key, read: () => o[key] ?? dflt };
@@ -3326,6 +3508,7 @@ function renderInspector() {
           box.appendChild(propRow('fill', cf));
         }
       }
+      if (o.fill?.gradient) gradientRows(box, o.fill.gradient);
       if (o.stroke) {
         box.appendChild(propRow('stroke', colorField(() => o.stroke.color, (v) => { o.stroke.color = v; scheduleRebuild(); })));
         box.appendChild(propRow('thickness', numField(() => o.stroke.thickness, (v) => { o.stroke.thickness = v; scheduleRebuild(); })));
@@ -3341,6 +3524,7 @@ function renderInspector() {
         box.appendChild(propRow('color', colorField(() => run.color ?? '#000000', (v) => { run.color = v; scheduleRebuild(); })));
       }
     } else if (kind === 'group') {
+      box.appendChild(pairRow('X', NF('scaleX', 0.05, 1), 'Y', NF('scaleY', 0.05, 1), t('ipScale')));
       N('rotation', 'rotation'); N('opacity', 'opacity', 0.05, 1);
     } else if (kind === 'bone') {
       N('rotation', 'rotation'); N('length', 'length');
@@ -5408,7 +5592,7 @@ $('apply').onclick = async () => {
   try { sceneSpec = JSON.parse($('scene').value); } catch (e) { log(t('jsonError') + e.message, 'error'); toast(t('jsonError') + e.message, 'err'); return; }
   sel = null; renderInspector();
   $('status').textContent = 'building…';
-  const res = await (await fetch('/rebuild', { method: 'POST', body: JSON.stringify(sceneSpec, null, 2) })).json();
+  const res = await (await fetch('/rebuild', { method: 'POST', body: JSON.stringify(sceneSpec) })).json();
   if (res.ok) {
     log(t('rebuildOk') + ' (' + res.bytes + ' bytes)' + (res.warnings?.length ? t('warn') + res.warnings.join('; ') : ''));
     toast(t('rebuildOk'));
@@ -5839,16 +6023,12 @@ sse.onmessage = (e) => {
     const wasMultiSel = captureMultiSelIds();
     clearKeySel();
     const smv = $('smSel').value;
-    if (mode === 'sm') boot($('artboardSel').value, smv && smv !== '-' ? smv : undefined);
-    else boot($('artboardSel').value, null, scrubAnim);
+    const resume = captureResume();
+    if (mode === 'sm') boot($('artboardSel').value, smv && smv !== '-' ? smv : undefined, undefined, resume);
+    else boot($('artboardSel').value, null, scrubAnim, resume);
     loadState().then(async () => {
       // 選択を id で復元（specは再取得で別オブジェクトになる）
-      if (wasSel?.src === 'scene' && sceneSpec) {
-        const ab = abSpec();
-        const list = { shape: ab.shapes, image: ab.images, text: ab.texts, group: ab.groups, bone: ab.bones, nested: ab.nested }[wasSel.kind];
-        const again = (list ?? []).find(o => o.id === wasSel.obj.id);
-        if (again) { sel = { src: 'scene', kind: wasSel.kind, obj: again }; }
-      }
+      if (wasSel) sel = (sceneSpec ? findSceneSel(wasSel) : findRivSel(wasSel));
       if (!sceneSpec && mode === 'anim' && scrubAnim) await loadRivAnim();
       restoreMultiSelIds(wasMultiSel);
       buildTree(); renderInspector(); drawSelBox(); renderTimeline();
