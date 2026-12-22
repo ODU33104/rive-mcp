@@ -9,7 +9,8 @@ export type Framework = "react" | "js" | "vue" | "svelte" | "flutter";
 export function generateCode(
   framework: Framework,
   fileName: string,
-  info: InspectResult
+  info: InspectResult,
+  options: { worker?: boolean } = {}
 ): string {
   const ab = info.artboards[0];
   if (!ab) return "// この .riv ファイルにはアートボードがありません";
@@ -24,6 +25,11 @@ export function generateCode(
  * Inputs:
 ${inputsDoc}
  */`;
+
+  if (options.worker) {
+    if (framework !== "js") throw new Error('worker は framework "js" だけに対応しています');
+    return workerCode(header, fileName, ab.name, sm);
+  }
 
   switch (framework) {
     case "react":
@@ -179,4 +185,82 @@ function flutterInputInit(i: { name: string; type: string }): string {
   return `\n    ${toIdent(i.name)} = controller.findInput<${
     i.type === "number" ? "double" : "bool"
   }>('${i.name}') as ${cast}?;`;
+}
+
+// Worker には DOM が無いので、ランタイムが触る最低限だけを先に用意してから読み込む。
+// Rive のポインタ用リスナーは DOM 依存なので切り、入力はメインスレッドから送る
+function workerCode(
+  header: string,
+  fileName: string,
+  artboard: string,
+  sm: InspectResult["artboards"][number]["stateMachines"][number] | undefined
+): string {
+  const q = (v: string) => JSON.stringify(v);
+  const examples = (sm?.inputs ?? [])
+    .map((i) => (i.type === "trigger" ? `// fire(${q(i.name)});` : `// setInput(${q(i.name)}, ${JSON.stringify(i.value)});`))
+    .join("\n");
+  return `${header}
+// Copy rive.js and rive.wasm from node_modules/@rive-app/canvas next to these files.
+
+// ===== main.js =====
+const canvas = document.getElementById("canvas");
+const worker = new Worker("rive-worker.js");
+const offscreen = canvas.transferControlToOffscreen(); // once per canvas element
+const size = () => [Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio)];
+worker.postMessage({ type: "start", canvas: offscreen, src: new URL(${q("/" + fileName)}, location.href).href, size: size() }, [offscreen]);
+new ResizeObserver(() => worker.postMessage({ type: "size", size: size() })).observe(canvas);
+worker.addEventListener("message", ({ data }) => { if (data.type === "error") console.error(data.message); });
+
+export const setInput = (name, value) => worker.postMessage({ type: "input", name, value });
+export const fire = (name) => worker.postMessage({ type: "fire", name });
+export const pause = () => worker.postMessage({ type: "pause" });
+export const play = () => worker.postMessage({ type: "play" });
+${examples}
+
+// ===== rive-worker.js =====
+self.window = self;
+self.document = { createElement: (t) => (t === "canvas" ? new OffscreenCanvas(1, 1) : { style: {} }), addEventListener() {}, removeEventListener() {}, body: null };
+self.HTMLCanvasElement = self.HTMLCanvasElement || OffscreenCanvas;
+self.Image = self.Image || class {};
+importScripts("rive.js");
+
+let r = null, ready = false;
+const inputs = {}, queue = [];
+const resize = ([w, h]) => {
+  if (!w || !h) return;
+  r.canvas.width = w;
+  r.canvas.height = h;
+  r.resizeToCanvas();
+};
+const handle = (m) => {
+  if (m.type === "input" && inputs[m.name]) inputs[m.name].value = m.value;
+  else if (m.type === "fire") inputs[m.name]?.fire();
+  else if (m.type === "pause") r.pause();
+  else if (m.type === "play") r.play();
+  else if (m.type === "size") resize(m.size);
+};
+self.onmessage = async ({ data: m }) => {
+  if (m.type !== "start") return ready ? handle(m) : queue.push(m);
+  try {
+    rive.RuntimeLoader.setWasmUrl(new URL("rive.wasm", self.location.href).href);
+    const res = await fetch(m.src);
+    if (!res.ok) throw new Error(m.src + " " + res.status);
+    r = new rive.Rive({
+      buffer: await res.arrayBuffer(),
+      canvas: m.canvas,
+      artboard: ${q(artboard)},${sm ? `\n      stateMachines: ${q(sm.name)},` : ""}
+      autoplay: true,
+      shouldDisableRiveListeners: true,
+      onLoad: () => {${sm ? `\n        for (const i of r.stateMachineInputs(${q(sm.name)}) ?? []) inputs[i.name] = i;` : ""}
+        resize(m.size);
+        ready = true;
+        queue.splice(0).forEach(handle);
+        self.postMessage({ type: "ready" });
+      },
+      onLoadError: () => self.postMessage({ type: "error", message: "failed to load " + m.src }),
+    });
+  } catch (e) {
+    self.postMessage({ type: "error", message: String((e && e.stack) || e) });
+  }
+};`;
 }

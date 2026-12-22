@@ -41,7 +41,7 @@ import { runBatchRender, type BatchJobSpec } from "./batchRender.js";
 import { runAbCompare, type AbCompareOptions } from "./abCompare.js";
 
 import { prepareScene } from "./prepareScene.js";
-import { quickCreate, quickCreateSchema } from "./quickCreate.js";
+import { quickCreate, quickCreateBatch, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
 import { measurePerf, type PerfOptions } from "./rivPerf.js";
 import { loadScene, slimPlayReport } from "./rivScene.js";
@@ -506,12 +506,13 @@ server.registerTool(
     inputSchema: {
       path: z.string().describe("Path to the .riv file"),
       framework: z.enum(["react", "js", "vue", "svelte", "flutter"]).describe("Target: react, js (plain JavaScript), vue, svelte or flutter"),
+      worker: z.boolean().optional().describe("framework js only: draw in a Web Worker with OffscreenCanvas so heavy artwork does not block the page. Returns main.js and rive-worker.js"),
     },
   },
-  wrap(async ({ path, framework }: { path: string; framework: Framework }) => {
+  wrap(async ({ path, framework, worker }: { path: string; framework: Framework; worker?: boolean }) => {
     const { bytes, abs } = loadRiv(path);
     const info = await host.inspect(bytes);
-    const code = generateCode(framework, basename(abs), info);
+    const code = generateCode(framework, basename(abs), info, { worker });
     return { content: [{ type: "text", text: code }] };
   })
 );
@@ -2449,9 +2450,13 @@ Craft knowledge for the parts you author by hand:
 // ---- first experience (v0.13 foundation) --------------------------------
 server.registerTool("riv_quick_create", {
   title:"Create and validate a Rive animation from a template or scene",
-  description:"Offline creation from exactly one template or scene (same local scene format as riv_create). Templates support customization; scenes supply their own styling. Scenes validate all artboards and sample all timelines; state-machine behavior is only asserted for built-in templates. Structural checks, official runtime preview and observed behavior probes where available. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default. With scene, register:{id,label?,overwrite?} saves the validated scene as a custom template with a my-* id (use previewOnly:true to register without writing a .riv); template then also accepts a registered my-* id, which is a fixed scene (no color, mood, theme, speed, scale, width or height). Custom templates have no text, fonts, images, audio or file imports. Delete one by deleting its file in RIVE_MCP_TEMPLATES_DIR (default ~/.rive-mcp/templates).",
+  description:"Offline creation from exactly one template or scene (same local scene format as riv_create). Templates support customization; scenes supply their own styling. Scenes validate all artboards and sample all timelines; state-machine behavior is only asserted for built-in templates. Structural checks, official runtime preview and observed behavior probes where available. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default. batch:[ids] with outDir builds many templates at once and returns one contact sheet. With scene, register:{id,label?,overwrite?} saves the validated scene as a custom template with a my-* id (use previewOnly:true to register without writing a .riv); template then also accepts a registered my-* id, which is a fixed scene (no color, mood, theme, speed, scale, width or height). Custom templates have no text, fonts, images, audio or file imports. Delete one by deleting its file in RIVE_MCP_TEMPLATES_DIR (default ~/.rive-mcp/templates).",
   inputSchema:quickCreateSchema.shape,
 }, wrap(async (args) => {
+  if(args.batch||args.outDir){
+    const b=await quickCreateBatch(host,args);
+    return {content:[{type:"text",text:JSON.stringify(b.report)},{type:"image",data:b.sheet,mimeType:"image/png"}]};
+  }
   const result=await quickCreate(host,args);
   return {content:[
     {type:"text",text:JSON.stringify(result.report,null,2)},

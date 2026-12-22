@@ -1,3 +1,7 @@
+import { quickCreateBatch } from "../dist/quickCreate.js";
+import { templateIds } from "../dist/templates.js";
+import { generateCode } from "../dist/codegen.js";
+import { readFileSync as readDist } from "node:fs";
 // 診断系（lint のまとめ・誤検知・riv_perf・critique・optimize・play・quick_create・codegen）の回帰テスト
 import { strict as assert } from "node:assert";
 import { createRiv } from "../dist/rivWriter.js";
@@ -161,6 +165,47 @@ await check("perf reports fps, per-frame counts, rebuilt shapes and advice", asy
 await check("perf leaves the page usable and unwrapped", async () => {
   const page = await host.getPage();
   assert.equal(await page.evaluate(() => Path2D.prototype.bezierCurveTo.toString().includes("native code")), true);
+});
+
+console.log("quick_create batch / worker code");
+await check("batch builds each template and returns one sheet", async () => {
+  const r = await quickCreateBatch(host, { batch: templateIds.slice(0, 3), previewOnly: true });
+  assert.equal(r.report.created, 3, JSON.stringify(r.report));
+  assert.deepEqual(r.report.items.map((i) => i.cell), [1, 2, 3]);
+  assert.equal(Buffer.from(r.sheet, "base64").subarray(1, 4).toString(), "PNG");
+  await assert.rejects(quickCreateBatch(host, { batch: [templateIds[0]] }), /outDir/);
+});
+await check("generated worker code loads and draws in a real Worker", async () => {
+  const riv = Buffer.from(heavy);
+  const info = await host.inspect(riv);
+  assert.throws(() => generateCode("react", "x", info, { worker: true }));
+  const code = generateCode("js", "scene.bin", info, { worker: true });
+  const [, main, workerSrc] = code.split(/\/\/ ===== [a-z-]+\.js =====/);
+  assert.ok(main && workerSrc);
+  const dist = new URL("../node_modules/@rive-app/canvas/", import.meta.url);
+  const context = await (await host.getPage()).context().browser().newContext();
+  const files = {
+    "/": ["text/html", '<canvas id="canvas" style="width:200px;height:150px"></canvas>'],
+    "/main.js": ["text/javascript", main.replace('const worker = new Worker("rive-worker.js");', 'const worker = new Worker("rive-worker.js"); window.got = new Promise((ok) => worker.addEventListener("message", (e) => ok(e.data)));')],
+    "/rive-worker.js": ["text/javascript", workerSrc],
+    "/rive.js": ["text/javascript", readDist(new URL("rive.js", dist))],
+    "/rive.wasm": ["application/wasm", readDist(new URL("rive.wasm", dist))],
+    "/scene.bin": ["application/octet-stream", riv],
+  };
+  try {
+    await context.route("http://rive-worker.test/**", (route) => {
+      const hit = files[new URL(route.request().url()).pathname];
+      return hit ? route.fulfill({ contentType: hit[0], body: hit[1] }) : route.fulfill({ status: 404 });
+    });
+    const page = await context.newPage();
+    await page.goto("http://rive-worker.test/");
+    await page.addScriptTag({ url: "/main.js", type: "module" });
+    await page.waitForFunction(() => window.got, null, { timeout: 15000 });
+    const msg = await page.evaluate(() => Promise.race([window.got, new Promise((r) => setTimeout(() => r({ type: "timeout" }), 15000))]));
+    assert.equal(msg.type, "ready", JSON.stringify(msg));
+  } finally {
+    await context.close();
+  }
 });
 
 await host.close?.();
