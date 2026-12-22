@@ -2,8 +2,10 @@
 import type { SceneSpec } from "./rivWriter.js";
 import { expandHlapi } from "./hlapi.js";
 import { expandSmooth } from "./scenePoints.js";
+import { expandMorph } from "./sceneMorph.js";
 
 export function expandScene(spec: SceneSpec): void {
   expandHlapi(spec);
+  expandMorph(spec); // smooth を自分で解くので expandSmooth より先
   expandSmooth(spec);
 }

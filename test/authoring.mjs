@@ -66,4 +66,55 @@ test("in/out が同じ値の頂点にもトラックを張れる", () => {
   for (const p of ["inDistance", "outDistance", "inRotation", "outRotation", "distance"]) createRiv(scene(p));
 });
 
+// ---- points トラック（変形） --------------------------------------------------
+const { expandScene } = await import("../dist/sceneExpand.js");
+const sq4 = [[-50, -50], [50, -50], [50, 50], [-50, 50]];
+const sq8 = [[-60, -60], [0, -40], [60, -60], [40, 0], [60, 60], [0, 40], [-60, 60], [-40, 0]];
+const morph = (track, shape = {}, anim = {}) => ({
+  artboard: { width: 200, height: 200 },
+  shapes: [{ id: "m", type: "polygon", x: 100, y: 100, stroke: { color: "#FFFFFF", thickness: 3 }, ...shape }],
+  animations: [{ name: "a", fps: 60, duration: 120, ...anim, tracks: [{ target: "m", property: "points", ...track }] }],
+});
+const loopKeys = [{ frame: 0, points: sq4 }, { frame: 60, points: sq8, easing: "ease-in-out" }, { frame: 120, pose: 0, easing: "ease-in-out" }];
+const expanded = (spec) => { const copy = structuredClone(spec); expandScene(copy); return copy; };
+const isAngleProp = (p) => /rotation$/i.test(p);
+
+test("points: first and last frame match, keys stay inside the animation (stagger, echo, smooth)", () => {
+  const out = expanded(morph({ keyframes: loopKeys, stagger: 20, echo: { count: 2, lag: 7 } }, { smooth: true }));
+  assert.deepEqual(out.shapes.map((s) => s.id), ["m~echo2", "m~echo1", "m"]);
+  assert.ok(out.shapes[0].opacity < out.shapes[1].opacity);
+  for (const t of out.animations[0].tracks) {
+    const k = t.keyframes;
+    k.forEach((q, i) => assert.ok(q.frame >= 0 && q.frame <= 120 && (!i || q.frame >= k[i - 1].frame), `${t.target} ${t.property} frame ${q.frame}`));
+    const d = k[k.length - 1].value - k[0].value;
+    assert.ok(Math.abs(isAngleProp(t.property) ? d - Math.round(d / 360) * 360 : d) < 0.05, `${t.target} ${t.property} does not loop: ${d}`);
+  }
+  createRiv(morph({ keyframes: loopKeys, stagger: 20, echo: { count: 2, lag: 7 } }, { smooth: true }));
+});
+
+test("points: same point count moves vertices one to one, differing counts are resampled", () => {
+  const moved = sq4.map(([x, y]) => [x * 2, y]);
+  const same = expanded(morph({ keyframes: [{ frame: 0, points: sq4 }, { frame: 60, points: moved }] }));
+  assert.equal(same.shapes[0].subpaths[0].points.length, 4);
+  assert.deepEqual([...new Set(same.animations[0].tracks.map((t) => t.property))], ["x"]);
+  const diff = expanded(morph({ keyframes: [{ frame: 0, points: sq4 }, { frame: 60, points: sq8 }] }));
+  assert.equal(diff.shapes[0].subpaths[0].points.length, 12);
+  // 元の角は頂点として残る
+  for (const [x, y] of sq4) assert.ok(diff.shapes[0].subpaths[0].points.some((p) => Math.hypot(p.x - x, p.y - y) < 0.1), `corner ${x},${y}`);
+});
+
+test("points: invalid input explains the fix", () => {
+  const bad = [
+    [morph({ keyframes: [{ frame: 0 }] }), /first keyframe needs 'points'/],
+    [morph({ keyframes: [{ frame: 60, points: sq4 }, { frame: 0, points: sq4 }] }), /ascending/],
+    [morph({ keyframes: loopKeys }, { type: "ellipse", width: 10, height: 10 }), /must be a shape of type "polygon"/],
+    [morph({ keyframes: loopKeys }, { points: [[0, 0], [1, 1]] }), /remove 'points' from the shape/],
+    [morph({ keyframes: loopKeys, vertices: 3 }), /'vertices' must be an integer >= 8/],
+    [morph({ keyframes: loopKeys, echo: { target: "x" } }), /echo\.target/],
+    [morph({ keyframes: [{ frame: 0, points: [{ x: 0, y: 0, radius: 4 }, [10, 0], [0, 10]] }] }), /'radius' cannot be morphed/],
+    [morph({ keyframes: [{ frame: 0, points: sq4 }, { frame: 60, subpaths: [sq4, sq4] }] }), /same number of outlines/],
+  ];
+  for (const [spec, re] of bad) assert.throws(() => createRiv(spec), re);
+});
+
 console.log(`authoring: ${n} tests passed`);
