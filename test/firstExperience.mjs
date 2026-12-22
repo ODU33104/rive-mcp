@@ -11,14 +11,22 @@ import { createRiv } from "../dist/rivWriter.js";
 import { readRiv } from "../dist/rivBinary.js";
 const host=new RiveHost(PAGE_SCRIPT);
 const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
+process.env.RIVE_MCP_ROOTS=dir; // output goes to a temp folder, which the path guard refuses by default
 try {
   assert.equal(templateIds.length,61);
   assert.equal(new Set(templateIds).size,61);
   const configs=[{}, {theme:"light"}, {color:"#6A5ACD"}, {speed:.25}, {speed:3}, {scale:.5}, {scale:2}, {width:64,height:64}, {width:2048,height:2048}, {color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160}];
   const selected=process.env.RIVE_TEST_MATRIX==="smoke"?[configs[0],configs[3],configs[9]]:configs;
+  // RIVE_TEST_SHARD="1/4" runs every 4th case (template x options) so the matrix can be split across processes; the checks after the matrix run in shard 1 only.
+  const [shard,shards]=(process.env.RIVE_TEST_SHARD||"1/1").split("/").map(Number);
+  assert.ok(shards>=1&&shard>=1&&shard<=shards,"RIVE_TEST_SHARD must be like 1/4");
+  const inShard=(t,c)=>(t*selected.length+c)%shards===shard-1;
+  let expected=0;
   let generated=0;
-  for(const template of templateIds){
-    for(const options of selected){
+  for(const [t,template] of templateIds.entries()){
+    for(const [c,options] of selected.entries()){
+      if(!inShard(t,c))continue;
+      expected++;
       const scene=buildTemplate(template,options).scene;
       const a=createRiv(scene).bytes;
       const b=createRiv(buildTemplate(template,options).scene).bytes;
@@ -36,8 +44,10 @@ try {
       console.log("PASS "+template+" "+JSON.stringify(options));
     }
   }
-  assert.equal(generated,templateIds.length*selected.length);
+  assert.equal(generated,expected);
+  if(shards===1)assert.equal(generated,templateIds.length*selected.length);
   console.log("TEMPLATE_MATRIX_PASS="+generated);
+  if(shard===1){
   const mascot=buildTemplate("mascot-idle").scene;
   assert.ok(mascot.shapes.length>=30,"mascot authored detail");
   assert.ok(mascot.animations[0].tracks.length>=10,"secondary motion tracks");
@@ -101,5 +111,6 @@ try {
   const diag=await doctor({mode:"basic",checkStudio:false});
   assert.equal(diag.checks.find(c=>c.id==="runtime").status,"skipped");
   assert.equal(diag.checks.find(c=>c.id==="network").status,"skipped");
+  }
   console.log("First Experience tests passed");
 } finally {await host.close();rmSync(dir,{recursive:true,force:true});}
