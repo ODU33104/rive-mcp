@@ -1,7 +1,7 @@
 // 軽量テスト: Studio の新規エンドポイント(アセット差し替え/スナップショット履歴)を
 // HTTP経由で直接検証する。riveHost(headless Chromium)は起動しない — サーバー側の
 // バイナリ処理(rivAssets.replaceAssetBytes)とファイルI/O(/api/snapshots系)のみが対象。
-// dist/ を直接importする(CLAUDE.md 落とし穴7: セッション中のMCPサーバーはビルド後も
+// dist/ を直接importする(セッション中のMCPサーバーはビルド後も
 // 古いdistを使い続けるため、動作検証はこのように直接importして行う)。
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";

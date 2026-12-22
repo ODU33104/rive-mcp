@@ -1,7 +1,7 @@
 // .riv 最適化（無損失 roundtrip ベース）
 // 1) 未参照オブジェクト除去: どこからも参照されないinterpolator/event、キーフレームの無い空トラック
 // 2) キーフレーム間引き: linear補間のみで連続する区間をDouglas-Peucker(hlapi.tsのsimplifyを流用)で疎に圧縮
-//    CLAUDE.md落とし穴6(KeyFrameのinterpolationType/interpolatorIdは「次区間への」補間)を壊さないため、
+//    KeyFrameのinterpolationType/interpolatorIdは「次区間への」補間なので、それを壊さないように
 //    hold/cubicが混じる区間には触れず、純粋にlinearが連続する区間の中間点のみを対象にする
 //    (区間の両端は常に interpolationType===1 のまま残るため、easingのシフトは発生しない)
 // 参照semantics/削除時の再マップは rivEdit.ts の removeAtPositions と同一ロジックを再利用する

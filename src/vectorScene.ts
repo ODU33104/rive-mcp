@@ -3,8 +3,6 @@
 // **推定**するのに対し、こちらは元データに答えが書いてあるので推定を一切しない。
 // 矩形の座標・塗り・角丸は SVG の属性値に変換行列を掛けただけの値で、親子関係は
 // <g> の入れ子そのもの（bbox の包含からの推定＝buildTree は通さない）。
-//
-// 正本: .claude/PLAN-vector-prototype.md（M1+M2 の範囲 + M3 のテキスト/画像）
 import { importSvg } from "./svgImport.js";
 import type { SvgNodeMeta, SvgLayerMeta, SvgTextMeta, SvgImageMeta } from "./svgImport.js";
 import type { UiElement, RawRegion } from "./uiDetect.js";

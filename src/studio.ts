@@ -161,7 +161,7 @@ function buildTreeJson(bytes: Uint8Array): unknown {
 
 // /anim: 指定アートボード/アニメーションのトラック+キーフレーム+補間器をJSON化（rivのみモードのカーブエディタ用）
 // KeyFrame の interpolationType/interpolatorId は「そのフレームから次フレームへの区間」に適用される
-// (CLAUDE.md 落とし穴6) ため、UI上「キーフレームkへ向かう区間」として提示する値は
+// ため、UI上「キーフレームkへ向かう区間」として提示する値は
 // 直前キーフレームの生プロパティから読む（editTargetIndex = 直前キーフレームのグローバルindex）。
 // 先頭キーフレームには入ってくる区間が無いため editTargetIndex は null。
 const KEYFRAME_LIKE = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint"]);
@@ -3924,7 +3924,7 @@ function applyGroupTransform(items, mapFrame, maxFrame) {
 // ---- rivのみモード: 一括編集(移動/ペースト/タイムスケール)で対応するプロパティ ---------------------
 // rivEdit.ts の setKeyframes(KEYFRAME_PROP_MAP) が対応する数値プロパティのみ。色トラック等は対象外
 const RIV_EDITABLE_PROPS = new Set(['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity', 'width', 'height']);
-// buildAnimJson の k.segment（このキーフレームへ「入ってくる」区間の情報。CLAUDE.md落とし穴6の
+// buildAnimJson の k.segment（このキーフレームへ「入ってくる」区間の情報。区間の向きの
 // UI向け表現）を rivEdit.ts の KeyframeEditSpec.easing（このキーフレームから次への区間、という
 // バイナリそのままの向き）へ変換する
 function segmentToEasingSpec(segment) {

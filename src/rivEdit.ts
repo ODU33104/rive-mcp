@@ -148,7 +148,7 @@ function insertAt(
 const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId"]);
 
 // ---- setKeyframeCurve: 既存 .riv の1キーフレームの補間（hold/linear/cubic）を無損失で書き換える ----
-// 注意（CLAUDE.md 落とし穴6）: KeyFrame の interpolationType/interpolatorId は
+// 注意: KeyFrame の interpolationType/interpolatorId は
 // 「そのフレームから次のフレームへの区間」に適用される。呼び出し側（studio.ts）は
 // UI上「キーフレームBへ向かう区間」を、バイナリ上は「キーフレームA（Bの直前）」に書く、
 // というシフトを既に済ませたうえで keyframeIndex にAのグローバルindexを渡すこと。

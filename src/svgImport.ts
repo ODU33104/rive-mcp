@@ -32,7 +32,7 @@ export interface SvgNodeMeta extends SvgLayerMeta {
 }
 
 /** `<text>` / `<tspan>` の 1 行。**折り返しは再現しない** — SVG に書いてある改行位置が正で、
- *  Rive 側の折り返しに任せるとフォント差で行が変わる（.claude/PLAN-vector-prototype.md M3 §1）。 */
+ *  Rive 側の折り返しに任せるとフォント差で行が変わる。 */
 export interface SvgTextMeta extends SvgLayerMeta {
   ancestors: SvgLayerMeta[];
   /** ルート座標。**y はベースライン**（Rive のテキストボックスは上端原点なので変換が要る） */

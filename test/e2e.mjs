@@ -1476,7 +1476,7 @@ try {
   );
 
   // riv_optimize: rivWriter.createRiv を直接importして生成した「冗長キーフレーム入り」ファイルの間引き検証
-  // (Windows の ESM import は file:// 絶対パス必須 -> pathToFileURL 経由。CLAUDE.md 落とし穴7 参照)
+  // (Windows の ESM import は file:// 絶対パス必須 -> pathToFileURL 経由)
   const redundantKeyframes = [];
   for (let f = 0; f <= 100; f += 5) redundantKeyframes.push({ frame: f, value: f * 2 }); // 完全な直線 y=2x -> 中間点は全て冗長
   const redundantScene = createRiv({
@@ -1671,7 +1671,7 @@ try {
   check("riv_rig_character generates rig", !rig.isError && textOf(rig).includes("idle"), textOf(rig).slice(0, 250));
 
   // カーブエディタ (rivEdit.setKeyframeCurve): 直接importして無損失編集の核ロジックを検証
-  // (Windows の ESM import は file:// 絶対パス必須 -> pathToFileURL 経由。CLAUDE.md 落とし穴7 参照)
+  // (Windows の ESM import は file:// 絶対パス必須 -> pathToFileURL 経由)
   const { setKeyframeCurve } = await import(pathToFileURL(join(root, "dist", "rivEdit.js")).href);
   const { readRiv: readRivDirect } = await import(pathToFileURL(join(root, "dist", "rivBinary.js")).href);
   // a/x と b/x の両方に同名イージング(ease-in-out)を使わせ、rivWriterに同一interpolatorを共有させる
