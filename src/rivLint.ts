@@ -3,6 +3,7 @@
 // rivEdit.ts の delete 実装で検証済みのものと同一。
 import { readRiv, isLayerStateType, type RivObject } from "./rivBinary.js";
 import { readScene, objectLabel, blendDirectLoads, propName, type SceneArtboard } from "./rivScene.js";
+import { eachLocalRef, isRefTarget, localPositions } from "./rivRefs.js";
 
 export interface LintFinding {
   severity: "error" | "warning" | "info";
@@ -53,7 +54,8 @@ export function groupFindings(findings: LintFinding[], maxTargets = 5): LintGrou
 const ASSET_WARN_BYTES = 500_000;
 const ASSET_ERROR_BYTES = 3_000_000;
 
-const LOCAL_REF_PROPS = ["parentId", "objectId", "interpolatorId", "targetId", "boneId", "eventId", "sourceId"];
+// interpolatorId / eventId は指す先の型まで調べるので eachLocalRef 側で扱う
+const LOCAL_REF_PROPS = ["parentId", "objectId", "targetId", "boneId", "sourceId"];
 
 export function lintRiv(bytes: Uint8Array): LintFinding[] {
   const dump = readRiv(bytes, { tolerant: true });
@@ -268,10 +270,25 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
   abStarts.forEach((abStart, i) => {
     const abEnd = abStarts[i + 1] ?? objects.length;
     const abName = (objects[abStart].properties.name as string) ?? `artboard#${i}`;
-    const localSize = abEnd - abStart;
+    const locals = localPositions(objects, abStart, abEnd);
+    const localSize = locals.length;
+    const localOf = new Map(locals.map((pos, id) => [pos, id]));
+    eachLocalRef(objects, abStart, abEnd, (owner, raw, ref) => {
+      const o = objects[owner];
+      const v = raw.value as number;
+      const target = objects[locals[v]];
+      if (!ref.target) return;
+      const message =
+        v < 0 || !target
+          ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} がアートボードのローカルindex範囲外です`
+          : !isRefTarget(target.typeName, ref.target)
+            ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} が ${ref.target} ではなく ${target.typeName} を指しています（公式ランタイムで読み込めないことがあります）`
+            : null;
+      if (message) findings.push({ severity: "error", rule: v < 0 || !target ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
+    });
     for (let gi = abStart; gi < abEnd; gi++) {
       const o = objects[gi];
-      const ownLocalIndex = gi - abStart;
+      const ownLocalIndex = localOf.get(gi) ?? localSize;
       for (const propName of LOCAL_REF_PROPS) {
         const v = o.properties[propName];
         if (typeof v !== "number") continue;

@@ -1,4 +1,5 @@
 import { readRiv, type RivObject } from "./rivBinary.js";
+import { lintRiv } from "./rivLint.js";
 import {
   PREFLIGHT_MATRIX, PREFLIGHT_TARGETS, type PreflightTarget,
   type PreflightMatrixEntry, type PreflightVersions,
@@ -218,6 +219,18 @@ export async function preflightRiv(
       : warning ? "warn" : "ok";
     return { target, version, baseline, verdict, issues };
   });
+  // 読み込み確認は状態機械を組み立てないので、壊れた参照は静的に調べる
+  const broken = lintRiv(bytes).filter((f) => f.rule === "broken-reference" || f.rule === "wrong-reference-type" || f.rule === "invalid-parent-order");
+  if (broken.length) {
+    for (const item of targets) {
+      item.verdict = "unsupported";
+      item.issues.unshift({
+        feature: "Object references",
+        reason: `${broken.length} broken reference(s), e.g. ${broken[0].message}`,
+        source: "riv_lint",
+      });
+    }
+  }
   const summary = { ok: 0, warn: 0, unsupported: 0, unknown: 0 };
   for (const item of targets) summary[item.verdict]++;
   return {

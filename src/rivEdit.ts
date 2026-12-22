@@ -43,18 +43,6 @@ const KEYFRAME_PROP_MAP: Record<string, { type: string; prop: string }> = {
   height: { type: "LayoutComponent", prop: "height" },
 };
 
-// アートボード内ローカルindexを参照するプロパティキー（削除時の再マップ対象）
-const REF_PROPS: Array<[string, string]> = [
-  ["Component", "parentId"],
-  ["KeyedObject", "objectId"],
-  ["InterpolatingKeyFrame", "interpolatorId"],
-  ["TargetedConstraint", "targetId"],
-  ["StateMachineListener", "targetId"],
-  ["Tendon", "boneId"],
-  ["StateMachineFireEvent", "eventId"],
-  ["ClippingShape", "sourceId"],
-];
-
 // 削除禁止の型（順序ベース参照 animationId/inputId/stateToId を壊すため）
 const DELETE_FORBIDDEN = new Set([
   "Artboard", "Backboard", "LinearAnimation", "StateMachine", "StateMachineLayer",
@@ -63,24 +51,9 @@ const DELETE_FORBIDDEN = new Set([
   "ImageAsset", "FontAsset", "FileAssetContents",
 ]);
 
-function refKeys(): Set<number> {
-  const keys = new Set<number>();
-  for (const [, prop] of REF_PROPS) void prop;
-  // defs から動的解決
-  for (const [type, prop] of REF_PROPS) {
-    try {
-      // resolveProp相当: propInfoは key→info なので逆引きが要る。ここでは既知の型から直接キーを引く
-      const { key } = requireProp(type, prop);
-      keys.add(key);
-    } catch {
-      /* defs に無ければスキップ */
-    }
-  }
-  return keys;
-}
-
 // rivWriter の resolveProp を再利用したいが循環依存を避けて簡易実装
 import { loadDefs } from "./rivBinary.js";
+import { eachLocalRef, localPositions, refKeys } from "./rivRefs.js";
 function requireProp(typeName: string, propName: string): { key: number; type: string } {
   const d = loadDefs();
   if (!d) throw new Error("defs.json not loaded");
@@ -143,27 +116,15 @@ export function removeAtPositions(
   removePositions: Set<number>
 ): RivObject[] {
   if (removePositions.size === 0) return objects;
-  const removedSorted = [...removePositions].sort((a, b) => a - b);
-  const shiftFor = (absPos: number): number => {
-    let lo = 0, hi = removedSorted.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (removedSorted[mid] < absPos) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
-  const refs = refKeys();
-  for (let i = abStartPos; i < abEndPos; i++) {
-    if (removePositions.has(i)) continue;
-    for (const r of objects[i].raw) {
-      if (refs.has(r.key) && typeof r.value === "number") {
-        const absPos = abStartPos + r.value;
-        const shift = shiftFor(absPos);
-        if (shift > 0) r.value = r.value - shift;
-      }
-    }
-  }
+  const locals = localPositions(objects, abStartPos, abEndPos);
+  // removedBefore[n] = ローカルid n より前で消えるローカルidの数
+  const removedBefore = [0];
+  for (const pos of locals) removedBefore.push(removedBefore[removedBefore.length - 1] + (removePositions.has(pos) ? 1 : 0));
+  eachLocalRef(objects, abStartPos, abEndPos, (owner, raw) => {
+    const v = raw.value as number;
+    if (removePositions.has(owner) || v < 0 || v >= locals.length) return;
+    raw.value = v - removedBefore[v];
+  });
   return objects.filter((_, i) => !removePositions.has(i));
 }
 
@@ -176,15 +137,11 @@ function insertAt(
   newObjs: RivObject[]
 ): RivObject[] {
   if (newObjs.length === 0) return objects;
-  const localThreshold = atPos - abStartPos;
-  const refs = refKeys();
-  for (let i = abStartPos; i < abEndPos; i++) {
-    for (const r of objects[i].raw) {
-      if (refs.has(r.key) && typeof r.value === "number" && r.value >= localThreshold) {
-        r.value = r.value + newObjs.length;
-      }
-    }
-  }
+  const localThreshold = localPositions(objects, abStartPos, atPos).length;
+  const added = localPositions(newObjs, 0, newObjs.length).length;
+  eachLocalRef(objects, abStartPos, abEndPos, (_, raw) => {
+    if ((raw.value as number) >= localThreshold) raw.value = (raw.value as number) + added;
+  });
   return [...objects.slice(0, atPos), ...newObjs, ...objects.slice(atPos)];
 }
 

@@ -7,6 +7,7 @@
 // 参照semantics/削除時の再マップは rivEdit.ts の removeAtPositions と同一ロジックを再利用する
 import { readRiv, writeRawRiv, propInfo, type RivObject } from "./rivBinary.js";
 import { removeAtPositions } from "./rivEdit.js";
+import { eachLocalRef, localPositions } from "./rivRefs.js";
 import { simplify } from "./hlapi.js";
 
 export interface OptimizeOptions {
@@ -44,7 +45,7 @@ export interface OptimizeReport {
   dryRun: boolean;
 }
 
-const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId"]);
+const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint", "KeyFrameCallback"]);
 const INTERPOLATOR_TYPES = new Set(["CubicEaseInterpolator", "ElasticInterpolator"]);
 const EVENT_TYPES = new Set(["Event", "OpenUrlEvent"]);
 
@@ -69,42 +70,38 @@ function planUnreferencedRemoval(objects: RivObject[]): Map<number, RemovalEntry
   abStarts.forEach((abStart, ai) => {
     const abEnd = abStarts[ai + 1] ?? objects.length;
 
-    const usedInterp = new Set<number>();
-    const usedEvent = new Set<number>();
-    for (let i = abStart; i < abEnd; i++) {
-      const o = objects[i];
-      if (KEYFRAME_TYPES.has(o.typeName) && typeof o.properties.interpolatorId === "number") {
-        usedInterp.add(abStart + (o.properties.interpolatorId as number));
-      }
-      if (o.typeName === "StateMachineFireEvent" && typeof o.properties.eventId === "number") {
-        usedEvent.add(abStart + (o.properties.eventId as number));
-      }
-    }
+    // 参照する側の型を決め打ちしない（キーフレーム・遷移・リスナー・タイムラインのキーのどれからも指される）
+    const used = new Set<number>();
+    const locals = localPositions(objects, abStart, abEnd);
+    eachLocalRef(objects, abStart, abEnd, (_, raw, ref) => {
+      if (ref.name !== "parentId") used.add(locals[raw.value as number]);
+    });
 
     for (let i = abStart; i < abEnd; i++) {
       const o = objects[i];
-      if (INTERPOLATOR_TYPES.has(o.typeName) && !usedInterp.has(i)) {
+      if (INTERPOLATOR_TYPES.has(o.typeName) && !used.has(i)) {
         doomed.set(i, { index: o.index, typeName: o.typeName, reason: "unused-interpolator" });
-      } else if (EVENT_TYPES.has(o.typeName) && !usedEvent.has(i)) {
+      } else if (EVENT_TYPES.has(o.typeName) && !used.has(i)) {
         doomed.set(i, { index: o.index, typeName: o.typeName, reason: "unused-event" });
       }
     }
 
-    // 空トラック: KeyedObject直後のKeyedPropertyにKeyFrameが1つも続かない(過去の編集の残骸等)
+    // 空トラック: KeyFrameが1つも続かないKeyedProperty。KeyedObjectは全プロパティが空のときだけ消す
     for (let i = abStart; i < abEnd; i++) {
       if (objects[i].typeName !== "KeyedObject") continue;
-      const kpPos = i + 1;
-      const kp = kpPos < abEnd ? objects[kpPos] : undefined;
-      if (!kp || kp.typeName !== "KeyedProperty") continue;
-      let j = kpPos + 1;
-      let kfCount = 0;
-      while (j < abEnd && KEYFRAME_TYPES.has(objects[j].typeName)) {
-        kfCount++;
-        j++;
+      const empty: number[] = [];
+      let properties = 0;
+      let j = i + 1;
+      while (j < abEnd && objects[j].typeName === "KeyedProperty") {
+        const kpPos = j++;
+        properties++;
+        const first = j;
+        while (j < abEnd && KEYFRAME_TYPES.has(objects[j].typeName)) j++;
+        if (j === first) empty.push(kpPos);
       }
-      if (kfCount === 0) {
+      for (const pos of empty) doomed.set(pos, { index: objects[pos].index, typeName: "KeyedProperty", reason: "empty-track" });
+      if (properties > 0 && empty.length === properties) {
         doomed.set(i, { index: objects[i].index, typeName: "KeyedObject", reason: "empty-track" });
-        doomed.set(kpPos, { index: kp.index, typeName: "KeyedProperty", reason: "empty-track" });
       }
     }
   });
