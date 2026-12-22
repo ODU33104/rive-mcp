@@ -1,14 +1,6 @@
 name: Web Demo
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "scripts/build-web-demo.mjs"
-      - "scripts/web-demo/**"
-      - "package*.json"
-      - ".github/workflows/web-demo.yml"
+  workflow_dispatch: # manual only: GitHub Pages is not enabled for this repository
 permissions:
   contents: read
   pages: write

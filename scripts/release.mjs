@@ -29,7 +29,7 @@ run("npm", ["run", "build"], { inherit: true });
 run("node", ["test/studio-security.mjs"], { inherit: true });
 
 // package.json / package-lock.json / server.json のバージョンをそろえる
-run("npm", ["version", arg, "--no-git-tag-version"]);
+run("npm", ["version", arg, "--no-git-tag-version", "--allow-same-version"]);
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const server = JSON.parse(readFileSync("server.json", "utf8"));
 server.version = version;
@@ -39,11 +39,13 @@ writeFileSync("server.json", JSON.stringify(server, null, 2) + "\n");
 const tag = `v${version}`;
 if (out("git", ["tag", "--list", tag])) fail(`tag ${tag} already exists`);
 run("git", ["add", "package.json", "package-lock.json", "server.json"]);
-run("git", ["commit", "-m", `Release ${version}`]);
+// 先にバージョンだけ上げてあるときは差分が無い。その場合はいまのコミットにタグを付ける
+const bumped = out("git", ["diff", "--cached", "--name-only"]) !== "";
+if (bumped) run("git", ["commit", "-m", `Release ${version}`]);
 run("git", ["tag", "-a", tag, "-m", `Release ${version}`]);
 
 if (dry) {
-  console.log(`dry run: created commit and tag ${tag} locally. Undo with: git tag -d ${tag} && git reset --hard HEAD~1`);
+  console.log(`dry run: created commit and tag ${tag} locally. Undo with: git tag -d ${tag}${bumped ? " && git reset --hard HEAD~1" : ""}`);
   process.exit(0);
 }
 run("git", ["push", "origin", "main", tag], { inherit: true });

@@ -8,6 +8,7 @@ import { fileURLToPath,pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dir=mkdtempSync(join(tmpdir(),"rive-package-smoke-"));
+process.env.RIVE_MCP_ROOTS=dir; // output goes to a temp folder, which the path guard refuses by default
 const npm=process.env.npm_execpath;
 if(!npm)throw Error("Run via npm run test:package-smoke");
 const run=(args,opts={})=>execFileSync(process.execPath,[npm,...args],{encoding:"utf8",timeout:180000,...opts});
