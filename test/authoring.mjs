@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createRiv } from "../dist/rivWriter.js";
+import { templateIds, buildTemplate } from "../dist/templates.js";
 
 const sha = (spec) => createHash("sha256").update(createRiv(structuredClone(spec)).bytes).digest("hex");
 const base = (shapes, extra = {}) => ({ artboard: { width: 200, height: 200 }, shapes, ...extra });
@@ -35,6 +36,34 @@ test("smooth の不正入力", () => {
   assert.throws(() => createRiv(base([poly({ smooth: true, points: [[0, 0], [10, 10]] })])), /at least 3 points/);
   assert.throws(() => createRiv(base([poly({ smooth: true, points: [[0, 0], [10], [5, 5]] })])), /\[x, y\]/);
   assert.throws(() => createRiv(base([{ id: "e", type: "ellipse", x: 0, y: 0, smooth: true }])), /only applies to type "polygon"/);
+});
+
+// ---- stroke.gradient / 警告 / 線のトラック / 頂点種 ----
+const line = (stroke) => base([poly({ fill: undefined, closed: false, points: [{ x: -50, y: 0 }, { x: 50, y: 0 }], stroke })]);
+const grad = { type: "linear", start: { x: -50, y: 0 }, end: { x: 50, y: 0 }, stops: [{ color: "#ff0000" }, { color: "#0000ff" }] };
+test("stroke.gradient は単色と別の出力になり、color を省ける", () => {
+  assert.notEqual(sha(line({ thickness: 4, gradient: grad })), sha(line({ thickness: 4, color: "#888888" })));
+  assert.notEqual(sha(line({ thickness: 4, gradient: { ...grad, type: "radial" } })), sha(line({ thickness: 4, gradient: grad })));
+  assert.throws(() => createRiv(base(line({ thickness: 4, gradient: grad }).shapes, { animations: [{ name: "a", duration: 2, tracks: [{ target: "s", property: "strokeColor", keyframes: [{ frame: 0, color: "#fff" }] }] }] })), /gradient strokes/);
+});
+test("strokeColor / strokeThickness トラック", () => {
+  const scene = base(line({ thickness: 4, color: "#fff" }).shapes, { animations: [{ name: "a", duration: 30, tracks: [
+    { target: "s", property: "strokeColor", keyframes: [{ frame: 0, color: "#ff0000" }, { frame: 30, color: "#00ff00" }] },
+    { target: "s", property: "strokeThickness", keyframes: [{ frame: 0, value: 2 }, { frame: 30, value: 12 }] },
+  ] }] });
+  assert.deepEqual(createRiv(scene).warnings, []);
+});
+test("知らないキーは警告（エラーにしない）", () => {
+  const w = createRiv(base([poly({ points: square.map(([x, y]) => ({ x, y })), stroke: { color: "#fff", thickness: 1, gradiant: grad } })], { backgroundColour: "#000" })).warnings.join("\n");
+  assert.match(w, /shapes\[0\]\.stroke\.gradiant is not a known key.*'gradient'/);
+  assert.match(w, /backgroundColour.*'backgroundColor'/);
+});
+// テンプレートは警告なし
+for (const id of templateIds) assert.deepEqual(createRiv(buildTemplate(id).scene).warnings.filter((w) => /known key/.test(w)), [], id);
+test("in/out が同じ値の頂点にもトラックを張れる", () => {
+  const scene = (property) => base([poly({ points: [{ x: 0, y: -40, cubic: { rotation: 0, inDistance: 20, outDistance: 20 } }, { x: 35, y: 20 }, { x: -35, y: 20 }] })],
+    { animations: [{ name: "a", duration: 30, tracks: [{ target: "s#p0_0", property, keyframes: [{ frame: 0, value: 20 }, { frame: 30, value: 40 }] }] }] });
+  for (const p of ["inDistance", "outDistance", "inRotation", "outRotation", "distance"]) createRiv(scene(p));
 });
 
 console.log(`authoring: ${n} tests passed`);
