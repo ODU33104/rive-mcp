@@ -1,4 +1,5 @@
 // 場面 JSON の便利な書き方（smooth / stroke.gradient / 警告 / points トラックなど）の検査。node test/authoring.mjs
+import { lintRiv } from "../dist/rivLint.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createRiv } from "../dist/rivWriter.js";
@@ -149,6 +150,8 @@ test("dots: one polygon of tiny round-capped segments, seeded", () => {
 const board = (generators) => ({ artboard: { width: 300, height: 300 }, generators });
 const all = [
   { type: "orbit", id: "o", count: 5, shape: "fish" },
+  { type: "school", id: "c", count: 8, shape: ["fish", "slim", "round", "angel"], crossings: 2, groups: 2 },
+  { type: "school", id: "l", count: 4, width: 120, direction: "left" },
   { type: "branches", id: "b", depth: 3 },
   { type: "strands", id: "s", count: 4, colors: ["#FFFFFF", "#FF0000"] },
   { type: "rise", id: "r", count: 6, cycles: 2, style: "bubble" },
@@ -170,13 +173,75 @@ test("generators: deterministic per seed and seamless at the loop point", () => 
 
 test("generators: invalid options explain the fix", () => {
   const bad = [
-    [{ type: "swarm", id: "a" }, /type must be one of orbit, branches, strands, rise/],
+    [{ type: "swarm", id: "a" }, /type must be one of orbit, school, branches, strands, rise/],
     [{ type: "orbit" }, /needs an "id"/],
     [{ type: "orbit", id: "a", cout: 3 }, /unknown option cout/],
     [{ type: "orbit", id: "a", turns: 1.5 }, /turns must be an integer/],
     [{ type: "rise", id: "a", style: "star" }, /style must be/],
+    [{ type: "school", id: "a", direction: "up" }, /direction must be/],
+    [{ type: "school", id: "a", shape: "whale" }, /shape must be/],
+    [{ type: "school", id: "a", shape: "points" }, /shape must be/],
   ];
   for (const [g, re] of bad) assert.throws(() => createRiv(board([g])), re);
+});
+
+const tracksOf = (g) => expanded(board([g])).animations[0].tracks;
+
+test("fish: smooth outline, tail on its own node inside the same shape", () => {
+  const out = expanded(board([{ type: "orbit", id: "o", count: 2, shape: "fish", size: 20 }]));
+  const fish = out.shapes[0];
+  assert.equal(out.shapes.length, 2);
+  assert.ok(fish.subpaths[0].points.some((p) => p.cubic), "body must be curved");
+  assert.equal(fish.subpaths[1].node, fish.pathNodes[0].id);
+  assert.ok(out.animations[0].tracks.some((t) => t.target === "o_0_tail" && t.property === "rotation"));
+  const still = expanded(board([{ type: "orbit", id: "o", count: 2, shape: "fish", wag: 0 }]));
+  assert.equal(still.shapes[0].pathNodes, undefined);
+});
+
+test("school: crosses in the given direction and only jumps while outside the artboard", () => {
+  for (const [direction, sign] of [["right", 1], ["left", -1]]) {
+    const g = { type: "school", id: "c", count: 12, crossings: 2, direction, size: 10 };
+    for (const t of tracksOf(g).filter((t) => t.property === "x")) {
+      const k = t.keyframes;
+      for (let i = 1; i < k.length; i++) {
+        if (k[i].easing === "hold") {
+          // 原点は中央 150。戻る瞬間は前後とも画面の外
+          assert.ok(Math.abs(k[i - 1].value) > 150 + 10 && Math.abs(k[i].value) > 150 + 10, `${t.target} jumps on screen`);
+          assert.equal(k[i].frame - k[i - 1].frame, 1);
+        } else assert.ok((k[i].value - k[i - 1].value) * sign >= 0, `${t.target} swims backwards at ${k[i].frame}`);
+      }
+    }
+  }
+  const narrow = tracksOf({ type: "school", id: "c", count: 3, width: 100 });
+  assert.ok(narrow.some((t) => t.property === "opacity"), "a narrow lane fades at its ends");
+});
+
+test("branches: one tapered fill per coral, sway on nested nodes, gradient instead of per-depth colors", () => {
+  const out = expanded(board([{ type: "branches", id: "b", depth: 4, thickness: 20, colors: ["#FF0000", "#00FF00"] }]));
+  assert.equal(out.shapes.length, 1);
+  const s = out.shapes[0];
+  assert.equal(s.subpaths.length, 15);
+  assert.equal(s.fill.gradient.type, "radial");
+  assert.equal(s.pathNodes.length, 7);
+  const width = (sp, a, b) => Math.hypot(sp.points[a].x - sp.points[b].x, sp.points[a].y - sp.points[b].y);
+  assert.ok(width(s.subpaths[0], 0, 3) > width(s.subpaths[0], 1, 2), "trunk tapers");
+  assert.ok(width(s.subpaths[14], 1, 2) < width(s.subpaths[14], 0, 3), "twig tapers");
+  assert.ok(!out.animations[0].tracks.some((t) => t.property === "points"));
+});
+
+test("strands: filled tapered outlines skinned to bones, static without amplitude", () => {
+  const out = expanded(board([{ type: "strands", id: "s", count: 3, segments: 4 }]));
+  assert.equal(out.shapes.length, 1);
+  assert.equal(out.bones.length, 12);
+  assert.equal(out.shapes[0].subpaths[0].skin.at.length, out.shapes[0].subpaths[0].points.length);
+  const { bytes, warnings } = createRiv(board([{ type: "strands", id: "s", count: 3 }]));
+  assert.deepEqual(warnings, []);
+  assert.ok(bytes.length > 0);
+  assert.equal(expanded(board([{ type: "strands", id: "s", amplitude: 0 }])).bones, undefined);
+});
+
+test("generators: the produced scene raises no lint findings", () => {
+  assert.deepEqual(lintRiv(createRiv(board(all)).bytes), []);
 });
 
 console.log(`authoring: ${n} tests passed`);
