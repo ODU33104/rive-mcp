@@ -234,7 +234,8 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
       }
       if (isScale) {
         const deltas = keys.length ? Math.abs(Math.max(...keys.map((kf) => kf.value)) - Math.min(...keys.map((kf) => kf.value))) : 0;
-        if (deltas > 0.05) {
+        // hold だけの切り替えは左右の裏返しで、拡大の演出ではない
+        if (deltas > 0.05 && keys.slice(0, -1).some((kf) => kf.interp !== 0)) {
           if (!scaleTracks.has(t.objectId)) scaleTracks.set(t.objectId, new Set());
           scaleTracks.get(t.objectId)!.add(t.prop);
         }

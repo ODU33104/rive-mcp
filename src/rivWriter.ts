@@ -9,7 +9,8 @@
 //   - 遷移は直前の state、条件は直前の遷移、FireEvent は直前の state に帰属
 //   - アセット(Image/Font)は Backboard 直後、assetId/fontAssetId = ファイル内アセット出現順
 import { loadDefs, fieldTypeOf, encodeVaruintList, type Defs } from "./rivBinary.js";
-import { expandHlapi } from "./hlapi.js";
+import { expandScene } from "./sceneExpand.js";
+import { unknownKeyWarnings } from "./sceneKeys.js";
 import { subsetTtf } from "./fontSubset.js";
 
 // ---- defs 解決ヘルパ -----------------------------------------------------
@@ -247,7 +248,15 @@ export interface ShapeSpec {
   pathX?: number; // rect/ellipse/triangle のパス自体のShape内オフセット (主にdecompile復元用)
   pathY?: number;
   // polygon専用: 複数輪郭（穴あき形状・複合パス）。points の代わりに指定
-  subpaths?: Array<{ closed?: boolean; points: NonNullable<ShapeSpec["points"]> }>;
+  subpaths?: Array<{
+    closed?: boolean;
+    points: NonNullable<ShapeSpec["points"]>;
+    // 以下 2 つは generators の展開が使う。node: この輪郭を載せる pathNodes[].id。skin: at は頂点ごとのボーン列上の位置（ハンドルも同じ重みにすると接線が折れない）
+    node?: string;
+    skin?: { bones: string[]; at: number[] };
+  }>;
+  // generators の展開用: 図形の中の入れ子ノード。輪郭だけを別々に回せて、塗りと描画回数は 1 図形のまま
+  pathNodes?: Array<{ id: string; x: number; y: number; parent?: string }>;
   points?: Array<{
     x: number;
     y: number;
@@ -273,7 +282,8 @@ export interface ShapeSpec {
   // （ArtboardSpec.viewModel が必須）。対応プロパティ: opacity/rotation/scaleX/scaleY/width/height/x/y
   binds?: DataBindSpec[];
   stroke?: {
-    color: string;
+    color: string; // 場面 JSON では gradient を書くとき省ける
+    gradient?: GradientSpec; // fill.gradient と同じ書き方
     thickness: number;
     feather?: FeatherSpec;
     cap?: "butt" | "round" | "square";
@@ -362,6 +372,7 @@ export interface TrackSpec {
   property:
     | "x" | "y" | "rotation" | "scaleX" | "scaleY" | "opacity"
     | "width" | "height" | "fillColor"
+    | "strokeColor" | "strokeThickness" // stroke を持つシェイプ対象
     | "trimStart" | "trimEnd" | "trimOffset" // stroke.trim を持つシェイプ対象。0-1
     | "followDistance" // followPath 制約を持つ item 対象。0-1
     | "soloActive" // solo グループ対象。keyframes[].ref に子id
@@ -598,6 +609,13 @@ export const EASING_BEZIER: Record<string, [number, number, number, number] | nu
   "emphasized-decel": [0.05, 0.7, 0.1, 1], // M3 emphasized decelerate — 入場・到着
   "emphasized-accel": [0.3, 0, 0.8, 0.15], // M3 emphasized accelerate — 退場・離脱
 };
+
+// ボーン列上の位置 u（0..本数）を、隣り合う 2 本の重み [values, indices] にする（byte 詰め、tendon は 1 始まり）
+function boneBlend(u: number, count: number): [number, number] {
+  const c = Math.min(count - 1, Math.max(0, u - 0.5)), i = Math.min(Math.floor(c), Math.max(0, count - 2));
+  const b = Math.round(255 * Math.min(1, c - i));
+  return b ? [(255 - b) | (b << 8), (i + 1) | ((i + 2) << 8)] : [255, i + 1];
+}
 
 // ElasticInterpolator.easingValue: Easing::easeIn=0 / easeOut=1 / easeInOut=2 (rive-runtime)
 export const ELASTIC_EASING_VALUE: Record<string, number> = {
@@ -1192,6 +1210,10 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
 
     const shapeIds = new Map<string, number>();
     const fillColorIds = new Map<string, number>();
+    const strokeIds = new Map<string, number>();
+    const strokeColorIds = new Map<string, number>();
+    // 頂点の種類は持てるプロパティが違うので、トラックの有無を見てから選ぶ
+    const vertexTracks = new Set((ab.animations ?? []).flatMap((a) => a.tracks.map((t) => `${t.target}|${t.property}`)));
     // rect/ellipse/triangleの実体である Rectangle/Ellipse/Triangle（ParametricPath）のid。
     // width/height は Shape 自身ではなくこちらが持つ別プロパティ（ParametricPath.width/height、
     // key=20/21）— Shape 側の LayoutComponent.width/height（key=7/8）を書いても描画サイズには
@@ -1349,12 +1371,21 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
 
       if (s.clipBy) pendingClips.push({ nodeId: shape, source: s.clipBy, owner: s.id });
 
+      const pathNodeIds = new Map<string, number>();
+      for (const n of s.pathNodes ?? []) {
+        const id = push({ type: "Node", props: { name: n.id, parentId: n.parent === undefined ? shape : pathNodeIds.get(n.parent)!, x: n.x, y: n.y } });
+        pathNodeIds.set(n.id, id);
+        groupIds.set(n.id, id);
+      }
+
       if (s.type === "polygon") {
         const subpaths = s.subpaths ?? (s.points ? [{ closed: s.closed, points: s.points }] : []);
         if (!subpaths.length || subpaths.some((sp) => sp.points.length < 2))
           throw new Error(`polygon '${s.id}' needs points (>=2 per subpath)`);
         subpaths.forEach((sp, subpathIndex) => {
-          const path = push({ type: "PointsPath", props: { parentId: shape, isClosed: sp.closed ?? s.closed ?? true } });
+          const parentId = "node" in sp && sp.node !== undefined ? pathNodeIds.get(sp.node)! : shape;
+          const path = push({ type: "PointsPath", props: { parentId, isClosed: sp.closed ?? s.closed ?? true } });
+          const skin = "skin" in sp ? sp.skin : undefined;
           sp.points.forEach((p, pointIndex) => {
             const vertexKey = `${s.id}#p${subpathIndex}_${pointIndex}`;
             let vid: number;
@@ -1363,17 +1394,18 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
               const rotation = (p.cubic.rotation * Math.PI) / 180;
               const inDistance = p.cubic.inDistance ?? p.cubic.distance ?? 0;
               const outDistance = p.cubic.outDistance ?? p.cubic.distance ?? 0;
-              if (p.cubic.inRotation !== undefined) {
+              const keyed = (...props: string[]) => props.some((q) => vertexTracks.has(`${vertexKey}|${q}`));
+              if (p.cubic.inRotation !== undefined || keyed("inRotation", "outRotation")) {
                 vtype = "CubicDetachedVertex";
                 vid = push({
                   type: vtype,
                   props: {
                     parentId: path, x: p.x, y: p.y,
-                    inRotation: (p.cubic.inRotation * Math.PI) / 180, inDistance,
+                    inRotation: p.cubic.inRotation !== undefined ? (p.cubic.inRotation * Math.PI) / 180 : rotation + Math.PI, inDistance,
                     outRotation: rotation, outDistance,
                   },
                 });
-              } else if (inDistance === outDistance) {
+              } else if (inDistance === outDistance && !keyed("inDistance", "outDistance")) {
                 vtype = "CubicMirroredVertex";
                 vid = push({
                   type: vtype,
@@ -1395,7 +1427,17 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
             }
             vertexIds.set(vertexKey, vid);
             vertexTypes.set(vertexKey, vtype);
+            if (skin) {
+              const [values, indices] = boneBlend(skin.at[pointIndex], skin.bones.length);
+              push({ type: "CubicWeight", props: { parentId: vid, values, indices, inValues: values, inIndices: indices, outValues: values, outIndices: indices } });
+            }
           });
+          if (skin) {
+            const world = matMul(s.parent === undefined ? matIdentity : worldOf.get(s.parent)!, matTRS(s.x, s.y, 0));
+            const matrix = (m: Mat) => ({ xx: m.xx, xy: m.yx, yx: m.xy, yy: m.yy, tx: m.tx, ty: m.ty });
+            const skinId = push({ type: "Skin", props: { parentId: path, ...matrix(world) } });
+            for (const bone of skin.bones) push({ type: "Tendon", props: { parentId: skinId, boneId: boneIds.get(bone)!, ...matrix(worldOf.get(bone)!) } });
+          }
         });
       } else {
         const typeName = s.type === "rect" ? "Rectangle" : s.type === "ellipse" ? "Ellipse" : "Triangle";
@@ -1436,6 +1478,31 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         });
       };
 
+      const emitGradient = (paintId: number, g: GradientSpec): void => {
+        const w2 = (s.width ?? 100) / 2;
+        const h2 = (s.height ?? 100) / 2;
+        const grad = push({
+          type: g.type === "radial" ? "RadialGradient" : "LinearGradient",
+          props: {
+            parentId: paintId,
+            startX: g.start?.x ?? -w2,
+            startY: g.start?.y ?? -h2,
+            endX: g.end?.x ?? w2,
+            endY: g.end?.y ?? h2,
+          },
+        });
+        g.stops.forEach((stop, i) => {
+          push({
+            type: "GradientStop",
+            props: {
+              parentId: grad,
+              colorValue: parseColor(stop.color),
+              position: stop.position ?? i / Math.max(1, g.stops.length - 1),
+            },
+          });
+        });
+      };
+
       if (s.fill) {
         // Fill自身のisVisibleに配線するコンバータ/バインドはFillより前/直後に出す（target=Fill自身）
         const visConverterId = s.fill.visibleBind ? emitConverterIfNeeded(s.fill.visibleBind) : undefined;
@@ -1443,29 +1510,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         if (s.fill.visibleBind) emitDataBind({ type: "ShapePaint", prop: "isVisible" }, s.fill.visibleBind, visConverterId);
         if (s.fill.feather) emitFeather(fill, s.fill.feather);
         if (s.fill.gradient) {
-          const g = s.fill.gradient;
-          const w2 = (s.width ?? 100) / 2;
-          const h2 = (s.height ?? 100) / 2;
-          const grad = push({
-            type: g.type === "radial" ? "RadialGradient" : "LinearGradient",
-            props: {
-              parentId: fill,
-              startX: g.start?.x ?? -w2,
-              startY: g.start?.y ?? -h2,
-              endX: g.end?.x ?? w2,
-              endY: g.end?.y ?? h2,
-            },
-          });
-          g.stops.forEach((stop, i) => {
-            push({
-              type: "GradientStop",
-              props: {
-                parentId: grad,
-                colorValue: parseColor(stop.color),
-                position: stop.position ?? i / Math.max(1, g.stops.length - 1),
-              },
-            });
-          });
+          emitGradient(fill, s.fill.gradient);
         } else {
           const colorConverterId = s.fill.bind ? emitConverterIfNeeded(s.fill.bind) : undefined;
           const sc = push({
@@ -1485,7 +1530,9 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         const stroke = push({ type: "Stroke", props: strokeProps });
         if (s.stroke.visibleBind) emitDataBind({ type: "ShapePaint", prop: "isVisible" }, s.stroke.visibleBind, strokeVisConverterId);
         if (s.stroke.feather) emitFeather(stroke, s.stroke.feather);
-        push({ type: "SolidColor", props: { parentId: stroke, colorValue: parseColor(s.stroke.color) } });
+        strokeIds.set(s.id, stroke);
+        if (s.stroke.gradient) emitGradient(stroke, s.stroke.gradient);
+        else strokeColorIds.set(s.id, push({ type: "SolidColor", props: { parentId: stroke, colorValue: parseColor(s.stroke.color ?? "#888888") } }));
         if (s.stroke.trim) {
           const t = s.stroke.trim;
           trimIds.set(s.id, push({
@@ -1749,7 +1796,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         },
       });
       for (const t of a.tracks) {
-        const isColor = t.property === "fillColor";
+        const isColor = t.property === "fillColor" || t.property === "strokeColor";
         const isVertex = t.target.includes("#v");
         const isPathVertex = t.target.includes("#p");
         const isSolo = t.property === "soloActive";
@@ -1767,6 +1814,14 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
           targetId = groupIds.get(t.target);
           if (targetId === undefined) throw new Error(`soloActive target group '${t.target}' not found`);
           propRef = { type: "Solo", prop: "activeComponentId" };
+        } else if (t.property === "strokeThickness") {
+          targetId = strokeIds.get(t.target);
+          if (targetId === undefined) throw new Error(`Track target '${t.target}' has no stroke (needed for strokeThickness)`);
+          propRef = { type: "Stroke", prop: "thickness" };
+        } else if (t.property === "strokeColor") {
+          targetId = strokeColorIds.get(t.target);
+          if (targetId === undefined) throw new Error(`Track target '${t.target}' has no solid stroke color (gradient strokes can't be color-keyed)`);
+          propRef = { type: "SolidColor", prop: "colorValue" };
         } else if (isColor) {
           targetId = fillColorIds.get(t.target);
           if (targetId === undefined) {
@@ -1840,7 +1895,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
             kfProps.interpolatorId = interpolatorIds.get(idKey);
           }
           if (isColor) {
-            if (k.color === undefined) throw new Error(`fillColor keyframe needs 'color'`);
+            if (k.color === undefined) throw new Error(`${t.property} keyframe needs 'color'`);
             push({ type: "KeyFrameColor", props: { ...kfProps, value: parseColor(k.color) } });
           } else if (isSolo) {
             if (!k.ref) throw new Error(`soloActive keyframe needs 'ref' (child id)`);
@@ -2034,8 +2089,10 @@ function normalizeSMs(sm: StateMachineSpec | StateMachineSpec[] | undefined): St
 }
 
 export function createRiv(spec: SceneSpec): { bytes: Uint8Array; warnings: string[] } {
-  // HLAPI（bake/particles）を先に展開
-  expandHlapi(spec);
+  // 便利な書き方（presets/bake/particles/smooth など）を先に展開
+  const unknown = unknownKeyWarnings(spec); // 展開で書き換わる前の、利用者が書いたままのキーを調べる
+  expandScene(spec);
   const { objects, warnings } = buildScene(spec);
+  warnings.push(...unknown);
   return { bytes: writeRiv(objects), warnings };
 }
