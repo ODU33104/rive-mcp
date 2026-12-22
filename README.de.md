@@ -314,6 +314,40 @@ Der Server läuft lokal. Er stellt nur in diesen Fällen Anfragen nach außen:
 - `riv_studio` mit `share: true`: eine schreibgeschützte Ansicht, die andere Geräte im selben LAN öffnen können. Das ist eingehender Verkehr, kein Zugriff nach außen
 - Der erste Aufruf von `npx -y rive-mcp-server` lädt das Paket von npm herunter
 
+## Häufige Fragen
+
+### Worin unterscheidet sich das vom eigenen MCP-Server von Rive?
+
+Der MCP-Server von Rive ist Teil des Desktop-Editors für Windows und macOS. Die App muss geöffnet sein, und die KI bearbeitet dort die Datei, die Sie gerade geöffnet haben. rive-mcp arbeitet direkt mit `.riv`-Dateien, ohne den Editor, und rendert sie, damit die KI das Ergebnis prüfen kann. Wenn Sie bereits im Editor gestalten, nutzen Sie den offiziellen. Rive bietet außerdem eine CLI, die Dateien aus dem eigenen Textformat erzeugt.
+
+### Kann es SVG in Rive umwandeln?
+
+Ja. `riv_import_svg` wandelt die Pfade, Verläufe und Konturen einer SVG-Datei in Rive-Formen um. Danach können Sie Bewegung hinzufügen lassen. Gruppen im SVG werden auf eine Ebene gebracht.
+
+### Kann es Lottie in Rive umwandeln oder Rive in Lottie?
+
+Beides. `riv_lottie_import` übernimmt die Formen und Keyframes einer Lottie-JSON-Datei, jedoch keine Textebenen, Masken oder Mattes. `riv_export_lottie` arbeitet in umgekehrter Richtung und listet auf, was nicht umgewandelt werden konnte.
+
+### Mit welchen KI-Apps funktioniert es?
+
+Mit jedem MCP-Client, der auf Ihrem Computer einen Server starten kann. Die Einrichtungsbefehle gelten für Claude Code, und es wurde auch mit Codex verwendet. In anderen Clients tragen Sie `npx -y rive-mcp-server` als Befehl ein.
+
+### Ist es für kommerzielle Projekte kostenlos?
+
+Ja. Die `.riv`-Dateien und der Code, den es erzeugt, gehören Ihnen; Sie dürfen sie nutzen und verkaufen. rive-mcp selbst ist nicht Open Source. Ändern oder Weitergeben braucht deshalb eine schriftliche Genehmigung. Ihre KI-App kann eigene Kosten verursachen.
+
+### Werden meine Dateien irgendwo hochgeladen?
+
+rive-mcp liest und rendert sie auf Ihrem Computer und lädt sie nicht hoch. Online geht es nur für wenige Dinge, etwa für die Suche nach Icons oder das Lesen einer Figma-URL, die Sie angeben. Was Ihre KI-App an ihr Modell sendet, hängt von dieser App ab.
+
+### Wo kann ich die Dateien abspielen?
+
+In Apps und Websites, die die offiziellen Rive-Runtimes verwenden. `riv_preflight` prüft eine Datei für Web, iOS, Android, Flutter, Unity und React Native und antwortet mit `unknown`, wenn die Dokumentation von Rive dazu nichts sagt.
+
+### Kann ich es vor der Installation ausprobieren?
+
+Ja. Auf der Website läuft Studio, der visuelle Editor, im Browser mit einer fertigen Animation. Für den Chat mit einer KI brauchen Sie die installierte Version.
+
 ## Lizenz
 
 **Kostenlos nutzbar** (privat und kommerziell), aber **nicht Open Source**. Dies ist source-available Freeware:

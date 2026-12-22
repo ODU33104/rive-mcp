@@ -294,6 +294,40 @@ O servidor roda localmente. Ele só faz requisições externas nestes casos:
 - `riv_studio` com `share: true`: uma visualização somente leitura que outros dispositivos da mesma LAN podem abrir. Isso é tráfego de entrada, não uma chamada externa
 - A primeira execução de `npx -y rive-mcp-server` baixa o pacote do npm
 
+## Perguntas frequentes
+
+### Qual é a diferença para o MCP oficial da Rive?
+
+O servidor MCP da própria Rive faz parte do editor de desktop dela para Windows e macOS. O app precisa estar aberto, e a IA edita o arquivo que você tem aberto ali. O rive-mcp trabalha diretamente com arquivos `.riv`, sem o editor, e os renderiza para que a IA veja o resultado. Se você já cria no editor, use o oficial. A Rive também tem uma CLI que gera arquivos a partir do formato de texto próprio dela.
+
+### Dá para converter SVG em Rive?
+
+Dá. O `riv_import_svg` transforma os caminhos, gradientes e traços de um SVG em formas da Rive, e depois você pode pedir que elas se movam. Os grupos do SVG são achatados.
+
+### Dá para converter Lottie em Rive, ou Rive em Lottie?
+
+Nas duas direções. O `riv_lottie_import` traz as formas e os keyframes de um arquivo JSON do Lottie, mas não camadas de texto, máscaras nem mattes. O `riv_export_lottie` faz o caminho inverso e lista tudo o que não pôde ser convertido.
+
+### Com quais apps de IA ele funciona?
+
+Com qualquer cliente MCP que consiga iniciar um servidor no seu computador. Os comandos de instalação são para o Claude Code, e ele também já foi usado com o Codex. Em outros clientes, registre `npx -y rive-mcp-server` como comando.
+
+### É grátis para trabalho comercial?
+
+Sim. Os arquivos `.riv` e o código que ele gera são seus, para usar e vender. O próprio rive-mcp não é open source, então alterá-lo ou redistribuí-lo exige permissão por escrito. O seu app de IA pode ter custo próprio.
+
+### Meus arquivos são enviados para algum lugar?
+
+O rive-mcp lê e renderiza os arquivos no seu computador e não os envia. Ele só acessa a internet para algumas coisas, como buscar ícones ou ler uma URL do Figma que você informar. O que o seu app de IA envia para o modelo dele depende desse app.
+
+### Onde posso reproduzir os arquivos?
+
+Em apps e sites que usam os runtimes oficiais da Rive. O `riv_preflight` verifica um arquivo para web, iOS, Android, Flutter, Unity e React Native, e responde `unknown` quando a documentação da Rive não diz.
+
+### Posso testar antes de instalar?
+
+Pode. O site tem o Studio, o editor visual, rodando no navegador com uma animação pronta aberta. Conversar com a IA exige a versão instalada.
+
 ## Licença
 
 **Uso livre** (pessoal e comercial), mas **não é open source**. Trata-se de freeware de código disponível (source-available):

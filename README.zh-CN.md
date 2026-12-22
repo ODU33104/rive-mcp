@@ -294,6 +294,40 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 - `riv_studio` 设置 `share: true`：只读视图，同一局域网内的其他设备可以打开。这是传入的流量，不是对外请求
 - 首次执行 `npx -y rive-mcp-server` 时，会从 npm 下载该包
 
+## 常见问题
+
+### 这和 Rive 官方的 MCP 有什么不同？
+
+Rive 自己的 MCP 服务器是其桌面编辑器的一部分，适用于 Windows 和 macOS。使用时必须打开编辑器，AI 修改的是你在编辑器里打开的文件。rive-mcp 不需要编辑器，直接处理 `.riv` 文件，并把文件渲染出来，让 AI 能看到结果。如果你已经在编辑器里设计，就使用官方的服务器。Rive 还提供一个 CLI，可以从它自己的文本格式生成文件。
+
+### 能把 SVG 转成 Rive 吗？
+
+可以。`riv_import_svg` 会把 SVG 里的路径、渐变和描边转换为 Rive 的形状，之后你可以再让它加上动效。SVG 中的分组会被展平。
+
+### 能把 Lottie 转成 Rive，或把 Rive 转成 Lottie 吗？
+
+两个方向都可以。`riv_lottie_import` 会导入 Lottie JSON 文件中的形状和关键帧，但不包括文字图层、蒙版和轨道遮罩（mattes）。`riv_export_lottie` 则是反方向转换，并列出无法转换的内容。
+
+### 它能和哪些 AI 应用配合使用？
+
+任何能在你的电脑上启动服务器的 MCP 客户端都可以。安装命令是针对 Claude Code 写的，也在 Codex 上用过。在其他客户端中，把 `npx -y rive-mcp-server` 注册为启动命令即可。
+
+### 商业用途免费吗？
+
+免费。它生成的 `.riv` 文件和代码归你所有，你可以使用和销售。rive-mcp 本身不是开源软件，修改或再分发它需要书面许可。你使用的 AI 应用可能另有费用。
+
+### 我的文件会被上传到什么地方吗？
+
+rive-mcp 在你的电脑上读取和渲染文件，不会上传。只有少数情况下才会联网，例如搜索图标，或读取你提供的 Figma 链接。你的 AI 应用会把什么内容发送给它的模型，取决于该应用本身。
+
+### 这些文件可以在哪里播放？
+
+在使用 Rive 官方运行时的应用和网站中。`riv_preflight` 会检查文件能否在 Web、iOS、Android、Flutter、Unity 和 React Native 上运行。对于 Rive 文档没有说明的情况，它会回答 `unknown`。
+
+### 安装前能先试用吗？
+
+可以。网站上有 Studio（可视化编辑器），浏览器中已打开一个做好的动画。与 AI 对话需要安装后的版本。
+
 ## 许可证
 
 **可免费使用**（个人及商业用途），但**不是开源软件**。这是源码可见的免费软件（source-available freeware）：

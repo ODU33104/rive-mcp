@@ -294,6 +294,40 @@ Le serveur tourne en local. Il n'envoie de requêtes vers l'extérieur que dans 
 - `riv_studio` avec `share: true` : une vue en lecture seule que d'autres appareils du même réseau local peuvent ouvrir. Il s'agit d'un trafic entrant, et non d'un appel vers l'extérieur
 - Le premier `npx -y rive-mcp-server` télécharge le paquet depuis npm
 
+## Questions fréquentes
+
+### En quoi est-ce différent du serveur MCP officiel de Rive ?
+
+Le serveur MCP de Rive fait partie de son éditeur de bureau pour Windows et macOS. L’application doit être ouverte, et l’IA modifie le fichier que vous avez ouvert dans l’éditeur. rive-mcp travaille directement sur les fichiers `.riv`, sans l’éditeur, et les rend pour que l’IA puisse examiner le résultat. Si vous créez déjà dans l’éditeur, utilisez le serveur officiel. Rive propose aussi une CLI qui génère des fichiers à partir de son propre format texte.
+
+### Peut-il convertir du SVG en Rive ?
+
+Oui. `riv_import_svg` transforme les tracés, les dégradés et les contours d’un SVG en formes Rive, puis vous pouvez lui demander d’ajouter du mouvement. Les groupes du SVG sont aplatis.
+
+### Peut-il convertir du Lottie en Rive, ou du Rive en Lottie ?
+
+Les deux. `riv_lottie_import` importe les formes et les images clés d’un fichier JSON Lottie, mais pas les calques de texte, les masques ni les mattes. `riv_export_lottie` fait le trajet inverse et liste ce qui n’a pas pu être converti.
+
+### Avec quelles applications d’IA fonctionne-t-il ?
+
+Avec tout client MCP capable de lancer un serveur sur votre ordinateur. Les commandes d’installation sont celles de Claude Code, et il a aussi été utilisé avec Codex. Dans les autres clients, enregistrez `npx -y rive-mcp-server` comme commande.
+
+### Est-il gratuit pour un usage commercial ?
+
+Oui. Les fichiers `.riv` et le code qu’il produit vous appartiennent : vous pouvez les utiliser et les vendre. rive-mcp lui-même n’est pas open source : le modifier ou le redistribuer nécessite une autorisation écrite. Votre application d’IA peut avoir son propre coût.
+
+### Mes fichiers sont-ils envoyés quelque part ?
+
+rive-mcp lit et rend vos fichiers sur votre ordinateur, sans les envoyer nulle part. Il ne se connecte à Internet que pour quelques opérations, comme rechercher des icônes ou lire une URL Figma que vous lui donnez. Ce que votre application d’IA envoie à son modèle dépend de cette application.
+
+### Où peut-on lire les fichiers ?
+
+Dans les applications et les sites qui utilisent les runtimes officiels de Rive. `riv_preflight` vérifie un fichier pour le web, iOS, Android, Flutter, Unity et React Native, et répond `unknown` lorsque la documentation de Rive ne le précise pas.
+
+### Peut-on l’essayer avant de l’installer ?
+
+Oui. Le site propose Studio, l’éditeur visuel, qui fonctionne dans le navigateur avec une animation terminée ouverte. Discuter avec une IA nécessite la version installée.
+
 ## Licence
 
 **Utilisation libre** (personnelle et commerciale), mais **pas open source**. Il s'agit d'un freeware à code source disponible :

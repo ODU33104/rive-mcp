@@ -311,6 +311,40 @@ The server runs locally. It makes outside requests only in these cases:
 - `riv_studio` with `share: true`: a read-only view that other devices on the same LAN can open. This is incoming traffic, not an outside call
 - The first `npx -y rive-mcp-server` downloads the package from npm
 
+## FAQ
+
+### How is this different from the official Rive MCP?
+
+Rive’s own MCP server is part of its desktop editor for Windows and macOS. The app has to be open, and the AI edits the file you have open there. rive-mcp works on `.riv` files directly, without the editor, and renders them so the AI can look at the result. If you already design in the editor, use the official one. Rive also has a CLI that builds files from its own text format.
+
+### Can it convert SVG to Rive?
+
+Yes. `riv_import_svg` turns the paths, gradients and strokes of an SVG into Rive shapes, and you can then ask for motion. Groups in the SVG are flattened.
+
+### Can it convert Lottie to Rive, or Rive to Lottie?
+
+Both. `riv_lottie_import` brings in the shapes and keyframes of a Lottie JSON file, but not text layers, masks or mattes. `riv_export_lottie` goes the other way and lists whatever could not be converted.
+
+### Which AI apps does it work with?
+
+Any MCP client that can start a server on your computer. The setup commands are for Claude Code, and it has been used with Codex too. In other clients, register `npx -y rive-mcp-server` as the command.
+
+### Is it free for commercial work?
+
+Yes. The `.riv` files and code it makes are yours to use and sell. rive-mcp itself is not open source, so changing or redistributing it needs written permission. Your AI app may have its own cost.
+
+### Are my files uploaded anywhere?
+
+rive-mcp reads and renders them on your computer and does not upload them. It goes online only for a few things, such as searching for icons or reading a Figma URL you give it. What your AI app sends to its model depends on that app.
+
+### Where can I play the files?
+
+In apps and sites that use the official Rive runtimes. `riv_preflight` checks a file against web, iOS, Android, Flutter, Unity and React Native, and answers `unknown` where Rive’s documentation does not say.
+
+### Can I try it before installing?
+
+Yes. The website has Studio, the visual editor, running in the browser with a finished animation open. Chatting with an AI needs the installed version.
+
 ## License
 
 **Free to use** (personal & commercial) — but **not open source**. This is source-available freeware:
