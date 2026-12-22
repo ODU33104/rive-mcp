@@ -1082,6 +1082,21 @@ Scene spec example:
     "states":[{"name":"spinning","animation":"spin"}],
     "transitions":[{"from":"entry","to":"spinning","condition":{"input":"go"}}]}
 }
+Rich motion without computing coordinates yourself:
+- Smooth curves: a polygon with "smooth": true draws a curve through its points ([x,y] or {"x","y"}); {"x":0,"y":0,"corner":true} keeps a point sharp; subpaths can override smooth.
+  {"id":"leaf","type":"polygon","smooth":true,"points":[[0,-60],[30,-10],{"x":0,"y":50,"corner":true},[-30,-10]],"fill":{"color":"#4caf50"}}
+- Morph: a "points" track lists an outline per keyframe (the shape itself then needs no points). Differing point counts, start points and winding are matched automatically; omit points to hold, "pose":0 reuses keyframe 0.
+  {"target":"line","property":"points","stagger":15,"echo":{"count":3,"lag":3,"opacity":0.45},"keyframes":[{"frame":0,"points":[[0,-80],[80,0],[0,80],[-80,0]]},{"frame":60,"points":[[0,-90],[20,-20],[90,0],[20,20],[0,90],[-20,20],[-90,0],[-20,-20]],"easing":"ease-in-out"},{"frame":120,"pose":0,"easing":"ease-in-out"}]}
+  Options: "targets":[ids] shares the motion, echo.target limits trails to one of them, "stagger" spreads a delay along the outline (frames), "vertices" sets the vertex count.
+- Generators (artboard-level, seeded, loop seamlessly; added to "animation" or the first animation, creating a 240-frame loop if none). x,y place them:
+  "generators":[{"type":"orbit","id":"school","x":200,"y":150,"count":14,"radius":[140,70],"turns":1,"shape":"fish","size":16,"colors":["#8FE9FF","#C6A8FF"]},
+    {"type":"branches","id":"coral","x":80,"y":300,"length":70,"depth":4,"sway":5},
+    {"type":"strands","id":"tentacles","x":300,"y":80,"count":7,"width":90,"length":140,"amplitude":16},
+    {"type":"rise","id":"bubbles","x":200,"y":300,"width":380,"height":300,"count":30,"size":8,"style":"bubble"}]
+  orbit shape: dot|fish|points; rise style: dot|bubble; cycles/turns are integers.
+- Many small dots as one cheap shape: {"id":"stars","type":"dots","x":200,"y":150,"size":2,"color":"#FFFFFF","scatter":{"count":300,"width":400,"height":300,"seed":1}} (or "points":[[x,y],...]).
+- Strokes accept "gradient" like fills; tracks can animate "strokeColor" and "strokeThickness".
+- "simplify": true on a track, animation, artboard or scene drops keys that do not change the motion (generated tracks do this by default; false disables).
 Character animation (images/groups/mesh):
 {
   "groups": [{"id":"rig","x":300,"y":200}],

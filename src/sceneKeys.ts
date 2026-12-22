@@ -10,6 +10,7 @@ const bind = obj("source property twoWay", { converter: obj("type minInput maxIn
 const points = obj("x y radius corner", { cubic: obj("rotation distance inDistance outDistance inRotation") });
 const shape = obj("id type x y parent z width height rotation scaleX scaleY opacity cornerRadius closed clipBy blendMode pathX pathY smooth name size color", {
   points,
+  scatter: obj("count width height seed"),
   subpaths: obj("closed smooth", { points }),
   fill: obj("color", { gradient, feather, bind, visibleBind: bind }),
   stroke: obj("color thickness cap join", { gradient, feather, visibleBind: bind, trim: obj("start end offset mode") }),

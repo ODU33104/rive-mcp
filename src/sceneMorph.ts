@@ -220,7 +220,7 @@ function vertexKeys(ch: VertexChannels, prop: string, use: Use): Key[] {
       const a = kfs[i - 1].frame, span = kf.frame - a;
       const from = ch.handles[use.first + i - 1], to = ch.handles[use.first + i];
       const swing = Math.max(...["inRotation", "outRotation"].map((p) => Math.abs(nearAngle((handleValue(p, to) ?? 0) - (handleValue(p, from) ?? 0), 0))));
-      const steps = swing > 25 ? Math.min(Math.ceil(swing / 15), Math.floor(span / 2)) : 0;
+      const steps = swing > 60 ? Math.min(Math.ceil(swing / 30), Math.floor(span / 2)) : 0;
       if (steps > 1 && easeAt(easing, 0.5) !== undefined) {
         for (let s = 1; s < steps; s++) {
           const frame = a + Math.round((span * s) / steps), t = easeAt(easing, (frame - a) / span)!;

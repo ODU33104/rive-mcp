@@ -117,4 +117,66 @@ test("points: invalid input explains the fix", () => {
   for (const [spec, re] of bad) assert.throws(() => createRiv(spec), re);
 });
 
+// ---- 間引き ------------------------------------------------------------------
+test("simplify: drops only keys that do not change the motion, and is off for hand-written tracks by default", () => {
+  const keyframes = [0, 10, 20, 30, 40].map((frame) => ({ frame, value: frame <= 20 ? frame * 2 + (frame === 10 ? 0.1 : 0) : 40 }));
+  const spec = (simplify) => ({
+    artboard: { width: 100, height: 100 },
+    shapes: [{ id: "a", type: "ellipse", width: 10, height: 10, fill: { color: "#FFFFFF" } }],
+    animations: [{ name: "a", duration: 40, tracks: [{ target: "a", property: "x", keyframes: structuredClone(keyframes), ...(simplify === undefined ? {} : { simplify }) }] }],
+  });
+  const frames = (s) => expanded(s).animations[0].tracks[0].keyframes.map((k) => k.frame);
+  assert.deepEqual(frames(spec()), [0, 10, 20, 30, 40]);
+  assert.deepEqual(frames(spec(true)), [0, 20, 40]);
+  assert.deepEqual(frames(spec({ x: 0.01 })), [0, 10, 20, 40]);
+  assert.deepEqual(frames({ ...spec(), simplify: true }), [0, 20, 40]);
+  assert.ok(createRiv(spec(true)).bytes.length < createRiv(spec()).bytes.length);
+  assert.throws(() => createRiv(spec(-1)), /simplify must be/);
+});
+
+// ---- dots / generators -------------------------------------------------------
+test("dots: one polygon of tiny round-capped segments, seeded", () => {
+  const spec = (seed) => ({ artboard: { width: 100, height: 100 }, shapes: [{ id: "d", type: "dots", size: 3, color: "#FFFFFF", scatter: { count: 50, width: 80, height: 80, seed } }] });
+  const out = expanded(spec(1));
+  assert.equal(out.shapes[0].subpaths.length, 50);
+  assert.equal(out.shapes[0].stroke.cap, "round");
+  assert.equal(sha(spec(1)), sha(spec(1)));
+  assert.notEqual(sha(spec(1)), sha(spec(2)));
+  assert.deepEqual(createRiv(spec(1)).warnings, []);
+  assert.throws(() => createRiv({ artboard: { width: 10, height: 10 }, shapes: [{ id: "d", type: "dots" }] }), /give "points"/);
+});
+
+const board = (generators) => ({ artboard: { width: 300, height: 300 }, generators });
+const all = [
+  { type: "orbit", id: "o", count: 5, shape: "fish" },
+  { type: "branches", id: "b", depth: 3 },
+  { type: "strands", id: "s", count: 4, colors: ["#FFFFFF", "#FF0000"] },
+  { type: "rise", id: "r", count: 6, cycles: 2, style: "bubble" },
+];
+
+test("generators: deterministic per seed and seamless at the loop point", () => {
+  assert.equal(sha(board(all)), sha(board(all)));
+  assert.notEqual(sha(board(all)), sha(board(all.map((g) => ({ ...g, seed: 9 })))));
+  assert.deepEqual(createRiv(board(all)).warnings, []);
+  const out = expanded(board(all));
+  assert.equal(out.animations[0].duration, 240);
+  for (const t of out.animations[0].tracks) {
+    const k = t.keyframes;
+    const d = k[k.length - 1].value - k[0].value;
+    assert.ok(Math.abs(/rotation$/i.test(t.property) ? d - Math.round(d / 360) * 360 : d) < 0.05, `${t.target} ${t.property}: ${d}`);
+    assert.ok(k.every((q, i) => q.frame >= 0 && q.frame <= 240 && (!i || q.frame > k[i - 1].frame)), `${t.target} ${t.property} frames`);
+  }
+});
+
+test("generators: invalid options explain the fix", () => {
+  const bad = [
+    [{ type: "swarm", id: "a" }, /type must be one of orbit, branches, strands, rise/],
+    [{ type: "orbit" }, /needs an "id"/],
+    [{ type: "orbit", id: "a", cout: 3 }, /unknown option cout/],
+    [{ type: "orbit", id: "a", turns: 1.5 }, /turns must be an integer/],
+    [{ type: "rise", id: "a", style: "star" }, /style must be/],
+  ];
+  for (const [g, re] of bad) assert.throws(() => createRiv(board([g])), re);
+});
+
 console.log(`authoring: ${n} tests passed`);
