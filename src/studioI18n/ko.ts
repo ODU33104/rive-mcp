@@ -28,6 +28,7 @@ export const dict: Record<string, string> = {
   tlUnitFrames: '프레임', tlUnitSeconds: '초',
   tlCurrent: '현재', tlDuration: '길이', tlSpeed: '재생 속도', tlSnap: '키 스냅',
   tlToStart: '처음으로', tlPrevKey: '이전 키', tlNextKey: '다음 키',
+  ipRotation: '회전', ipOpacity: '불투명도', ipCornerRadius: '모서리 반경', ipWidth: '너비', ipHeight: '높이', ipScaleX: '가로 배율', ipScaleY: '세로 배율', ipStroke: '선', ipThickness: '선 두께', ipContent: '내용', ipFontSize: '글자 크기', ipColor: '색상', ipBackground: '배경색', ipLength: '길이', ipAmplitude: '진폭', ipPeriod: '주기', ipValue: '값', ipStopPos: '색 위치(0~1)', ipGradLinear: '선형 그라디언트', ipGradRadial: '원형 그라디언트', drivenBy: '애니메이션이 제어: ', drivenNote: '● 표시 항목은 애니메이션이 제어합니다. 여기서 바꿔도 재생 중에는 덮어쓰이므로 키 값을 수정하세요.', drivenFix: '키 수정',
   ipPosition: '위치', ipSize: '크기', ipScale: '배율', ipTransform: '변형', ipFill: '채우기', ipText: '텍스트', ipEasing: '이징',
   hGraph: 'SM 그래프', graphHint: '노드를 끌어서 배치합니다(자동 저장). 노드나 엣지를 클릭하면 아래에 상세가 나옵니다.',
   graphReset: '레이아웃 초기화',
