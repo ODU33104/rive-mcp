@@ -2093,6 +2093,70 @@ window.riveApi = {
 
   // State Machine を対話的に実行する。
   // steps: [{input?, value?, advance?, capture?}]
+  // 実時間で再生して 1 コマの JS 時間と描画命令数を数える（riv_perf 用）
+  async perf(b64, opts) {
+    return withFile(b64, async (file) => {
+      const scene = makeScene(file, opts);
+      const counts = {};
+      const restore = [];
+      const wrap = (proto, method, key) => {
+        const original = proto[method];
+        if (!original) return;
+        proto[method] = function (...args) { counts[key] = (counts[key] || 0) + 1; return original.apply(this, args); };
+        restore.push(() => { proto[method] = original; });
+      };
+      const C = CanvasRenderingContext2D.prototype, P = Path2D.prototype;
+      wrap(P, "bezierCurveTo", "curves");
+      wrap(P, "addPath", "addPath");
+      for (const k of ["fill", "stroke", "clip", "save", "drawImage"]) wrap(C, k, k);
+      wrap(C, "createLinearGradient", "gradient");
+      wrap(C, "createRadialGradient", "gradient");
+      scene.canvas.style.left = "0px";
+      scene.canvas.style.top = "0px";
+      try {
+        let frames = 0, js = 0, last = null, begin = null, measuring = false;
+        await new Promise((resolve, reject) => {
+          const tick = (t) => {
+            try {
+              const dt = last === null ? 0 : Math.min((t - last) / 1000, 0.1);
+              last = t;
+              if (begin === null) begin = t;
+              // 最初の 0.5 秒は起動の負荷が混じるので捨てる
+              if (!measuring && t - begin >= 500) {
+                measuring = true; begin = t; frames = 0; js = 0;
+                for (const k in counts) counts[k] = 0;
+              }
+              const s = performance.now();
+              scene.step(dt);
+              scene.draw();
+              rive.resolveAnimationFrame();
+              js += performance.now() - s;
+              frames++;
+              if (measuring && t - begin >= opts.seconds * 1000) resolve();
+              else requestAnimationFrame(tick);
+            } catch (e) { reject(e); }
+          };
+          requestAnimationFrame(tick);
+        });
+        const perFrame = {};
+        for (const k of ["curves", "addPath", "fill", "stroke", "clip", "gradient", "save", "drawImage"]) {
+          perFrame[k] = Math.round((counts[k] || 0) / frames);
+        }
+        return {
+          width: scene.canvas.width,
+          height: scene.canvas.height,
+          frames,
+          fps: Math.round(((frames - 1) / ((last - begin) / 1000)) * 10) / 10,
+          jsMsPerFrame: Math.round((js / frames) * 10) / 10,
+          perFrame,
+        };
+      } finally {
+        for (const r of restore) r();
+        scene.cleanup();
+      }
+    });
+  },
+
   async playStateMachine(b64, opts) {
     return withFile(b64, (file) => {
       const scene = makeScene(file, {

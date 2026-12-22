@@ -128,7 +128,7 @@ try{
   await rpc("initialize",{protocolVersion:"2024-11-05",capabilities:{},clientInfo:{name:"custom-template-test",version:"0"}});
   child.stdin.write(JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})+"\n");
   const tools=(await rpc("tools/list",{})).result.tools;
-  assert.equal(tools.length,37,"tool count unchanged");
+  assert.equal(tools.length,38,"tool count unchanged");
   const quick=tools.find(t=>t.name==="riv_quick_create");
   assert.match(quick.description,/register/);assert.match(quick.description,/no text/i);
   const reply=await rpc("tools/call",{name:"riv_quick_create",arguments:{template:"my-card",previewOnly:true}});

@@ -17,7 +17,7 @@ import { encodeApng } from "./apng.js";
 import { generateCode, type Framework } from "./codegen.js";
 import { readRiv } from "./rivBinary.js";
 import { decodeDataBinding } from "./dataBinding.js";
-import { lintRiv } from "./rivLint.js";
+import { lintRiv, groupFindings } from "./rivLint.js";
 import { preflightRiv, preflightTargets, preflightVersions } from "./rivPreflight.js";
 import { repairRiv, type RepairFix } from "./rivRepair.js";
 import { createRiv, type SceneSpec } from "./rivWriter.js";
@@ -43,6 +43,7 @@ import { runAbCompare, type AbCompareOptions } from "./abCompare.js";
 import { prepareScene } from "./prepareScene.js";
 import { quickCreate, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
+import { measurePerf, type PerfOptions } from "./rivPerf.js";
 import { safePath } from "./pathGuard.js";
 
 const host = new RiveHost(PAGE_SCRIPT);
@@ -568,6 +569,31 @@ server.registerTool(
   })
 );
 
+// ---- riv_perf ------------------------------------------------------------
+server.registerTool(
+  "riv_perf",
+  {
+    title: "Measure runtime cost of a .riv",
+    description:
+      "Play a state machine or animation in real time in the headless browser and report fps, JavaScript milliseconds per frame, curves and draw calls per frame, the named shapes rebuilt every frame (keyed vertices), groups moved by blendDirect inputs, and short advice. Numbers are estimates for this machine only.",
+    inputSchema: {
+      path: z.string().describe("Path to the .riv file"),
+      artboard: z.string().optional(),
+      stateMachine: z.string().optional().describe("Default: the artboard's first state machine"),
+      animation: z.string().optional().describe("Measure a single animation instead of a state machine"),
+      width: z.number().int().positive().max(3840).optional().describe("Canvas width (default: artboard width)"),
+      height: z.number().int().positive().max(2160).optional(),
+      seconds: z.number().min(1).max(15).optional().describe("Measurement length (default 3)"),
+      top: z.number().int().min(1).max(20).optional().describe("How many shapes to list (default 5)"),
+    },
+  },
+  wrap(async ({ path, ...opts }: { path: string } & PerfOptions) => {
+    const { bytes } = loadRiv(path);
+    const report = await measurePerf(host, bytes, opts);
+    return { content: [{ type: "text", text: JSON.stringify(report) }] };
+  })
+);
+
 // ---- riv_lint ------------------------------------------------------------
 server.registerTool(
   "riv_lint",
@@ -577,18 +603,19 @@ server.registerTool(
       "Static diagnostic pass over a .riv file: broken/out-of-range references, oversized embedded assets, state-machine states unreachable by any transition, unconditional self-transitions (infinite-loop risk), unused state-machine inputs, keyframe easing silently discarded on a track's last keyframe, plus motion-quality rules (all-linear robotic movement, teleporting objects, missing stagger on simultaneous fade-ins, one-sided scale animation). Complements riv_dump (which shows raw structure but doesn't judge it).",
     inputSchema: {
       path: z.string().describe("Path to the .riv file"),
+      all: z.boolean().optional().describe("Return every finding. Default: one entry per rule with a count, a representative message and sample target names"),
     },
   },
-  wrap(async ({ path }: { path: string }) => {
+  wrap(async ({ path, all }: { path: string; all?: boolean }) => {
     const { bytes } = loadRiv(path);
     const findings = lintRiv(bytes);
     const summary = {
       errorCount: findings.filter((f) => f.severity === "error").length,
       warningCount: findings.filter((f) => f.severity === "warning").length,
       infoCount: findings.filter((f) => f.severity === "info").length,
-      findings,
+      findings: all ? findings : groupFindings(findings),
     };
-    return { content: [{ type: "text", text: JSON.stringify(summary, null, 2) }] };
+    return { content: [{ type: "text", text: JSON.stringify(summary) }] };
   })
 );
 

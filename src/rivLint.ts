@@ -1,13 +1,53 @@
 // .riv の静的診断（壊れた/危険なファイルの検出）。riv_dump の上位互換。
 // アートボードローカルindexの算出式（globalIndex - artboardのglobal index）は
 // rivEdit.ts の delete 実装で検証済みのものと同一。
-import { readRiv, loadDefs, isLayerStateType, type RivObject } from "./rivBinary.js";
+import { readRiv, isLayerStateType, type RivObject } from "./rivBinary.js";
+import { readScene, objectLabel, blendDirectLoads, propName, type SceneArtboard } from "./rivScene.js";
 
 export interface LintFinding {
   severity: "error" | "warning" | "info";
   rule: string;
   message: string;
   objectIndex?: number;
+  /** 対象の名前（場面でつけた名前。無ければ型と番号） */
+  target?: string;
+}
+
+export interface LintGroup {
+  severity: LintFinding["severity"];
+  rule: string;
+  count: number;
+  /** 代表の1件 */
+  message: string;
+  targets?: string[];
+  objectIndex?: number;
+}
+
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
+
+/** 規則ごとにまとめる。エラー→警告→情報の順 */
+export function groupFindings(findings: LintFinding[], maxTargets = 5): LintGroup[] {
+  const groups = new Map<string, LintGroup & { seen: Set<string> }>();
+  for (const f of findings) {
+    const key = `${f.severity}:${f.rule}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { severity: f.severity, rule: f.rule, count: 0, message: f.message, seen: new Set() };
+      if (f.objectIndex !== undefined) g.objectIndex = f.objectIndex;
+      groups.set(key, g);
+    }
+    g.count++;
+    if (f.target) g.seen.add(f.target);
+  }
+  return [...groups.values()]
+    .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.count - a.count)
+    .map(({ seen, ...g }) => {
+      if (seen.size > 1) {
+        g.targets = [...seen].slice(0, maxTargets);
+        if (seen.size > maxTargets) g.targets.push(`他${seen.size - maxTargets}件`);
+      }
+      return g;
+    });
 }
 
 const ASSET_WARN_BYTES = 500_000;
@@ -27,9 +67,29 @@ export function lintRiv(bytes: Uint8Array): LintFinding[] {
   lintReferences(objects, findings);
   lintHugeAssets(objects, findings);
   lintStateMachinesAndKeyframes(objects, findings);
-  lintMotion(objects, findings);
+  const scene = readScene(objects);
+  lintMotion(objects, findings, scene);
+  lintBlendLoad(scene, findings);
 
   return findings;
+}
+
+// blendDirect は入力の値で毎コマ混ぜるので、対象グループの配下に頂点が多いと静止物でも組み直しになる
+const HEAVY_BLEND_VERTICES = 1000;
+
+function lintBlendLoad(scene: SceneArtboard[], findings: LintFinding[]) {
+  for (const ab of scene) {
+    for (const l of blendDirectLoads(ab)) {
+      if (l.vertices < HEAVY_BLEND_VERTICES) continue;
+      const names = l.targets.slice(0, 3).map((t) => `"${t.name}"(${t.vertices})`).join(", ");
+      findings.push({
+        severity: "warning",
+        rule: "blend-heavy-target",
+        message: `StateMachine "${l.stateMachine}" の入力 "${l.input}"（blendDirect、animation "${l.animation}"）が ${l.vertices} 頂点を動かします: ${names}。入力が変わるたびに組み直しになるので、動かす必要のない図形は対象グループの外に出してください`,
+        target: l.input,
+      });
+    }
+  }
 }
 
 // ---- モーション品質リント --------------------------------------------------
@@ -37,35 +97,31 @@ export function lintRiv(bytes: Uint8Array): LintFinding[] {
 // 検証器として与えたときに品質が跳ねる。ここでは静的に検出できる代表則のみ。
 const TRANSFORM_PROPS = new Set(["x", "y", "rotation", "scaleX", "scaleY", "width", "height"]);
 
-let propKeyToName: Map<number, string> | null = null;
-function propName(key: number): string {
-  if (!propKeyToName) {
-    propKeyToName = new Map();
-    const defs = loadDefs();
-    if (defs) {
-      for (const t of Object.values(defs.types)) {
-        for (const [name, p] of Object.entries(t.properties)) {
-          if (typeof (p as { key?: number }).key === "number") propKeyToName.set((p as { key: number }).key, name);
-        }
-      }
-    }
-  }
-  return propKeyToName.get(key) ?? `prop${key}`;
-}
-
 interface MotionTrack {
   objectId: number;
   prop: string;
   keys: Array<{ frame: number; value: number; interp: number }>;
 }
 interface MotionAnim {
+  artboard: number;
   name: string;
   fps: number;
   loop: number;
   tracks: MotionTrack[];
 }
 
-export function lintMotion(objects: RivObject[], findings: LintFinding[]): void {
+/** 一定間隔で打った曲線の標本（速度がなだらかに変わる）かどうか。linear でも機械的には見えない */
+function isSampledPath(keys: MotionTrack["keys"]): boolean {
+  if (keys.length < 6) return false;
+  const v = keys.slice(1).map((k, n) => (k.value - keys[n].value) / Math.max(1, k.frame - keys[n].frame));
+  const max = Math.max(...v.map(Math.abs));
+  if (max === 0) return false;
+  const smooth = v.slice(1).filter((x, n) => Math.abs(x - v[n]) <= max * 0.5).length;
+  return smooth >= (v.length - 1) * 0.8;
+}
+
+export function lintMotion(objects: RivObject[], findings: LintFinding[], scene: SceneArtboard[] = readScene(objects)): void {
+  let abIndex = -1;
   let abW = 400, abH = 300;
   let anim: MotionAnim | null = null;
   let objectId = -1;
@@ -85,11 +141,12 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
   for (const o of objects) {
     if (o.typeName === "Artboard") {
       closeAnim();
+      abIndex++;
       abW = (o.properties.width as number) ?? abW;
       abH = (o.properties.height as number) ?? abH;
     } else if (o.typeName === "LinearAnimation") {
       closeAnim();
-      anim = { name: (o.properties.name as string) ?? "?", fps: (o.properties.fps as number) ?? 60, loop: (o.properties.loopValue as number) ?? 1, tracks: [] };
+      anim = { artboard: abIndex, name: (o.properties.name as string) ?? "?", fps: (o.properties.fps as number) ?? 60, loop: (o.properties.loopValue as number) ?? 1, tracks: [] };
     } else if (o.typeName === "KeyedObject") {
       closeTrack();
       objectId = (o.properties.objectId as number) ?? -1;
@@ -128,7 +185,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
         keys.every((kf, n) => n === 0 || kf.value >= keys[n - 1].value) ||
         keys.every((kf, n) => n === 0 || kf.value <= keys[n - 1].value));
       const isLoopScroll = a.loop !== 0 && monotonic && (t.prop === "x" || t.prop === "y" || t.prop === "rotation");
-      const exemptLinear = isJitter || isLoopScroll;
+      const exemptLinear = isJitter || isLoopScroll || isSampledPath(keys);
       for (let n = 1; n < keys.length; n++) {
         const prev = keys[n - 1], cur = keys[n];
         const delta = Math.abs(cur.value - prev.value);
@@ -140,18 +197,26 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
           else if (segInterp >= 2) easedMoves++;
           // 瞬間移動: アートボードの4割超を5フレーム(60fps換算~80ms)未満で移動
           if ((t.prop === "x" || t.prop === "y") && delta > maxDim * 0.4 && df < a.fps * 0.09 && segInterp !== 0) {
+            const label = objectLabel(scene[a.artboard], t.objectId);
             findings.push({
+              target: label,
               severity: "warning",
               rule: "motion-teleport",
-              message: `animation "${a.name}": object#${t.objectId} の ${t.prop} が ${df}フレームで ${Math.round(delta)}px 移動します（速すぎて視認できません。時間を伸ばすかholdで切り替えてください）`,
+              message: `animation "${a.name}": "${label}" の ${t.prop} が ${df}フレームで ${Math.round(delta)}px 移動します（速すぎて視認できません。時間を伸ばすかholdで切り替えてください）`,
             });
           }
         }
       }
-      if (t.prop === "opacity") {
-        const rise = keys.find((kf, n) => n > 0 && keys[0].value < 0.05 && kf.value > 0.5);
-        if (rise && keys[0].value < 0.05) {
-          opacityRises.set(keys[0].frame, (opacityRises.get(keys[0].frame) ?? 0) + 1);
+      if (t.prop === "opacity" && keys[0].value < 0.05) {
+        // 揃えて数えるのは実際に立ち上がり始めるフレーム（低いまま待つキーは遅延=stagger済み）
+        const peak = keys.findIndex((kf) => kf.value > 0.5);
+        if (peak > 0) {
+          let from = peak - 1;
+          while (from > 0 && keys[from].value >= 0.05) from--;
+          const start = keys[from];
+          // hold や1フレームでの切替は瞬時の出現で、フェードではない
+          const instant = keys[peak - 1].interp === 0 || keys[peak].frame - start.frame <= 1;
+          if (!instant) opacityRises.set(start.frame, (opacityRises.get(start.frame) ?? 0) + 1);
         }
       }
       if (isScale) {
@@ -167,6 +232,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
       findings.push({
         severity: "warning",
         rule: "motion-robotic",
+        target: a.name,
         message: `animation "${a.name}": トランスフォーム系の動き${linearMoves}区間が全てlinearです。機械的に見えます — 入場はemphasized-decel/ease-out、退場はemphasized-accel/ease-in、往復はease-in-outを使ってください`,
       });
     }
@@ -175,6 +241,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
         findings.push({
           severity: "info",
           rule: "motion-no-stagger",
+          target: a.name,
           message: `animation "${a.name}": ${count}個のオブジェクトがframe ${frame} から同時にフェードインします。1要素あたり${Math.max(2, Math.round(a.fps * 0.05))}フレーム程度ずらす(stagger)とプロらしくなります`,
         });
       }
@@ -182,10 +249,12 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[]): void 
     for (const [oid, props] of scaleTracks) {
       if (props.size === 1) {
         const has = [...props][0];
+        const label = objectLabel(scene[a.artboard], oid);
         findings.push({
           severity: "info",
           rule: "motion-lopsided-scale",
-          message: `animation "${a.name}": object#${oid} は ${has} のみアニメしています。等倍ポップなら scaleX/scaleY 両方、スカッシュ&ストレッチなら逆位相で両方動かすのが定石です`,
+          target: label,
+          message: `animation "${a.name}": "${label}" は ${has} のみアニメしています。等倍ポップなら scaleX/scaleY 両方、スカッシュ&ストレッチなら逆位相で両方動かすのが定石です`,
         });
       }
     }
@@ -327,6 +396,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
           findings.push({
             severity: "info",
             rule: "unused-input",
+            target: name,
             message: `StateMachine "${smName}" の input "${name}" は遷移条件・ブレンド・リスナーのどれからも参照されていません`,
           });
         }

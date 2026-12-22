@@ -1,0 +1,126 @@
+// 診断系（lint のまとめ・誤検知・riv_perf・critique・optimize・play・quick_create・codegen）の回帰テスト
+import { strict as assert } from "node:assert";
+import { createRiv } from "../dist/rivWriter.js";
+import { lintRiv, groupFindings } from "../dist/rivLint.js";
+import { loadScene, vertexKeyedShapes, objectLabel } from "../dist/rivScene.js";
+import { measurePerf } from "../dist/rivPerf.js";
+import { RiveHost } from "../dist/riveHost.js";
+import { PAGE_SCRIPT } from "../dist/pageScript.js";
+
+const kill = setTimeout(() => {
+  console.error("diagnostics test timed out");
+  process.exit(2);
+}, 180_000);
+let failures = 0;
+const check = async (name, fn) => {
+  try {
+    await fn();
+    console.log("  ok", name);
+  } catch (e) {
+    failures++;
+    console.error("  FAIL", name, "-", e.message);
+  }
+};
+
+const rect = (id, x, extra = {}) => ({ id, type: "rect", x, y: 50, width: 20, height: 20, fill: { color: "#ff0000" }, ...extra });
+const make = (spec) => createRiv({ artboard: { name: "A", width: 400, height: 300 }, ...spec }).bytes;
+const ring = Array.from({ length: 220 }, (_, i) => {
+  const a = (i / 220) * Math.PI * 2;
+  return { x: Math.cos(a) * 40, y: Math.sin(a) * 40 };
+});
+
+console.log("lint: false positives and grouping");
+const fade = (target, from, interp) => ({
+  target,
+  property: "opacity",
+  keyframes: [{ frame: 0, value: 0 }, { frame: from, value: 0 }, { frame: from + 20, value: 1, easing: interp }],
+});
+const ids = ["b", "c", "d"];
+const shapes = ids.map((id, i) => rect(id, 50 + i * 40, { opacity: 0 }));
+
+await check("fades that start at different frames are not reported as unstaggered", () => {
+  const bytes = make({ shapes, animations: [{ name: "in", duration: 90, loop: "oneShot", tracks: ids.map((id, i) => fade(id, 5 + i * 8, "linear")) }] });
+  assert.ok(!lintRiv(bytes).some((f) => f.rule === "motion-no-stagger"));
+});
+await check("instant (hold) appearances are not fades", () => {
+  const bytes = make({ shapes, animations: [{ name: "pop", duration: 90, loop: "loop", tracks: ids.map((id) => fade(id, 10, "hold")) }] });
+  assert.ok(!lintRiv(bytes).some((f) => f.rule === "motion-no-stagger"));
+});
+await check("simultaneous fades are still reported", () => {
+  const bytes = make({ shapes, animations: [{ name: "in", duration: 90, loop: "oneShot", tracks: ids.map((id) => fade(id, 10, "linear")) }] });
+  assert.ok(lintRiv(bytes).some((f) => f.rule === "motion-no-stagger"));
+});
+await check("a sampled smooth path keyed linearly is not robotic", () => {
+  const keyframes = Array.from({ length: 13 }, (_, i) => ({ frame: i * 10, value: 100 + Math.sin((i / 12) * Math.PI * 2) * 80, easing: "linear" }));
+  const bytes = make({ shapes: [rect("m", 100)], animations: [{ name: "swim", duration: 120, tracks: [{ target: "m", property: "x", keyframes }] }] });
+  assert.ok(!lintRiv(bytes).some((f) => f.rule === "motion-robotic"));
+});
+await check("findings are grouped with a count and scene names", () => {
+  const names = ["lamp", "door", "roof", "wall", "path", "gate", "tree"];
+  const bytes = make({
+    shapes: names.map((n, i) => rect(n, 20 + i * 30)),
+    animations: [{ name: "grow", duration: 30, tracks: names.map((n) => ({ target: n, property: "scaleX", keyframes: [{ frame: 0, value: 1, easing: "ease" }, { frame: 30, value: 2 }] })) }],
+  });
+  const all = lintRiv(bytes).filter((f) => f.rule === "motion-lopsided-scale");
+  assert.equal(all.length, 7);
+  assert.ok(all[0].message.includes('"lamp"') && !all[0].message.includes("object#"), all[0].message);
+  const [g] = groupFindings(lintRiv(bytes)).filter((f) => f.rule === "motion-lopsided-scale");
+  assert.equal(g.count, 7);
+  assert.equal(g.targets.length, 6);
+  assert.ok(g.targets.includes("lamp"));
+});
+
+console.log("heavy shapes");
+const heavy = make({
+  groups: [{ id: "hero", x: 200, y: 150 }],
+  shapes: Array.from({ length: 5 }, (_, i) => ({ id: `scale${i}`, type: "polygon", x: 0, y: i, points: ring, parent: "hero", fill: { color: "#336699" } })),
+  animations: [
+    { name: "lean", duration: 1, tracks: [{ target: "hero", property: "x", keyframes: [{ frame: 0, value: 260 }] }] },
+    {
+      name: "wave",
+      duration: 60,
+      tracks: [{ target: "scale0#p0_0", property: "x", keyframes: [{ frame: 0, value: 40 }, { frame: 60, value: 60 }] }],
+    },
+  ],
+  stateMachine: {
+    name: "SM",
+    inputs: [{ name: "mouseX", type: "number", initial: 50 }],
+    layers: [
+      { states: [{ name: "w", animation: "wave" }], transitions: [{ from: "entry", to: "w" }] },
+      { states: [{ name: "l", blendDirect: { animations: [{ animation: "lean", input: "mouseX" }] } }], transitions: [{ from: "entry", to: "l" }] },
+    ],
+  },
+});
+await check("blendDirect over a vertex-heavy group is warned with the input and group name", () => {
+  const f = lintRiv(heavy).find((x) => x.rule === "blend-heavy-target");
+  assert.ok(f, "not reported");
+  assert.equal(f.severity, "warning");
+  assert.ok(f.message.includes('"mouseX"') && f.message.includes('"hero"') && f.message.includes("1100"), f.message);
+});
+await check("vertex-keyed shapes are listed by name", () => {
+  const [ab] = loadScene(heavy);
+  assert.deepEqual(vertexKeyedShapes(ab, new Set(["wave"])), [{ name: "scale0", vertices: 220 }]);
+  assert.deepEqual(vertexKeyedShapes(ab, new Set(["lean"])), []);
+  assert.ok(objectLabel(ab, 9999).startsWith("object#"));
+});
+
+const host = new RiveHost(PAGE_SCRIPT);
+console.log("riv_perf");
+await check("perf reports fps, per-frame counts, rebuilt shapes and advice", async () => {
+  const r = await measurePerf(host, Buffer.from(heavy), { seconds: 1 });
+  assert.ok(r.fps > 0 && r.frames > 0, JSON.stringify(r));
+  assert.ok(r.perFrame.curves + r.perFrame.fill > 0, JSON.stringify(r.perFrame));
+  assert.equal(r.rebuiltByVertexKeys.top[0].name, "scale0");
+  assert.equal(r.movedByBlendInput[0].input, "mouseX");
+  assert.ok(r.advice.some((a) => a.includes("mouseX")));
+  assert.match(r.note, /目安/);
+});
+await check("perf leaves the page usable and unwrapped", async () => {
+  const page = await host.getPage();
+  assert.equal(await page.evaluate(() => Path2D.prototype.bezierCurveTo.toString().includes("native code")), true);
+});
+
+await host.close?.();
+clearTimeout(kill);
+console.log(failures ? `FAILED (${failures})` : "diagnostics tests passed");
+process.exit(failures ? 1 : 0);

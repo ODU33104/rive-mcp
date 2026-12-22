@@ -238,6 +238,18 @@ export class RiveHost {
     return this.call("boneWorldAt", rivBytes.toString("base64"), opts);
   }
 
+  /** 実時間で再生して fps・JS時間・描画命令数を測る */
+  perf(rivBytes: Buffer, opts: { artboard?: string; stateMachine?: string; animation?: string; width?: number; height?: number; seconds: number }) {
+    return this.call<{
+      width: number;
+      height: number;
+      frames: number;
+      fps: number;
+      jsMsPerFrame: number;
+      perFrame: Record<string, number>;
+    }>("perf", rivBytes.toString("base64"), opts);
+  }
+
   playStateMachine(rivBytes: Buffer, opts: Record<string, unknown>): Promise<PlayResult> {
     return this.call<PlayResult>("playStateMachine", rivBytes.toString("base64"), opts);
   }
