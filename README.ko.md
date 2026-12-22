@@ -5,6 +5,12 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**웹사이트: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+페이지에서 움직이는 것은 모두 rive-mcp로 만든 `.riv` 파일입니다. 설치하지 않고도 페이지 안의 Studio에서 고래를 열어 직접 편집해 볼 수 있습니다.
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="rive-mcp 웹사이트: rive-mcp로 만든 고래가 산호초를 헤엄치는 모습"></a></p>
+
 ## v0.14 제작 시작
 
 편집 가능한 벡터 템플릿 61종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 npm에 공개된 패키지를 사용합니다.

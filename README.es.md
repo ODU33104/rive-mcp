@@ -5,6 +5,12 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | **Español** | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**Sitio web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+Todo lo que se mueve allí es un archivo `.riv` hecho con rive-mcp. Puedes abrir la ballena en Studio dentro de la propia página y editarla sin instalar nada.
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="El sitio de rive-mcp: una ballena hecha con rive-mcp nada por un arrecife"></a></p>
+
 ## Empieza a crear con v0.14
 
 Elige entre 61 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.

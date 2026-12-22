@@ -5,6 +5,12 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | **Deutsch** | [Português (Brasil)](./README.pt-BR.md)
 
+**Website: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+Alles, was sich dort bewegt, ist eine mit rive-mcp erstellte `.riv`-Datei. Sie können den Wal direkt auf der Seite im Studio öffnen und bearbeiten, ohne etwas zu installieren.
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="Die Website von rive-mcp: Ein mit rive-mcp erstellter Wal schwimmt durch ein Riff"></a></p>
+
 ## Mit v0.14 erstellen
 
 61 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.

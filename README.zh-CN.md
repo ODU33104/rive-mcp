@@ -5,6 +5,12 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | **简体中文** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**官网: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+页面上会动的内容都是用 rive-mcp 制作的 `.riv` 文件。无需安装，就能在页面里用 Studio 打开这头鲸并动手修改。
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="rive-mcp 官网：用 rive-mcp 制作的鲸在珊瑚礁中游动"></a></p>
+
 ## 开始创作 v0.14
 
 从61个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令使用已发布的npm包。

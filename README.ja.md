@@ -3,6 +3,12 @@
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**公式サイト: [rive-mcp.pages.dev](https://rive-mcp.pages.dev/ja/)**
+
+ページの中で動くものは、すべて rive-mcp で作った `.riv` です。鯨を Studio で開いて、インストールせずにその場で編集できます。
+
+<p align="center"><a href="https://rive-mcp.pages.dev/ja/"><img src="docs/media/ocean-hero.gif" width="640" alt="rive-mcp のサイト。rive-mcp で作った鯨がサンゴ礁を泳ぐ"></a></p>
+
 ## v0.14で制作を始める
 
 編集可能なベクターテンプレート61種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下はnpm公開版を使う手順です。

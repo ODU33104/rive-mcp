@@ -5,6 +5,12 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | **Français** | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**Site web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+Tout ce qui bouge sur la page est un fichier `.riv` créé avec rive-mcp. Vous pouvez y ouvrir la baleine dans Studio et la modifier, sans rien installer.
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="Le site de rive-mcp : une baleine créée avec rive-mcp nage dans un récif"></a></p>
+
 ## Créer avec v0.14
 
 Choisissez parmi 61 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.

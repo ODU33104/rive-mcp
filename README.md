@@ -5,6 +5,12 @@
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
+**Website: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
+
+Everything that moves there is a `.riv` file made with rive-mcp. You can open the whale in Studio right on the page and edit it, with nothing to install.
+
+<p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="The rive-mcp website: a whale made with rive-mcp swims through a reef"></a></p>
+
 ## Start creating with v0.14
 
 Choose from 61 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
