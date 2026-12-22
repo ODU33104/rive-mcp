@@ -5,7 +5,7 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## v0.13 제작 시작
+## v0.14 제작 시작
 
 편집 가능한 벡터 템플릿 61종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 npm에 공개된 패키지를 사용합니다.
 
@@ -33,6 +33,7 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 ## 주요 기능
 
 - **JSON에서 `.riv` 생성**: 도형, 그라데이션, 내장 PNG, 텍스트(패스 위 텍스트 포함), 본과 스키닝, IK, 메시 변형, 이징이 적용된 키프레임 애니메이션, 다중 레이어 스테이트 머신, 리스너, 이벤트, 물리 베이킹, 파티클, 타임라인이나 스테이트 머신에서 재생되는 내장 오디오(WAV/MP3/FLAC)를 지원합니다
+- **몇 줄로 만드는 배경 장면**: 장면 스펙의 `generators`로 시드 값에서 물고기 떼, 공전하는 그룹, 흔들리는 가지, 촉수, 떠오르는 거품을 그릴 수 있으며, 이음새 없는 루프로 만들어집니다. `"smooth": true`를 주면 나열한 점들을 지나는 곡선을 그리고, `points` 트랙은 한 윤곽을 다른 윤곽으로 모핑하며, `dots`는 하나의 도형에 작은 점 수백 개를 넣습니다
 - **구조적으로 보장되는 프로 품질**: 전문가가 튜닝한 진폭과 이징을 가진 모션 프리셋 28개(`pop-in`, 스태거를 적용한 `rise-in`, `breathing`, `stagger-in`, `parallax-drift`, `shimmer`, …), OKLCH 디자인 토큰 생성기(`riv_design_tokens`), 모션 품질 린트 규칙(기계적인 직선 이동, 순간 이동, 스태거 누락), 호출 한 번으로 끝나는 크리틱 루프(`riv_critique`: 프레임 + 객관 지표 + 채점표)
 - **실제 벡터 아트 파이프라인**: Figma·Illustrator·Iconify의 SVG나, 오프라인일 때 `@twemoji/svg` 같은 npm SVG 세트를 실제 베지어 패스로 가져오고(`riv_import_svg`, `riv_asset_search`), 기존 `.riv` 파일을 **그라데이션, 블렌드 모드, 직접 튜닝한 애니메이션 트랙까지 포함해** 편집 가능한 스펙으로 디컴파일합니다(`riv_decompile`). 장면 스펙에서는 트림 패스(그려지는 효과), 클리핑 마스크, 블렌드 모드(`multiply` 그림자, `screen` 글로우), 패스 따라가기 모션, 솔로, 분리된 베지어 핸들도 쓸 수 있습니다
 - **기존 `.riv`를 무손실로 편집**: 어떤 속성이든 바꾸고, 텍스트를 교체하고, 하위 트리를 삭제합니다(참조는 자동으로 다시 매핑됩니다)
@@ -52,15 +53,16 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 
 내장 템플릿 2~4개를 하나의 .riv 파일로 묶으려면 `riv_quick_create`에 `compose`를 전달하고 템플릿을 지정하세요. 각 항목은 개별 맞춤 설정과 선택 사항인 `name`을 가질 수 있으며, 각 항목은 같은 .riv 안의 별도 아트보드가 됩니다. `compose`와 함께 최상위 맞춤 설정은 사용할 수 없습니다. Studio 갤러리에서는 즐겨찾기와 프리셋을 `rive-mcp-gallery-settings.json`으로 내보내고 다시 가져올 수 있습니다. 잘못된 값과 중복된 키는 거부되며, 기존의 유효한 프리셋은 유지되고 충돌은 보고됩니다. Animate 모드에서 키프레임을 선택한 상태로 ←/→ 키를 누르면 1프레임씩, Shift+←/→ 키를 누르면 10프레임씩 이동합니다.
 
-## 도구 (37)
+## 도구 (38)
 
 | 도구 | 기능 |
 |---|---|
-| `riv_quick_create` | 맞춤 템플릿 생성·검증 및 .riv 저장. |
+| `riv_quick_create` | 맞춤 템플릿 생성·검증 및 .riv 저장. `batch`와 `outDir`을 함께 쓰면 한 번의 호출로 여러 템플릿을 만들고 콘택트 시트 한 장을 반환합니다 |
 | `riv_doctor` | Node, 브라우저, WASM, 포트 및 렌더링 진단. |
 | `riv_list` | 하위 폴더까지 `.riv` 파일을 찾습니다(크기, 포맷 버전) |
 | `riv_inspect` | 전체 메타데이터를 보여 줍니다. 아트보드, 애니메이션(길이/fps/루프), 스테이트 머신과 입력이 포함되며, 파일이 데이터 바인딩을 쓰면 그 구조(ViewModel 정의, 해석된 값을 가진 인스턴스, 열거형, 컨버터, 바인드 연결)도 보여 줍니다 |
 | `riv_lint` | 정적 진단: 깨진 참조, 지나치게 큰 내장 에셋, 도달할 수 없는 스테이트, 조건 없는 자기 전이(무한 루프 위험), 사용되지 않는 입력, 트랙 마지막 키프레임에서 이징이 조용히 무시되는 경우, **모션 품질 규칙**(전부 선형인 '기계적' 움직임, 순간 이동하는 오브젝트, 스태거 누락, 한쪽만 되는 스케일) |
+| `riv_perf` | 헤드리스 브라우저에서 파일을 재생하고 fps, 프레임당 JavaScript 시간, 커브와 드로우 호출 수, 매 프레임 다시 만들어지는 도형을 보고합니다. 수치는 사용 중인 컴퓨터 기준의 추정치입니다 |
 | `riv_render_frame` | 원하는 순간을 PNG로 렌더링합니다(인라인 이미지 + 파일) |
 | `riv_render_gif` | 애니메이션을 미리보기용 GIF로 변환합니다 |
 | `riv_render_apng` | 애니메이티드 PNG로 내보냅니다. 24비트 색상과 알파 투명도를 지원하며, GitHub에서도 재생됩니다 |
@@ -68,8 +70,8 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 | `riv_render_sprites` | 스프라이트 시트 PNG와 JSON 메타데이터를 만듭니다(게임 엔진용) |
 | `riv_batch_render` | 작업 목록(단일 파일 또는 글롭)을 호출 한 번으로 png/gif/apng/webm/sprites로 렌더링합니다. 작업마다 오류를 격리하고 소요 시간 보고서를 만들며, CI용으로 설계되었습니다 |
 | `riv_play_state_machine` | 입력을 설정하거나 발동한 뒤 진행시키고, 상태 전이 보고서를 냅니다(프레임 캡처는 선택 사항) |
-| `riv_generate_code` | 실제 아트보드, SM, 입력 이름을 쓴 연동 코드를 생성합니다(React / JS / Vue / Svelte / Flutter) |
-| `riv_create` | **JSON 장면 스펙에서 `.riv` 만들기**. 공식 런타임으로 검증하고 미리보기를 반환합니다. 베지어 핸들이 있는 정점, 탄성 이징, 그라데이션, 물리 베이킹, 파티클, **의미 기반 모션 프리셋**을 지원합니다. `{"preset":"pop-in","target":"card"}`처럼 쓰면 서버에서 전문가가 튜닝한 키프레임으로 펼쳐집니다(등장, 퇴장, 강조, 배경 루프 포함. 그룹에는 `stagger`를 줄 수 있습니다). 타임라인 프레임이나 스테이트 머신 진입 시점에 재생되는 오디오(WAV/MP3/FLAC)도 넣을 수 있습니다. AudioAsset과 AudioEvent는 올바르게 기록되지만, 이 서버의 자체 미리보기가 아니라 GPU 기반 Rive 런타임에서만 재생됩니다 |
+| `riv_generate_code` | 실제 아트보드, SM, 입력 이름을 쓴 연동 코드를 생성합니다(React / JS / Vue / Svelte / Flutter). `worker: true`(JS 전용)를 주면 Web Worker에서 그리므로 무거운 아트워크가 페이지를 멈추지 않습니다 |
+| `riv_create` | **JSON 장면 스펙에서 `.riv` 만들기**. 공식 런타임으로 검증하고 미리보기를 반환합니다. 베지어 핸들이 있는 정점, 탄성 이징, 그라데이션, 물리 베이킹, 파티클, **의미 기반 모션 프리셋**을 지원합니다. `{"preset":"pop-in","target":"card"}`처럼 쓰면 서버에서 전문가가 튜닝한 키프레임으로 펼쳐집니다(등장, 퇴장, 강조, 배경 루프 포함. 그룹에는 `stagger`를 줄 수 있습니다). `generators`, `smooth` 곡선, `points` 모핑, `dots`를 쓰면 좌표를 직접 계산하지 않고도 배경 장면을 만들 수 있으며, `scenePath`로 큰 스펙을 JSON 파일에서 읽을 수 있습니다. 타임라인 프레임이나 스테이트 머신 진입 시점에 재생되는 오디오(WAV/MP3/FLAC)도 넣을 수 있습니다. AudioAsset과 AudioEvent는 올바르게 기록되지만, 이 서버의 자체 미리보기가 아니라 GPU 기반 Rive 런타임에서만 재생됩니다 |
 | `riv_design_tokens` | **디자인 전에 디자인 토큰을 생성합니다**: OKLCH로 조화를 맞춘 팔레트(WCAG 대비 포함), 그라데이션 쌍, Material Motion의 지속 시간과 이징 역할, 간격/반경/타이포그래피 스케일을 만듭니다. 시드 색상과 무드가 같으면 결과도 항상 같습니다 |
 | `riv_import_svg` | **SVG → Rive 베지어 도형**(Figma/Illustrator 출력, 아이콘, 일러스트). 큐빅 정점 전부, 다중 윤곽 패스, 그라데이션, 스트로크, 중첩 변환을 지원합니다. AI가 기본 도형으로 그리는 대신 전문적인 아트워크를 조합합니다. 조각은 `imports`로 riv_create에 넣습니다 |
 | `riv_asset_search` | **Iconify의 약 20만 개 전문 디자인 아이콘**을 검색해 하나를 Rive 도형으로 바로 가져옵니다(네트워크 필요) |
@@ -77,7 +79,7 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 | `riv_decompile` | **.riv → 편집 가능한 장면 스펙**. 전문가가 만든 파일을 분석하거나 리믹스합니다(베지어 패스, 그라데이션, 솔로, 트림 패스, 이름 붙은 이징을 가진 애니메이션). 지원하지 않는 타입은 조용히 버리지 않고 개수를 집계합니다 |
 | `riv_critique` | **VLM이 모션을 볼 수 있게 해 주는 호출 한 번짜리 검토 묶음**: 필름스트립(프레임을 왼쪽에서 오른쪽으로 배열), 어니언 스킨 오버레이(모션 잔상), 모션 보고서(움직이는 객체마다의 순 변위 벡터), 객관 지표(베지어 비율, 팔레트 플래그, 이징 분포), 린트 결과, 공간·방향 일관성을 포함한 고정 7축 채점표(움직이는 각 객체가 아트워크의 정면 방향으로 움직이는가? 원근감이 일관적인가?) |
 | `riv_edit` | 기존 `.riv` 파일을 무손실로 편집합니다. 속성 설정, 이름 붙은 텍스트 교체, 하위 트리 삭제, **키프레임 추가·교체·삭제** |
-| `riv_optimize` | 시각 결과를 바꾸지 않고 `.riv`를 줄입니다. 이전 편집 후 남은 미참조 인터폴레이터, 이벤트, 빈 트랙을 제거하고, 엄격하게 선형인 구간의 중복 키프레임을 솎아냅니다(Douglas-Peucker 방식이며 이징을 보존합니다. cubic/hold 구간은 건드리지 않습니다). `dryRun`으로 계획 보고서만 먼저 볼 수 있습니다 |
+| `riv_optimize` | 시각 결과를 바꾸지 않고 `.riv`를 줄입니다. 이전 편집 후 남은 미참조 인터폴레이터, 이벤트, 빈 트랙을 제거하고, 엄격하게 선형인 구간의 중복 키프레임을 솎아냅니다(Douglas-Peucker 방식이며 이징을 보존합니다. cubic/hold 구간은 건드리지 않습니다). `dryRun`으로 계획 보고서만 먼저 볼 수 있습니다(`limit`으로 나열할 항목 수를 정합니다) |
 | `riv_repair` | 린트 지적 사항 중 안전하게 고칠 수 있는 것을 한 번에 하나씩 고칩니다. 각 후보는 원본과 픽셀 단위로 비교하며, 렌더링이 달라지면 이유와 함께 건너뜁니다. 사용되지 않는 입력, 죽은 이징, 깨진 참조, 사용되지 않는 인터폴레이터를 다룹니다. `dryRun`은 아무것도 쓰지 않고 계획만 보고합니다. `out`에 씁니다. `out`을 생략하면 원본 옆에 `<이름>.repaired.riv`를 만듭니다 |
 | `riv_export_lottie` | `.riv`의 애니메이션 하나를 Lottie JSON으로 내보냅니다. 변환할 수 없는 기능은 `lost`, 근사한 기능은 `approximated`로 보고합니다. 픽셀 비교는 미검증으로 보고됩니다 |
 | `riv_preflight` | `.riv`을 어느 런타임에서 실행할 수 있는지 확인합니다. 파일이 쓰는 기능을 찾아 웹, iOS, Android, Flutter, Unity, React Native 각 대상에 대해 `ok` / `warn` / `unsupported` / `unknown`을 반환합니다. 호환성 표는 출처가 있는 조합만 다루며, 나머지는 `unknown`입니다. 함께 번들된 공식 WASM 런타임으로 파일을 실제로 불러와 봅니다 |
@@ -255,7 +257,7 @@ Studio 도구 모음에서 PNG / APNG / GIF / WebM을 클릭하면 현재 애니
 
 ```bash
 npm run build      # vendor runtime assets + tsc
-npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RPC
+npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md`에는 작성기가 쓰는 `.riv` 바이너리 포맷을 역공학으로 정리한 내용이 있습니다(typeKey/propertyKey는 `vendor/rive-defs/defs.json`에 포함된 공식 `rive-runtime` 타입 정의에서 가져왔습니다).
@@ -270,6 +272,10 @@ npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RP
 - `fill.feather`/`stroke.feather`(벡터 블러)는 `.riv`에 올바르게 기록되지만, 이 서버의 Canvas2D 미리보기 파이프라인에서는 렌더링되지 않습니다. GPU 기반 Rive 렌더러만 지원합니다.
 - Luau 스크립팅과 레이아웃 엔진은 생성하지 않습니다(런타임 스펙이 아직 변하는 중입니다).
 - 스크린샷 감지(`riv_ui_detect`)는 픽셀의 작은 변화에 민감합니다. 무손실 PNG를 다시 인코딩한 결과는 같지만, RGB 값에 ±2 정도의 노이즈만 있어도 대부분의 벡터 패널이 다르게 분류되어 요소 수가 거의 세 배까지 늘 수 있습니다. 출력하기 전에 모든 단색 채우기를 스크린샷과 비교해 테스트 렌더링하므로, 살아남은 요소는 원본과 일치한다고 측정된 것입니다. 그 대가로 사진이 많은 페이지에서는 충실도가 편집 가능성보다 우선하며, 대부분의 요소가 페이드만 되는 슬라이스로 돌아옵니다. 측정 수치와 나머지 제한은 [docs/ui-screenshot-to-prototype.md](docs/ui-screenshot-to-prototype.md)를 참고하세요.
+
+## 파일 접근
+
+도구가 읽거나 쓰는 모든 경로는 허용된 폴더 안으로 해석되어야 합니다. 기본값은 서버의 작업 디렉터리입니다(서버를 `/`를 작업 디렉터리로 하여 시작하면 홈 폴더가 됩니다). `..`, 절대 경로 또는 심볼릭 링크로 그 밖으로 나가는 경로는 거부됩니다. 다른 폴더를 허용하려면 `RIVE_MCP_ROOTS`에 `:`로 구분한 목록을 설정합니다(Windows에서는 `;`). 예: `claude mcp add --scope user -e RIVE_MCP_ROOTS=/Users/me/designs rive -- npx -y rive-mcp-server`. 이 값을 설정하면 기본값을 대체하므로, 여전히 작업 디렉터리가 필요하다면 목록에 포함합니다.
 
 <a id="network-access"></a>
 

@@ -5,7 +5,7 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | **Français** | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## Créer avec v0.13
+## Créer avec v0.14
 
 Choisissez parmi 61 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
 
@@ -33,6 +33,7 @@ Le rendu exécute le **runtime officiel de Rive** (WASM `@rive-app/canvas-advanc
 ## Points forts
 
 - **Générez des `.riv` depuis du JSON** : formes, dégradés, PNG intégrés, texte (y compris texte sur tracé), os et skinning, IK, déformation de maillage, animation par images clés avec easing, machines à états multicouches, listeners, événements, physics baking, particules, audio intégré (WAV/MP3/FLAC) déclenché depuis la timeline ou depuis une machine à états
+- **Décors en quelques lignes** : les `generators` de la spécification de scène dessinent des bancs de poissons, des groupes en orbite, des branches qui ondulent, des tentacules et des bulles qui montent, à partir d'une graine, en boucles sans couture. `"smooth": true` trace une courbe passant par les points que vous listez, une piste `points` fait passer un contour à un autre, et `dots` place des centaines de petits points dans une même forme
 - **Qualité professionnelle dès la construction** : 28 préréglages de mouvement sémantiques (`pop-in`, `rise-in` échelonné, `breathing`, `stagger-in`, `parallax-drift`, `shimmer`, …) avec des amplitudes et des easings réglés par des professionnels, un générateur de design tokens OKLCH (`riv_design_tokens`), des règles de lint sur la qualité du mouvement (déplacement linéaire « robotique », téléportations, échelonnement absent), et une boucle de critique en un seul appel (`riv_critique` : images, métriques objectives et grille de notation)
 - **Vrai pipeline d'illustration vectorielle** : import de SVG (Figma, Illustrator, Iconify, ou jeux de SVG publiés sur npm comme `@twemoji/svg` lorsque vous êtes hors ligne) sous forme de vrais tracés de Bézier (`riv_import_svg`, `riv_asset_search`) ; décompilation de fichiers `.riv` existants en spécifications modifiables, **y compris dégradés, modes de fusion et pistes d'animation réglées à la main** (`riv_decompile`) ; tracés partiels (effet de tracé), masques d'écrêtage, modes de fusion (`multiply` pour les ombres, `screen` pour les halos), déplacement le long d'un tracé, solos et poignées de Bézier détachées dans la spécification de scène
 - **Édition sans perte des `.riv` existants** : modifiez n'importe quelle propriété, remplacez un texte, supprimez des sous-arbres (les références sont réindexées automatiquement)
@@ -52,15 +53,16 @@ Pour conserver votre propre scène comme modèle, transmettez-la à `riv_quick_c
 
 Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compose` à `riv_quick_create` avec 2 à 4 modèles. Chaque entrée accepte sa propre personnalisation et un `name` facultatif, et chacune est écrite comme un artboard distinct dans le même .riv. La personnalisation de premier niveau ne peut pas être combinée avec `compose`. Dans la galerie du Studio, les favoris et les préréglages peuvent être exportés vers `rive-mcp-gallery-settings.json` puis réimportés ; les valeurs invalides et les clés en double sont rejetées, les préréglages valides existants sont conservés et les conflits sont signalés. En mode Animate, avec des images clés sélectionnées, les touches gauche et droite les déplacent d’une image, et Maj+gauche et Maj+droite de 10 images.
 
-## Outils (37)
+## Outils (38)
 
 | Outil | Rôle |
 |---|---|
-| `riv_quick_create` | Crée et valide un modèle ; aperçu ou enregistrement .riv. |
+| `riv_quick_create` | Crée et valide un modèle ; aperçu ou enregistrement .riv. `batch` avec `outDir` construit plusieurs modèles en un seul appel et renvoie une planche-contact |
 | `riv_doctor` | Diagnostique Node, navigateur, WASM, ports et rendu. |
 | `riv_list` | Recherche récursivement les fichiers `.riv` (taille, version du format) |
 | `riv_inspect` | Métadonnées complètes : artboards, animations (durée, fps, boucle), machines à états et entrées, plus la structure du data binding (définitions de ViewModel, instances avec valeurs résolues, énumérations, convertisseurs, câblage des bindings) lorsque le fichier l'utilise |
 | `riv_lint` | Diagnostic statique : références cassées, ressources intégrées trop volumineuses, états de machine à états inatteignables, auto-transitions inconditionnelles (risque de boucle infinie), entrées inutilisées, easing ignoré silencieusement sur la dernière image clé d'une piste, **règles de qualité du mouvement** (mouvement « robotique » entièrement linéaire, objets qui téléportent, échelonnement absent, mise à l'échelle d'un seul côté) |
+| `riv_perf` | Lit un fichier dans le navigateur sans interface et indique les fps, le temps JavaScript par image, le nombre de courbes et d'appels de dessin, ainsi que les formes reconstruites à chaque image. Les chiffres sont des estimations pour la machine utilisée |
 | `riv_render_frame` | Rend un instant quelconque en PNG (image en ligne et fichier) |
 | `riv_render_gif` | Transforme une animation en GIF de prévisualisation |
 | `riv_render_apng` | Export en PNG animé : couleurs 24 bits et transparence alpha (s'affiche sur GitHub) |
@@ -68,8 +70,8 @@ Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compos
 | `riv_render_sprites` | Sprite sheet PNG et métadonnées JSON (pour les moteurs de jeu) |
 | `riv_batch_render` | Rend une liste de tâches (fichiers seuls ou globs) en png, gif, apng, webm ou sprites en un seul appel ; les erreurs sont isolées par tâche, et un rapport de durée est fourni, conçu pour la CI |
 | `riv_play_state_machine` | Définit ou déclenche des entrées, fait avancer le temps, puis produit un rapport des transitions d'état (+ captures d'images facultatives) |
-| `riv_generate_code` | Code d'intégration avec les noms réels des artboards, des machines à états et des entrées (React / JS / Vue / Svelte / Flutter) |
-| `riv_create` | **Construit un `.riv` à partir d'une spécification de scène JSON** : validé par le runtime officiel, renvoie un aperçu. Prend en charge les sommets avec poignées de Bézier, l'easing élastique, les dégradés, le physics baking, les particules et les **préréglages de mouvement sémantiques** (`{"preset":"pop-in","target":"card"}` se développe côté serveur en images clés réglées avec soin : entrées, sorties, accentuations et boucles d'ambiance, avec `stagger` pour les groupes). Intègre aussi de l'audio (WAV/MP3/FLAC) déclenché depuis des images de la timeline ou à l'entrée d'un état de machine à états. Les AudioAsset et AudioEvent sont écrits correctement, mais ne se lisent que dans un runtime Rive accéléré par GPU, et non dans l'aperçu de ce serveur |
+| `riv_generate_code` | Code d'intégration avec les noms réels des artboards, des machines à états et des entrées (React / JS / Vue / Svelte / Flutter). `worker: true` (JS uniquement) dessine dans un Web Worker, si bien qu'une illustration lourde ne bloque pas la page |
+| `riv_create` | **Construit un `.riv` à partir d'une spécification de scène JSON** : validé par le runtime officiel, renvoie un aperçu. Prend en charge les sommets avec poignées de Bézier, l'easing élastique, les dégradés, le physics baking, les particules et les **préréglages de mouvement sémantiques** (`{"preset":"pop-in","target":"card"}` se développe côté serveur en images clés réglées avec soin : entrées, sorties, accentuations et boucles d'ambiance, avec `stagger` pour les groupes). `generators`, les courbes `smooth`, la transformation `points` et `dots` couvrent les décors sans calcul de coordonnées, et `scenePath` lit une grande spécification depuis un fichier JSON. Intègre aussi de l'audio (WAV/MP3/FLAC) déclenché depuis des images de la timeline ou à l'entrée d'un état de machine à états. Les AudioAsset et AudioEvent sont écrits correctement, mais ne se lisent que dans un runtime Rive accéléré par GPU, et non dans l'aperçu de ce serveur |
 | `riv_design_tokens` | **Génère les design tokens avant la conception** : palette harmonisée en OKLCH (avec contraste WCAG), paires de dégradés, durées et rôles d'easing Material Motion, échelles d'espacement, de rayon et de typographie ; résultat déterministe à partir d'une couleur de départ et d'une ambiance |
 | `riv_import_svg` | **SVG vers formes Bézier Rive** (exports Figma et Illustrator, icônes, illustrations) : sommets cubiques complets, tracés à plusieurs contours, dégradés, traits, transformations imbriquées. L'IA peut ainsi composer des illustrations de qualité professionnelle au lieu de dessiner avec des primitives. Les fragments s'insèrent dans riv_create via `imports` |
 | `riv_asset_search` | Recherche parmi les **~200 000 icônes d'Iconify, conçues par des professionnels**, et importe directement l'une d'elles comme formes Rive (réseau requis) |
@@ -77,7 +79,7 @@ Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compos
 | `riv_decompile` | **.riv vers spécification de scène modifiable** : étudier ou remixer des fichiers professionnels (tracés de Bézier, dégradés, solos, tracés partiels, animations avec easings nommés). Les types non pris en charge sont comptés et signalés, jamais ignorés en silence |
 | `riv_critique` | **Paquet de revue en un seul appel qui rend le mouvement visible pour un VLM** : une bande-film (images de gauche à droite), une superposition en pelure d'oignon (traînées de mouvement), un rapport de mouvement (vecteur de déplacement net pour chaque objet animé), des métriques objectives (ratio de Bézier, indicateurs de palette, distribution des easings), les résultats du lint et une grille fixe de notation sur 7 axes, dont la cohérence spatiale et directionnelle (chaque élément en mouvement va-t-il vers l'avant de son illustration ? la perspective est-elle cohérente ?) |
 | `riv_edit` | Édition sans perte de fichiers `.riv` existants : définir des propriétés, remplacer un texte nommé, supprimer des sous-arbres, **ajouter, remplacer ou supprimer des images clés** |
-| `riv_optimize` | Réduit un `.riv` sans modifier son rendu visuel : supprime les interpolateurs, événements et pistes vides non référencés, laissés par les modifications précédentes ; allège les images clés redondantes sur les séquences strictement linéaires (Douglas-Peucker, sans risque pour les easings : les segments cubic et hold ne sont jamais touchés). Un rapport `dryRun` présente le plan avant l'écriture |
+| `riv_optimize` | Réduit un `.riv` sans modifier son rendu visuel : supprime les interpolateurs, événements et pistes vides non référencés, laissés par les modifications précédentes ; allège les images clés redondantes sur les séquences strictement linéaires (Douglas-Peucker, sans risque pour les easings : les segments cubic et hold ne sont jamais touchés). Un rapport `dryRun` présente le plan avant l'écriture (`limit` fixe le nombre d'entrées listées) |
 | `riv_repair` | Corrige les constats de lint pouvant être réparés sans risque, un changement à la fois. Chaque candidat est comparé pixel par pixel à l'original, et un changement qui modifie le rendu est ignoré, avec la raison indiquée. Couvre les entrées inutilisées, les easings morts, les références cassées et les interpolateurs inutilisés. `dryRun` présente le plan sans rien écrire. Écrit dans `out` ; sans `out`, `<nom>.repaired.riv` est créé à côté de la source |
 | `riv_export_lottie` | Exporte une animation d'un `.riv` en JSON Lottie. Les fonctions non convertibles sont listées dans `lost`, les approximations dans `approximated`. La comparaison de pixels est signalée comme non vérifiée |
 | `riv_preflight` | Vérifie quels environnements d'exécution peuvent utiliser un `.riv`. Détecte les fonctionnalités utilisées par le fichier et renvoie `ok` / `warn` / `unsupported` / `unknown` pour chaque cible (web, iOS, Android, Flutter, Unity, React Native). La table de compatibilité ne couvre que les combinaisons documentées par une source ; les autres restent `unknown`. Tente aussi de charger le fichier dans le runtime WASM officiel fourni |
@@ -255,7 +257,7 @@ Exemples pour un dépôt cloné. Avec la version npm, l'exemple se trouve dans l
 
 ```bash
 npm run build      # vendor runtime assets + tsc
-npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RPC
+npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md` décrit les connaissances issues de la rétro-ingénierie du format binaire `.riv`, utilisées par le module d'écriture (typeKeys et propertyKeys résolus à partir des définitions de types officielles de `rive-runtime`, intégrées dans `vendor/rive-defs/defs.json`).
@@ -269,6 +271,10 @@ npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RP
 - `fill.feather`/`stroke.feather` (flou vectoriel) s'écrit correctement dans le `.riv`, mais n'est pas rendu par le pipeline d'aperçu Canvas2D de ce serveur : seul un Rive Renderer accéléré par GPU le prend en charge
 - Les scripts Luau et le moteur de Layout ne sont pas générés (la spécification du runtime évolue encore)
 - La détection sur capture d'écran (`riv_ui_detect`) est sensible aux petites variations de pixels : un réencodage PNG sans perte donne un résultat identique, mais un bruit de ±2 sur les composantes RVB fait changer de classe la plupart des panneaux vectoriels et peut presque tripler le nombre d'éléments. Chaque aplat est rendu en test face à la capture avant d'être livré, donc ce qui subsiste est vérifié comme conforme. Le prix à payer : sur les pages riches en photos, la fidélité l'emporte sur l'éditabilité, et la plupart des éléments reviennent sous forme de tranches qui se contentent de s'estomper. Voir [docs/ui-screenshot-to-prototype.md](docs/ui-screenshot-to-prototype.md) pour les chiffres mesurés et le reste des limites
+
+## Accès aux fichiers
+
+Chaque chemin qu'un outil lit ou écrit doit se résoudre à l'intérieur d'un dossier autorisé. Par défaut, il s'agit du répertoire de travail du serveur (le dossier personnel lorsque le serveur est lancé avec `/` comme répertoire de travail). Les chemins qui en sortent via `..`, un chemin absolu ou un lien symbolique sont refusés. Pour autoriser d'autres dossiers, définissez `RIVE_MCP_ROOTS` avec une liste séparée par `:` (`;` sous Windows), par exemple `claude mcp add --scope user -e RIVE_MCP_ROOTS=/Users/me/designs rive -- npx -y rive-mcp-server`. Définir cette variable remplace la valeur par défaut ; il faut donc inclure le répertoire de travail s'il reste nécessaire.
 
 <a id="network-access"></a>
 ## Accès réseau

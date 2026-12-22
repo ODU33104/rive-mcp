@@ -5,7 +5,7 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | **Português (Brasil)**
 
-## Crie com v0.13
+## Crie com v0.14
 
 Escolha entre 61 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
 
@@ -33,6 +33,7 @@ A renderização usa o **runtime oficial da Rive** (`@rive-app/canvas-advanced`,
 ## Destaques
 
 - **Geração de `.riv` a partir de JSON**: formas, gradientes, PNGs embutidos, texto (inclusive texto em caminho), ossos com skinning, IK, deformação de mesh, animação por keyframes com easing, máquinas de estados com múltiplas camadas, listeners, eventos, physics baking, partículas e áudio embutido (WAV/MP3/FLAC) disparado pela timeline ou por uma máquina de estados
+- **Cenários com poucas linhas**: os `generators` na spec da cena desenham cardumes de peixes, grupos em órbita, galhos balançando, tentáculos e bolhas subindo a partir de uma seed, em loops sem emenda. `"smooth": true` desenha uma curva que passa pelos pontos listados, uma trilha `points` transforma um contorno em outro, e `dots` coloca centenas de pequenos pontos em uma forma
 - **Qualidade profissional por construção**: 28 presets semânticos de movimento (`pop-in`, `rise-in` com stagger, `breathing`, `stagger-in`, `parallax-drift`, `shimmer` e outros), com amplitudes e easings ajustados profissionalmente, um gerador de design tokens em OKLCH (`riv_design_tokens`), regras de lint de qualidade de movimento (movimento linear e robótico, teleporte, falta de stagger) e um ciclo de crítica em uma só chamada (`riv_critique`: frames, métricas objetivas e checklist de pontuação)
 - **Pipeline de arte vetorial real**: importação de SVG (Figma, Illustrator, Iconify, ou conjuntos de SVG do npm, como `@twemoji/svg`, quando estiver offline) como caminhos bézier reais (`riv_import_svg`, `riv_asset_search`); descompilação de arquivos `.riv` existentes em specs editáveis, **incluindo gradientes, modos de mesclagem e trilhas de animação ajustadas à mão** (`riv_decompile`); além de trim paths (efeito draw-on), máscaras de recorte, modos de mesclagem (sombras com `multiply`, brilhos com `screen`), movimento seguindo caminho, solos e alças bézier desacopladas na spec da cena
 - **Edição sem perdas de `.riv` existentes**: altere qualquer propriedade, troque textos, remova subárvores (as referências são remapeadas automaticamente)
@@ -52,15 +53,16 @@ Para guardar sua própria cena como modelo, envie-a ao `riv_quick_create` com `s
 
 Para combinar modelos integrados em um único arquivo, passe `compose` para `riv_quick_create` com de 2 a 4 modelos. Cada item aceita sua própria personalização e um `name` opcional, e cada um é gravado como um artboard separado no mesmo .riv. Personalização no nível superior não pode ser combinada com `compose`. Na galeria do Studio, favoritos e predefinições podem ser exportados para `rive-mcp-gallery-settings.json` e importados de volta; valores inválidos e chaves duplicadas são rejeitados, predefinições válidas existentes são mantidas e os conflitos são informados. No modo Animate, com keyframes selecionados, as setas Esquerda e Direita os movem 1 quadro, e Shift+Esquerda e Shift+Direita os movem 10 quadros.
 
-## Ferramentas (37)
+## Ferramentas (38)
 
 | Ferramenta | O que faz |
 |---|---|
-| `riv_quick_create` | Cria e valida modelos; prévia ou gravação .riv. |
+| `riv_quick_create` | Cria e valida modelos; prévia ou gravação .riv. `batch` com `outDir` gera vários modelos em uma só chamada e retorna uma folha de contatos |
 | `riv_doctor` | Diagnostica Node, navegador, WASM, portas e renderização. |
 | `riv_list` | Encontra arquivos `.riv` recursivamente (tamanho, versão do formato) |
 | `riv_inspect` | Metadados completos: artboards, animações (duração/fps/loop), máquinas de estados e inputs, além da estrutura de data binding (definições de ViewModel, instâncias com valores resolvidos, enums, converters e bind), quando o arquivo a utiliza |
 | `riv_lint` | Diagnóstico estático: referências quebradas, assets embutidos grandes demais, estados inalcançáveis na máquina de estados, autotransições incondicionais (risco de loop infinito), inputs não usados, easing descartado silenciosamente no último keyframe de uma trilha, **regras de qualidade de movimento** (movimento todo linear e "robótico", objetos que teleportam, falta de stagger, escala unilateral) |
+| `riv_perf` | Reproduz um arquivo no navegador headless e informa fps, tempo de JavaScript por frame, curvas e chamadas de desenho, além das formas recriadas a cada frame. Os números são estimativas para a máquina em uso |
 | `riv_render_frame` | Renderiza qualquer momento em PNG (imagem inline e arquivo) |
 | `riv_render_gif` | Transforma uma animação em GIF de pré-visualização |
 | `riv_render_apng` | Exportação de APNG animado: cor de 24 bits com transparência alfa (funciona no GitHub) |
@@ -68,8 +70,8 @@ Para combinar modelos integrados em um único arquivo, passe `compose` para `riv
 | `riv_render_sprites` | Sprite sheet em PNG + metadados em JSON (para game engines) |
 | `riv_batch_render` | Renderiza uma lista de jobs (arquivos isolados ou globs) em png/gif/apng/webm/sprites em uma única chamada; cada job tem isolamento de erro próprio e há um relatório de tempo, feito para CI |
 | `riv_play_state_machine` | Define inputs, dispara, avança e gera um relatório das transições de estado (+ capturas de frame opcionais) |
-| `riv_generate_code` | Código de integração com os nomes reais de artboard, máquina de estados e inputs (React / JS / Vue / Svelte / Flutter) |
-| `riv_create` | **Cria um `.riv` a partir de uma spec de cena em JSON**: validado pelo runtime oficial, retorna uma pré-visualização. Aceita vértices com alças bézier, easing elástico, gradientes, physics baking, partículas e **presets semânticos de movimento** (`{"preset":"pop-in","target":"card"}` é expandido no servidor em keyframes com ajuste profissional: entradas, saídas, ênfases e loops ambientes, com `stagger` para grupos). Também embute áudio (WAV/MP3/FLAC) disparado por frames da timeline ou pela entrada em um estado da máquina de estados. Os AudioAsset e AudioEvent são gravados corretamente, mas só tocam em um runtime Rive com GPU, e não na pré-visualização deste servidor |
+| `riv_generate_code` | Código de integração com os nomes reais de artboard, máquina de estados e inputs (React / JS / Vue / Svelte / Flutter). `worker: true` (somente JS) desenha em um Web Worker, então artes pesadas não travam a página |
+| `riv_create` | **Cria um `.riv` a partir de uma spec de cena em JSON**: validado pelo runtime oficial, retorna uma pré-visualização. Aceita vértices com alças bézier, easing elástico, gradientes, physics baking, partículas e **presets semânticos de movimento** (`{"preset":"pop-in","target":"card"}` é expandido no servidor em keyframes com ajuste profissional: entradas, saídas, ênfases e loops ambientes, com `stagger` para grupos). `generators`, curvas `smooth`, morphing de `points` e `dots` cobrem cenários sem calcular coordenadas, e `scenePath` lê uma spec grande de um arquivo JSON. Também embute áudio (WAV/MP3/FLAC) disparado por frames da timeline ou pela entrada em um estado da máquina de estados. Os AudioAsset e AudioEvent são gravados corretamente, mas só tocam em um runtime Rive com GPU, e não na pré-visualização deste servidor |
 | `riv_design_tokens` | **Gera design tokens antes da criação**: paleta harmonizada em OKLCH (com contraste WCAG), pares de gradiente, durações e papéis de easing do Material Motion, escalas de espaçamento, raio e tipografia; determinístico a partir de uma cor-semente e um mood |
 | `riv_import_svg` | **SVG → formas bézier do Rive** (exportações do Figma/Illustrator, ícones, ilustrações): vértices cúbicos completos, caminhos com múltiplos contornos, gradientes, traços, transformações aninhadas. Assim a IA monta arte profissional em vez de desenhar com primitivas. Os fragmentos entram no riv_create via imports |
 | `riv_asset_search` | Busca entre os **cerca de 200 mil ícones de design profissional do Iconify** e importa um deles diretamente como formas do Rive (requer rede) |
@@ -77,7 +79,7 @@ Para combinar modelos integrados em um único arquivo, passe `compose` para `riv
 | `riv_decompile` | **.riv → spec de cena editável**: estude ou remixe arquivos profissionais (caminhos bézier, gradientes, solos, trim paths, animações com easings nomeados); tipos sem suporte são contados, não descartados em silêncio |
 | `riv_critique` | **Pacote de revisão em uma chamada que torna o movimento visível para um VLM**: um filmstrip (frames da esquerda para a direita), uma sobreposição de onion skin (rastros de movimento), um relatório de movimento (vetor de deslocamento líquido por objeto animado), métricas objetivas (razão bézier, flags de paleta, distribuição de easings), achados do lint e uma checklist fixa de pontuação em 7 eixos, incluindo coerência espacial e direcional (cada objeto em movimento avança na direção da frente da sua arte? a perspectiva é consistente?) |
 | `riv_edit` | Edição sem perdas de arquivos `.riv` existentes: define propriedades, troca textos nomeados, remove subárvores, **adiciona, substitui e remove keyframes** |
-| `riv_optimize` | Reduz um `.riv` sem alterar a saída visual: remove interpoladores, eventos e trilhas vazias sem referência que sobraram de edições anteriores, e afina keyframes redundantes em trechos estritamente lineares (Douglas-Peucker, seguro para easing: segmentos cubic e hold nunca são tocados), com um relatório do plano via dryRun |
+| `riv_optimize` | Reduz um `.riv` sem alterar a saída visual: remove interpoladores, eventos e trilhas vazias sem referência que sobraram de edições anteriores, e afina keyframes redundantes em trechos estritamente lineares (Douglas-Peucker, seguro para easing: segmentos cubic e hold nunca são tocados), com um relatório do plano via dryRun (`limit` define quantas entradas são listadas) |
 | `riv_repair` | Corrige os achados de lint que podem ser consertados com segurança, uma mudança de cada vez. Cada candidato é comparado pixel a pixel com o original, e uma mudança que altere a renderização é ignorada, com o motivo informado. Cobre entradas não usadas, easing morto, referências quebradas e interpoladores não usados. `dryRun` mostra o plano sem gravar nada. Grava em `out`; sem `out`, `<nome>.repaired.riv` é criado ao lado da origem |
 | `riv_export_lottie` | Exporta uma animação de um `.riv` para JSON do Lottie. Recursos que não podem ser convertidos aparecem em `lost` e os aproximados em `approximated`. A comparação de pixels é informada como não verificada |
 | `riv_preflight` | Verifica quais runtimes podem executar um `.riv`. Detecta os recursos usados pelo arquivo e retorna `ok` / `warn` / `unsupported` / `unknown` para cada alvo (web, iOS, Android, Flutter, Unity, React Native). A tabela de compatibilidade cobre apenas combinações com fonte documentada; as demais ficam como `unknown`. Também tenta carregar o arquivo no runtime WASM oficial incluído |
@@ -255,7 +257,7 @@ Exemplos para um repositório clonado. Com a versão do npm, o exemplo fica no p
 
 ```bash
 npm run build      # vendor runtime assets + tsc
-npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RPC
+npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md` documenta o conhecimento obtido por engenharia reversa sobre o formato binário `.riv` usado pelo writer (typeKeys/propertyKeys resolvidos a partir das definições de tipo do `rive-runtime` oficial, incluídas em `vendor/rive-defs/defs.json`).
@@ -269,6 +271,10 @@ npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RP
 - `fill.feather`/`stroke.feather` (desfoque vetorial) são gravados corretamente no `.riv`, mas não são renderizados pelo pipeline de pré-visualização Canvas2D deste servidor; só o Rive Renderer com GPU oferece suporte
 - Scripting em Luau e o motor de Layout não são gerados (a especificação do runtime ainda está mudando)
 - A detecção por captura de tela (`riv_ui_detect`) é sensível a pequenas mudanças de pixel: um re-encode PNG sem perdas dá o mesmo resultado, mas um ruído de ±2 nos canais RGB reclassifica a maioria dos painéis vetoriais e pode quase triplicar a contagem de elementos. Todo preenchimento sólido é renderizado como teste contra a captura antes de ser entregue, então o que sobrevive foi medido e confere com a original. O custo é que a fidelidade vence a editabilidade em páginas com muitas fotos, onde a maioria dos elementos volta como recortes que só aparecem com fade. Veja [docs/ui-screenshot-to-prototype.md](docs/ui-screenshot-to-prototype.md) para os números medidos e o restante dos limites
+
+## Acesso a arquivos
+
+Todo caminho que uma ferramenta usa, para ler ou gravar, precisa resolver para dentro de uma pasta permitida. Por padrão, é o diretório de trabalho do servidor (a pasta pessoal do usuário, quando o servidor é iniciado com `/` como diretório de trabalho). Caminhos que saem dele por `..`, caminho absoluto ou link simbólico são recusados. Para permitir outras pastas, defina `RIVE_MCP_ROOTS` com uma lista separada por `:` (`;` no Windows), por exemplo `claude mcp add --scope user -e RIVE_MCP_ROOTS=/Users/me/designs rive -- npx -y rive-mcp-server`. Definir a variável substitui o padrão, então o diretório de trabalho precisa ser incluído se ainda for necessário.
 
 <a id="network-access"></a>
 ## Acesso à rede

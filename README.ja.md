@@ -3,7 +3,7 @@
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## v0.13で制作を始める
+## v0.14で制作を始める
 
 編集可能なベクターテンプレート61種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下はnpm公開版を使う手順です。
 
@@ -102,11 +102,12 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 
 | ツール | 機能 |
 |---|---|
-| `riv_quick_create` | カスタマイズしたテンプレートの生成・検証、プレビューまたは .riv 保存。 |
+| `riv_quick_create` | カスタマイズしたテンプレートの生成・検証、プレビューまたは .riv 保存。`batch` と `outDir` を渡すと、複数のテンプレートを 1 回で作って一覧画像を返す |
 | `riv_doctor` | Node・ブラウザ・WASM・ポート・実際の描画を診断。 |
 | `riv_list` | ディレクトリ配下の `.riv` を再帰検索（サイズ・フォーマット版） |
 | `riv_inspect` | アートボード / アニメーション（duration・fps・loop）/ State Machine と入力（型・初期値）の全メタデータ抽出。ViewModel/データバインディングを使うファイルでは、定義・インスタンス（解決済み値付き）・enum・converter・バインド先（対象オブジェクト/プロパティ/flags）を `dataBinding` フィールドとして併せて返す |
 | `riv_lint` | 静的診断: 壊れた参照、巨大な埋め込みアセット、到達不能な state、条件無しの自己遷移（無限ループの恐れ）、未使用input、トラック最終キーフレームで無効化されるeasing、**モーション品質ルール**（全区間linearの機械的な動き・瞬間移動・同時出現のstagger不足・片側だけのscale）を検出 |
+| `riv_perf` | ファイルをヘッドレスブラウザで再生し、fps・1 フレームあたりの JavaScript の時間・曲線数・描画回数と、毎フレーム作り直されている図形を報告。数値は手元のマシンでの目安 |
 | `riv_render_frame` | 任意時刻の1フレームを PNG レンダリング（インライン画像 + ファイル保存） |
 | `riv_render_gif` | アニメーションをプレビュー GIF に変換 |
 | `riv_render_apng` | アニメーションPNG（APNG）書き出し — 24bit色+アルファ透過（GitHub上でも再生される） |
@@ -114,7 +115,7 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 | `riv_render_sprites` | スプライトシート PNG + メタデータ JSON（ゲームエンジン向け） |
 | `riv_batch_render` | 複数ジョブ（単一ファイル or glob）を png/gif/apng/webm/sprites に一括レンダリング。ジョブごとにエラーを分離して所要時間つきレポートを返す。CI向け |
 | `riv_play_state_machine` | 入力の set / fire → advance → 状態遷移レポート（+任意でフレームキャプチャ）|
-| `riv_generate_code` | 実在の artboard / state machine / input 名を埋め込んだ統合コード生成（react / js / vue / svelte / flutter） |
+| `riv_generate_code` | 実在の artboard / state machine / input 名を埋め込んだ統合コード生成（react / js / vue / svelte / flutter）。`worker: true`（js のみ）で Web Worker 内の描画になり、重い絵でもページが固まらない |
 | `riv_create` | **JSONシーン仕様から .riv を生成**（エディタ不要）。シェイプ（rect/ellipse/polygon、**ベジェハンドル付き頂点で有機的な曲線も可**）、単色/グラデ塗り、ストローク、**PNG画像埋め込み**、**グループ階層（リグ）**、**メッシュ変形（頂点アニメーション）**、キーフレームアニメーション（イージング付き、**elastic系のバネ挙動対応**）、物理ベイク、パーティクル、State Machine（入力・状態・条件付き遷移・exit time）、**セマンティック・モーションプリセット**（`{"preset":"pop-in","target":"card"}` の1行がプロ調整済みキーフレーム群にサーバー側で展開。入場/退場/強調/常時ループ28種、`stagger`で時差出現）。**音声埋め込み**にも対応: WAV/MP3/FLAC を AudioAsset として埋め込み、タイムライン上の指定フレームまたは State 進入時に AudioEvent を発火（データは正しく書き込まれるが、GPU版Riveランタイムでのみ再生され、このサーバー自身のプレビューでは無音）。生成後に公式ランタイムで自動検証しプレビュー画像を返す |
 | `riv_design_tokens` | **設計前にデザイントークンを生成**: OKLCH色空間で調和させたパレット（WCAGコントラスト比付き）、グラデーションペア、Material Motion準拠のduration/easingロール、余白・角丸・文字スケール。シード色+ムードから決定論的に生成 |
 | `riv_import_svg` | **SVG → Riveベジェシェイプ変換**（Figma/Illustrator書き出し・アイコン・イラスト）: cubic頂点・複合パス（穴あき）・グラデーション・ストローク・入れ子transformを完全変換。AIが「プリミティブで描く」代わりに「プロが描いたベクターを構成する」ための素材パイプライン。`riv_create` の `imports` で配置 |
@@ -195,6 +196,7 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 - **アニメ**: キーフレーム（linear/hold/ease系 + **elastic-in/out/in-out**）、色アニメ、メッシュ頂点アニメ、物理ベイク（gravity/spring/pendulum/wind → Douglas-Peucker圧縮 + 自動イージング付与）、パーティクル（rain/snow/sparks/dust/confetti/bubbles）
 - **State Machine**: 複数SM・複数レイヤー、ブレンドステート(1D)、条件付き遷移（==,!=,<,>,<=,>=）、duration/exit time、**リスナー**（click/down/up/enter/exit/move → trigger発火・bool設定/トグル・number設定）、**イベント**（カスタム/OpenURL、state進入時発火）
 - **音声**: WAV/MP3/FLAC を AudioAsset として埋め込み、タイムライン上の指定フレームまたは State 進入時に AudioEvent を発火（データは正しく書き込まれるが、このサーバーのプレビューでは再生されない）
+- **風景を数行で**: `generators` で魚の群れ・周回・揺れる枝・触手・立ちのぼる泡を、継ぎ目のないループとして生成（`seed` で結果が決まる）。`"smooth": true` で点を通る曲線、`points` トラックで輪郭の変形、`dots` で数百の小さな点を 1 つの図形に。大きな仕様は `scenePath` で JSON ファイルから読める
 - **診断と修復**: `riv_preflight` は web / iOS / Android / Flutter / Unity / React Native ごとに、出典のある対応表で確認できる範囲だけを返し、残りは `unknown`。`riv_repair` は lint の指摘を 1 件ずつ直し、描画が変わる修正は実行しない。`riv_export_lottie` は失われた機能・近似した機能を一覧にする
 
 ### 対象外（理由）

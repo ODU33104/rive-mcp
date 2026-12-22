@@ -5,7 +5,7 @@
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## Start creating with v0.13
+## Start creating with v0.14
 
 Choose from 61 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
@@ -33,6 +33,7 @@ Rendering runs the **official Rive runtime** (`@rive-app/canvas-advanced` WASM) 
 ## Highlights
 
 - **Generate `.riv` from JSON** — shapes, gradients, embedded PNGs, text (including text on path), bones + skinning, IK, mesh deformation, keyframe animation with easing, multi-layer state machines, listeners, events, physics baking, particles, embedded audio (WAV/MP3/FLAC) fired from the timeline or a state machine
+- **Scenery from a few lines** — `generators` in the scene spec draw schools of fish, orbiting groups, swaying branches, tentacles and rising bubbles from a seed, as loops without a seam. `"smooth": true` draws a curve through the points you list, a `points` track morphs one outline into another, and `dots` puts hundreds of small dots into one shape
 - **Pro-quality by construction** — 28 semantic motion presets (`pop-in`, staggered `rise-in`, `breathing`, `stagger-in`, `parallax-drift`, `shimmer`, …) with professionally tuned amplitudes/easings, an OKLCH design-token generator (`riv_design_tokens`), motion-quality lint rules (robotic linear movement, teleports, missing stagger), and a one-call critique loop (`riv_critique`: frames + objective metrics + scoring checklist)
 - **Real vector art pipeline** — import SVG (Figma/Illustrator/Iconify, or npm SVG sets like `@twemoji/svg` when offline) as true bezier paths (`riv_import_svg`, `riv_asset_search`), decompile existing `.riv` files into editable specs **including gradients, blend modes and hand-tuned animation tracks** (`riv_decompile`), plus trim paths (draw-on), clipping masks, blend modes (`multiply` shadows, `screen` glows), follow-path motion, solos and detached bezier handles in the scene spec
 - **Losslessly edit existing `.riv`** — change any property, swap text, delete subtrees (references auto-remapped)
@@ -52,15 +53,16 @@ To keep your own scene as a template, pass it to `riv_quick_create` with `scene`
 
 To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
-## Tools (37)
+## Tools (38)
 
 | Tool | What it does |
 |---|---|
-| `riv_quick_create` | Generate and validate a customized template; preview or save .riv. |
+| `riv_quick_create` | Generate and validate a customized template; preview or save .riv. `batch` with `outDir` builds several templates in one call and returns one contact sheet |
 | `riv_doctor` | Diagnose Node, browser, WASM, ports and runtime rendering. |
 | `riv_list` | Recursively find `.riv` files (size, format version) |
 | `riv_inspect` | Full metadata: artboards, animations (duration/fps/loop), state machines and inputs, plus data-binding structure (ViewModel definitions, instances with resolved values, enums, converters, bind wiring) when the file uses it |
 | `riv_lint` | Static diagnostic: broken references, oversized embedded assets, unreachable state-machine states, unconditional self-transitions (infinite-loop risk), unused inputs, easing silently discarded on a track's last keyframe, **motion-quality rules** (all-linear "robotic" movement, teleporting objects, missing stagger, one-sided scale) |
+| `riv_perf` | Play a file in the headless browser and report fps, JavaScript time per frame, curves and draw calls, plus the shapes that are rebuilt on every frame. The numbers are estimates for your machine |
 | `riv_render_frame` | Render any moment to PNG (inline image + file) |
 | `riv_render_gif` | Turn an animation into a preview GIF |
 | `riv_render_apng` | Animated PNG export — 24-bit color + alpha transparency (plays on GitHub) |
@@ -68,8 +70,8 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_render_sprites` | Sprite-sheet PNG + JSON metadata (for game engines) |
 | `riv_batch_render` | Render a list of jobs — single files or globs — to png/gif/apng/webm/sprites in one call; per-job error isolation and a timing report, built for CI |
 | `riv_play_state_machine` | Set/fire inputs → advance → state-transition report (+ optional frame captures) |
-| `riv_generate_code` | Integration code with real artboard/SM/input names (React / JS / Vue / Svelte / Flutter) |
-| `riv_create` | **Build a `.riv` from a JSON scene spec** — validated with the official runtime, returns a preview. Supports bezier-handled vertices, elastic easing, gradients, physics baking, particles, and **semantic motion presets** (`{"preset":"pop-in","target":"card"}` expands server-side into professionally tuned keyframes — entrances/exits/emphasis/ambient loops, with `stagger` for groups). Also embeds audio (WAV/MP3/FLAC) fired from timeline frames or state-machine entry — the AudioAsset/AudioEvent are written correctly but only play back in a GPU-backed Rive runtime, not this server's own preview |
+| `riv_generate_code` | Integration code with real artboard/SM/input names (React / JS / Vue / Svelte / Flutter). `worker: true` (JS only) draws in a Web Worker, so heavy artwork does not block the page |
+| `riv_create` | **Build a `.riv` from a JSON scene spec** — validated with the official runtime, returns a preview. Supports bezier-handled vertices, elastic easing, gradients, physics baking, particles, and **semantic motion presets** (`{"preset":"pop-in","target":"card"}` expands server-side into professionally tuned keyframes — entrances/exits/emphasis/ambient loops, with `stagger` for groups). `generators`, `smooth` curves, `points` morphing and `dots` cover scenery without computing coordinates, and `scenePath` reads a large spec from a JSON file. Also embeds audio (WAV/MP3/FLAC) fired from timeline frames or state-machine entry — the AudioAsset/AudioEvent are written correctly but only play back in a GPU-backed Rive runtime, not this server's own preview |
 | `riv_design_tokens` | **Generate design tokens before designing**: OKLCH-harmonized palette (+WCAG contrast), gradient pairs, Material-Motion durations & easing roles, spacing/radius/type scales — deterministic from seed color + mood |
 | `riv_import_svg` | **SVG → Rive bezier shapes** (Figma/Illustrator exports, icons, illustrations): full cubic vertices, multi-contour paths, gradients, strokes, nested transforms — so the AI composes pro artwork instead of drawing with primitives. Fragments plug into riv_create via `imports` |
 | `riv_asset_search` | Search **Iconify's ~200k professionally designed icons** and import one directly as Rive shapes (needs network) |
@@ -77,7 +79,7 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_decompile` | **.riv → editable scene spec**: study or remix professional files (bezier paths, gradients, solos, trim paths, animations with named easings); unsupported types are counted, not silently dropped |
 | `riv_critique` | **One-call review bundle that makes motion visible to a VLM**: a filmstrip (frames left→right), an onion-skin overlay (motion trails), a motion report (net displacement vector per animated object), objective metrics (bezier ratio, palette flags, easing distribution) + lint findings + a fixed 7-axis scoring checklist incl. spatial/directional coherence (does each mover travel toward its artwork's front? is the perspective consistent?) |
 | `riv_edit` | Lossless editing of existing `.riv` files: set properties, swap named text, delete subtrees, **add/replace/remove keyframes** |
-| `riv_optimize` | Shrink a `.riv` without changing its visual output: remove unreferenced interpolators/events/empty tracks left over from prior edits, thin redundant keyframes on strictly-linear runs (Douglas-Peucker, easing-safe — cubic/hold segments are never touched), with a `dryRun` report of the plan |
+| `riv_optimize` | Shrink a `.riv` without changing its visual output: remove unreferenced interpolators/events/empty tracks left over from prior edits, thin redundant keyframes on strictly-linear runs (Douglas-Peucker, easing-safe — cubic/hold segments are never touched), with a `dryRun` report of the plan (`limit` sets how many entries it lists) |
 | `riv_repair` | Repair lint findings that can be fixed safely, one change at a time. Each candidate is compared pixel by pixel with the original, and a change that alters the rendering is skipped with the reason. Covers unused inputs, dead easing, broken references and unused interpolators. `dryRun` reports the plan without writing anything. Writes to `out`; without `out`, `<name>.repaired.riv` is created next to the source |
 | `riv_export_lottie` | Export one animation of a `.riv` to Lottie JSON. Features that cannot be converted are listed as `lost`, approximated ones as `approximated`. Pixel comparison is reported as unverified |
 | `riv_preflight` | Check which runtimes can run a `.riv`. Detects the features the file uses and returns `ok` / `warn` / `unsupported` / `unknown` for each target (web, iOS, Android, Flutter, Unity, React Native). The compatibility table covers only combinations with a documented source; everything else is `unknown`. Also tries loading the file in the bundled official WASM runtime |
@@ -274,7 +276,7 @@ Examples for a cloned repository. With the npm version, the sample is in the pac
 
 ```bash
 npm run build      # vendor runtime assets + tsc
-npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RPC
+npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md` documents the reverse-engineered knowledge of the `.riv` binary format used by the writer (typeKeys/propertyKeys resolved from the official `rive-runtime` type definitions vendored in `vendor/rive-defs/defs.json`).

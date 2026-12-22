@@ -5,7 +5,7 @@
 
 🌐 [English](./README.md) | [日本語](./README.ja.md) | **简体中文** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
-## 开始创作 v0.13
+## 开始创作 v0.14
 
 从61个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令使用已发布的npm包。
 
@@ -33,6 +33,7 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 ## 主要特性
 
 - **从 JSON 生成 `.riv`**：形状、渐变、内嵌 PNG、文字（包括沿路径排列的文字）、骨骼与蒙皮、IK（逆向运动学）、网格变形、带缓动的关键帧动画、多层状态机、监听器、事件、物理烘焙、粒子，以及可由时间轴或状态机触发的内嵌音频（WAV/MP3/FLAC）
+- **几行代码生成场景**：场景规格中的 `generators` 可以根据种子值绘制鱼群、环绕的群组、摇摆的树枝、触手和上升的气泡，并生成无接缝的循环动画。`"smooth": true` 会沿你列出的点绘制平滑曲线，`points` 轨道可把一个轮廓变形为另一个，`dots` 可在一个形状中放入数百个小点
 - **从结构上保证专业品质**：28 种语义化动效预设（`pop-in`、错峰的 `rise-in`、`breathing`、`stagger-in`、`parallax-drift`、`shimmer` 等），振幅与缓动经过专业调校；OKLCH 设计令牌生成器（`riv_design_tokens`）；动效质量 lint 规则（机械感的匀速运动、瞬移、缺少错峰）；以及一次调用即可完成的评审循环（`riv_critique`：帧图、客观指标与评分清单）
 - **真正的矢量美术管线**：可导入 SVG（来自 Figma、Illustrator、Iconify，或离线时来自 `@twemoji/svg` 等 npm SVG 素材包），并转换为真正的贝塞尔路径（`riv_import_svg`、`riv_asset_search`）；可将现有 `.riv` 文件反编译为可编辑的规格（**包括渐变、混合模式和手工调校的动画轨道**，`riv_decompile`）；场景规格中还支持修剪路径（描边绘制）、裁剪蒙版、混合模式（`multiply` 阴影、`screen` 光晕）、沿路径运动、solo，以及解耦的贝塞尔控制柄
 - **无损编辑现有 `.riv`**：可修改任意属性、替换文字、删除子树（引用会自动重新映射）
@@ -52,15 +53,16 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 
 如需把多个内置模板合并为一个 .riv 文件，请向 `riv_quick_create` 传入 `compose` 并指定 2 到 4 个模板。每一项可以单独设置自定义内容和可选的 `name`，每个模板都会成为同一个 .riv 中的独立画板。`compose` 不能与顶层自定义内容同时使用。在 Studio 图库中，收藏和预设可以导出为 `rive-mcp-gallery-settings.json` 并再次导入；无效的值和重复的键会被拒绝，已有的有效预设会保留，冲突会被报告。在 Animate 模式下选中关键帧后，左右方向键每次移动 1 帧，Shift 加左右方向键每次移动 10 帧。
 
-## 工具（37 个）
+## 工具（38 个）
 
 | 工具 | 功能 |
 |---|---|
-| `riv_quick_create` | 生成并验证自定义模板，预览或保存 .riv。 |
+| `riv_quick_create` | 生成并验证自定义模板，预览或保存 .riv。`batch` 与 `outDir` 可在一次调用中生成多个模板，并返回一张总览图 |
 | `riv_doctor` | 诊断Node、浏览器、WASM、端口及渲染。 |
 | `riv_list` | 递归查找 `.riv` 文件（大小、格式版本） |
 | `riv_inspect` | 完整元数据：画板、动画（时长 / fps / 循环）、状态机与输入；若文件使用了数据绑定，还会输出数据绑定结构（ViewModel 定义、含解析值的实例、枚举、转换器、绑定连线） |
 | `riv_lint` | 静态诊断：失效引用、过大的内嵌素材、无法到达的状态机状态、无条件自转换（有死循环风险）、未使用的输入、轨道最后一个关键帧上被静默丢弃的缓动，以及**动效质量规则**（全程线性的“机械感”运动、瞬移物体、缺少错峰、单边缩放） |
+| `riv_perf` | 在无头浏览器中播放文件，报告 fps、每帧 JavaScript 耗时、曲线与绘制调用次数，以及每帧都会重建的形状。数值是你的机器上的估算值 |
 | `riv_render_frame` | 将任意时刻渲染为 PNG（内联图片 + 文件） |
 | `riv_render_gif` | 将动画转换为预览用 GIF |
 | `riv_render_apng` | 导出动画 PNG：24 位色彩 + Alpha 透明（可在 GitHub 上播放） |
@@ -68,8 +70,8 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 | `riv_render_sprites` | 雪碧图 PNG + JSON 元数据（供游戏引擎使用） |
 | `riv_batch_render` | 一次调用，将一组任务（单个文件或通配符）渲染为 png/gif/apng/webm/sprites；每个任务的错误相互隔离，并附带耗时报告，专为 CI 设计 |
 | `riv_play_state_machine` | 设置 / 触发输入 → 推进 → 状态转换报告（可选附帧截图） |
-| `riv_generate_code` | 生成集成代码，使用真实的画板、SM、输入名称（React / JS / Vue / Svelte / Flutter） |
-| `riv_create` | **根据 JSON 场景规格生成 `.riv`**：由官方运行时校验，并返回预览。支持带贝塞尔控制柄的顶点、弹性缓动、渐变、物理烘焙、粒子，以及**语义化动效预设**（`{"preset":"pop-in","target":"card"}` 会在服务端展开为经过专业调校的关键帧，包括入场、出场、强调与环境循环动画，群组可使用 `stagger` 错峰）。还可以内嵌音频（WAV/MP3/FLAC），由时间轴帧或状态机进入时触发。AudioAsset 和 AudioEvent 会被正确写入，但只能在基于 GPU 的 Rive 运行时中播放，本服务器自带的预览不会播放 |
+| `riv_generate_code` | 生成集成代码，使用真实的画板、SM、输入名称（React / JS / Vue / Svelte / Flutter）。`worker: true`（仅 JS）在 Web Worker 中绘制，因此大型画面不会阻塞页面 |
+| `riv_create` | **根据 JSON 场景规格生成 `.riv`**：由官方运行时校验，并返回预览。支持带贝塞尔控制柄的顶点、弹性缓动、渐变、物理烘焙、粒子，以及**语义化动效预设**（`{"preset":"pop-in","target":"card"}` 会在服务端展开为经过专业调校的关键帧，包括入场、出场、强调与环境循环动画，群组可使用 `stagger` 错峰）。`generators`、`smooth` 曲线、`points` 变形和 `dots` 可在不手动计算坐标的情况下生成场景装饰，`scenePath` 可从 JSON 文件读取大型规格。还可以内嵌音频（WAV/MP3/FLAC），由时间轴帧或状态机进入时触发。AudioAsset 和 AudioEvent 会被正确写入，但只能在基于 GPU 的 Rive 运行时中播放，本服务器自带的预览不会播放 |
 | `riv_design_tokens` | **在设计前生成设计令牌**：经 OKLCH 协调的调色板（附 WCAG 对比度）、渐变配对、Material Motion 的时长与缓动角色、间距/圆角/字号等级，由种子色与情绪基调决定，结果确定、可复现 |
 | `riv_import_svg` | **SVG 转为 Rive 贝塞尔形状**（Figma / Illustrator 导出的文件、图标、插画）：完整的三次顶点、多轮廓路径、渐变、描边、嵌套变换。这样 AI 可以组合出专业的美术作品，而不是只用基本图形拼凑。生成的片段可通过 `imports` 接入 riv_create |
 | `riv_asset_search` | 搜索 **Iconify 约 20 万个专业设计的图标**，并直接导入为 Rive 形状（需要联网） |
@@ -77,7 +79,7 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 | `riv_decompile` | **.riv 转为可编辑的场景规格**：用于研究或改编专业文件（贝塞尔路径、渐变、solo、修剪路径、带命名缓动的动画）；不支持的类型会被计数，不会静默丢弃 |
 | `riv_critique` | **一次调用即可获得的评审包，让视觉语言模型（VLM）看到运动过程**：胶片条（帧由左到右）、洋葱皮叠加（运动拖尾）、运动报告（每个动画对象的净位移向量）、客观指标（贝塞尔比例、调色板标记、缓动分布）+ lint 结果 + 固定的 7 项评分清单，其中包括空间与方向一致性（每个运动对象是否朝向其美术素材的正面移动？透视是否一致？） |
 | `riv_edit` | 无损编辑现有 `.riv` 文件：设置属性、替换命名文本、删除子树，**增加 / 替换 / 删除关键帧** |
-| `riv_optimize` | 在不改变视觉输出的前提下缩小 `.riv`：删除之前编辑留下的未被引用的插值器、事件和空轨道，对严格线性段上的冗余关键帧进行抽稀（Douglas-Peucker 算法，保证缓动安全：三次段与 hold 段绝不改动），并可通过 `dryRun` 输出计划报告 |
+| `riv_optimize` | 在不改变视觉输出的前提下缩小 `.riv`：删除之前编辑留下的未被引用的插值器、事件和空轨道，对严格线性段上的冗余关键帧进行抽稀（Douglas-Peucker 算法，保证缓动安全：三次段与 hold 段绝不改动），并可通过 `dryRun` 输出计划报告（`limit` 设定列出的条目数） |
 | `riv_repair` | 逐项修复可以安全修复的 lint 问题，每次只改一处。每个候选项都会与原文件逐像素比较，若会改变渲染结果则跳过并说明原因。涵盖未使用的输入、失效的缓动、断开的引用和未使用的插值器。`dryRun` 只输出计划，不写入任何内容。写入 `out`；未指定 `out` 时在源文件旁生成 `<名称>.repaired.riv` |
 | `riv_export_lottie` | 将 `.riv` 中的一个动画导出为 Lottie JSON。无法转换的功能列在 `lost` 中，近似处理的功能列在 `approximated` 中。像素比对结果标记为未验证 |
 | `riv_preflight` | 检查 `.riv` 能否在各目标运行时中运行。检测文件使用的功能，并为每个目标（web、iOS、Android、Flutter、Unity、React Native）返回 `ok` / `warn` / `unsupported` / `unknown`。兼容性表只覆盖有明确来源依据的组合，其余结果为 `unknown`。同时尝试用随附的官方 WASM 运行时加载该文件 |
@@ -255,7 +257,7 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 
 ```bash
 npm run build      # vendor runtime assets + tsc
-npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RPC
+npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md` 记录了写入器所用 `.riv` 二进制格式的逆向工程成果（typeKeys/propertyKeys 取自随附于 `vendor/rive-defs/defs.json` 的官方 `rive-runtime` 类型定义）。
@@ -269,6 +271,10 @@ npm run test:e2e   # spawns the real server, exercises all 35 tools over JSON-RP
 - `fill.feather`/`stroke.feather`（矢量模糊）能正确写入 `.riv`，但本服务器的 Canvas2D 预览管线不渲染它，只有 GPU 版 Rive Renderer 支持
 - 不生成 Luau 脚本和布局引擎内容（运行时规格仍在变动）
 - 截图检测（`riv_ui_detect`）对细微的像素变化很敏感：无损 PNG 重新编码的结果完全相同，但 ±2 的 RGB 噪声就会使大部分矢量面板被重新分类，元素数量可能增加到近三倍。每个纯色填充在输出前都会与截图进行测试渲染，因此保留下来的部分都经过实测、与原图一致。代价是在以照片为主的页面上，保真度优先于可编辑性，大多数元素最终只能以只会淡入的切片形式返回。实测数据及其余局限，请参见 [docs/ui-screenshot-to-prototype.md](docs/ui-screenshot-to-prototype.md)
+
+## 文件访问
+
+工具读取或写入的每个路径都必须位于允许的文件夹内。默认是服务器的工作目录（以 `/` 作为工作目录启动服务器时，为你的主文件夹）。通过 `..`、绝对路径或符号链接离开该目录的路径会被拒绝。要允许其他文件夹，请把 `RIVE_MCP_ROOTS` 设为以 `:` 分隔的列表（Windows 上为 `;`），例如 `claude mcp add --scope user -e RIVE_MCP_ROOTS=/Users/me/designs rive -- npx -y rive-mcp-server`。设置该变量会替换默认值，因此如果仍需要工作目录，请一并加入。
 
 <a id="network-access"></a>
 ## 网络访问
