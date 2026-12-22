@@ -61,6 +61,20 @@ await check("a sampled smooth path keyed linearly is not robotic", () => {
   const bytes = make({ shapes: [rect("m", 100)], animations: [{ name: "swim", duration: 120, tracks: [{ target: "m", property: "x", keyframes }] }] });
   assert.ok(!lintRiv(bytes).some((f) => f.rule === "motion-robotic"));
 });
+const robotic = (duration, points, loop) => lintRiv(make({ shapes: [rect("m", 100)], animations: [{ name: "a", duration, ...(loop ? { loop } : {}), tracks: ["x", "y"].map((property) => ({ target: "m", property, keyframes: points.map(([frame, value]) => ({ frame, value, easing: "linear" })) })) }] })).some((f) => f.rule === "motion-robotic");
+await check("linear back-and-forth is robotic with 3 keys and with many", () => {
+  assert.ok(robotic(60, [[0, 100], [30, 200], [60, 100]]));
+  assert.ok(robotic(120, [[0, 100], [20, 200], [40, 100], [60, 200], [80, 100], [100, 200], [120, 100]]));
+});
+await check("linear moves separated by stops are robotic", () => {
+  assert.ok(robotic(120, [[0, 100], [20, 200], [60, 200], [80, 100], [120, 100]]));
+});
+await check("constant speed split over several keys is not robotic", () => {
+  assert.ok(!robotic(120, [[0, 0], [30, 50], [60, 100], [90, 150], [120, 200]], "oneShot"));
+});
+await check("a curve thinned to uneven keys is not robotic", () => {
+  assert.ok(!robotic(150, [[0, 109.6], [24, 105.4], [36, 104.5], [42, 104.6], [54, 105.7], [84, 111.1], [96, 112.5], [108, 113.2], [126, 112.7], [150, 109.6]]));
+});
 await check("findings are grouped with a count and scene names", () => {
   const names = ["lamp", "door", "roof", "wall", "path", "gate", "tree"];
   const bytes = make({

@@ -112,14 +112,25 @@ interface MotionAnim {
   tracks: MotionTrack[];
 }
 
-/** 一定間隔で打った曲線の標本（速度がなだらかに変わる）かどうか。linear でも機械的には見えない */
-function isSampledPath(keys: MotionTrack["keys"]): boolean {
-  if (keys.length < 6) return false;
+/**
+ * linear の動きが機械的に見えるトラックか。見えるのは、キーの継ぎ目で速度が跳ぶとき。
+ * 跳びを最大速度との比で測ると、直線の折り返しは 2、停止と発進は 1。等速は 0 で、
+ * 曲線を刻んだキー（最適化で間引いたものを含む）は実例で 9 割以上の継ぎ目が 1 未満だった。
+ * 一瞬の折り返しや出現位置への戻りは曲線の中にも混じるので、区間の半分以上が跳びに接するときだけとする。
+ * キーが 3 個以下では曲線の近似とみなせないので、常に true。
+ */
+function isMechanical(keys: MotionTrack["keys"], loops: boolean): boolean {
+  if (keys.length <= 3) return true;
   const v = keys.slice(1).map((k, n) => (k.value - keys[n].value) / Math.max(1, k.frame - keys[n].frame));
   const max = Math.max(...v.map(Math.abs));
   if (max === 0) return false;
-  const smooth = v.slice(1).filter((x, n) => Math.abs(x - v[n]) <= max * 0.5).length;
-  return smooth >= (v.length - 1) * 0.8;
+  const touched = new Set<number>();
+  // ループでは終端と始端も 1 つの継ぎ目になる
+  for (let n = loops ? 0 : 1; n < v.length; n++) {
+    const p = (n + v.length - 1) % v.length;
+    if (Math.abs(v[n] - v[p]) >= max * 0.99) { touched.add(p); touched.add(n); }
+  }
+  return touched.size * 2 >= v.length;
 }
 
 export function lintMotion(objects: RivObject[], findings: LintFinding[], scene: SceneArtboard[] = readScene(objects)): void {
@@ -169,7 +180,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
 
   const maxDim = Math.max(abW, abH);
   for (const a of anims) {
-    let linearMoves = 0;
+    let linearTotal = 0, linearMoves = 0;
     let easedMoves = 0;
     const opacityRises = new Map<number, number>(); // 初出現フレーム → 件数
     const scaleTracks = new Map<number, Set<string>>();
@@ -187,7 +198,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
         keys.every((kf, n) => n === 0 || kf.value >= keys[n - 1].value) ||
         keys.every((kf, n) => n === 0 || kf.value <= keys[n - 1].value));
       const isLoopScroll = a.loop !== 0 && monotonic && (t.prop === "x" || t.prop === "y" || t.prop === "rotation");
-      const exemptLinear = isJitter || isLoopScroll || isSampledPath(keys);
+      const exemptLinear = isJitter || isLoopScroll || !isMechanical(keys, a.loop === 1);
       for (let n = 1; n < keys.length; n++) {
         const prev = keys[n - 1], cur = keys[n];
         const delta = Math.abs(cur.value - prev.value);
@@ -195,7 +206,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
         // 区間 prev→cur の補間は prev(出発側キーフレーム)の interpolationType に格納される
         const segInterp = prev.interp;
         if (TRANSFORM_PROPS.has(t.prop) && delta > minDelta && df > 0) {
-          if (segInterp === 1) { if (!exemptLinear) linearMoves++; }
+          if (segInterp === 1) { linearTotal++; if (!exemptLinear) linearMoves++; }
           else if (segInterp >= 2) easedMoves++;
           // 瞬間移動: アートボードの4割超を5フレーム(60fps換算~80ms)未満で移動
           if ((t.prop === "x" || t.prop === "y") && delta > maxDim * 0.4 && df < a.fps * 0.09 && segInterp !== 0) {
@@ -230,12 +241,13 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
       }
     }
 
-    if (linearMoves >= 4 && easedMoves === 0) {
+    // 曲線を刻んだ大量のトラックに数本だけ混じる直線は、全体の印象を機械的にしない
+    if (linearMoves >= 4 && linearMoves * 10 >= linearTotal && easedMoves === 0) {
       findings.push({
         severity: "warning",
         rule: "motion-robotic",
         target: a.name,
-        message: `animation "${a.name}": トランスフォーム系の動き${linearMoves}区間が全てlinearです。機械的に見えます — 入場はemphasized-decel/ease-out、退場はemphasized-accel/ease-in、往復はease-in-outを使ってください`,
+        message: `animation "${a.name}": トランスフォーム系の動き${linearMoves}区間がlinearで、速度が急に切り替わります。機械的に見えます — 入場はemphasized-decel/ease-out、退場はemphasized-accel/ease-in、往復はease-in-outを使ってください`,
       });
     }
     for (const [frame, count] of opacityRises) {
