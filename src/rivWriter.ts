@@ -9,7 +9,7 @@
 //   - 遷移は直前の state、条件は直前の遷移、FireEvent は直前の state に帰属
 //   - アセット(Image/Font)は Backboard 直後、assetId/fontAssetId = ファイル内アセット出現順
 import { loadDefs, fieldTypeOf, encodeVaruintList, type Defs } from "./rivBinary.js";
-import { expandHlapi } from "./hlapi.js";
+import { expandScene } from "./sceneExpand.js";
 import { subsetTtf } from "./fontSubset.js";
 
 // ---- defs 解決ヘルパ -----------------------------------------------------
@@ -2034,8 +2034,8 @@ function normalizeSMs(sm: StateMachineSpec | StateMachineSpec[] | undefined): St
 }
 
 export function createRiv(spec: SceneSpec): { bytes: Uint8Array; warnings: string[] } {
-  // HLAPI（bake/particles）を先に展開
-  expandHlapi(spec);
+  // 便利な書き方（presets/bake/particles/smooth など）を先に展開
+  expandScene(spec);
   const { objects, warnings } = buildScene(spec);
   return { bytes: writeRiv(objects), warnings };
 }
