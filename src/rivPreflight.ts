@@ -219,8 +219,8 @@ export async function preflightRiv(
       : warning ? "warn" : "ok";
     return { target, version, baseline, verdict, issues };
   });
-  // 読み込み確認は状態機械を組み立てないので、壊れた参照は静的に調べる
-  const broken = lintRiv(bytes).filter((f) => f.rule === "broken-reference" || f.rule === "wrong-reference-type" || f.rule === "invalid-parent-order");
+  // 読み込み確認は状態機械を組み立てないので、壊れた参照は静的に調べる（親の前後関係は公式ファイルにも当たるので含めない）
+  const broken = lintRiv(bytes).filter((f) => f.rule === "broken-reference" || f.rule === "wrong-reference-type");
   if (broken.length) {
     for (const item of targets) {
       item.verdict = "unsupported";
