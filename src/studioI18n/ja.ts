@@ -28,7 +28,7 @@ export const dict: Record<string, string> = {
   tlUnitFrames: 'フレーム', tlUnitSeconds: '秒',
   tlCurrent: '現在', tlDuration: '長さ', tlSpeed: '再生速度', tlSnap: 'キーのスナップ',
   tlToStart: '先頭へ', tlPrevKey: '前のキーへ', tlNextKey: '次のキーへ',
-  ipRotation: '回転', ipOpacity: '不透明度', ipCornerRadius: '角丸', ipWidth: '幅', ipHeight: '高さ', ipScaleX: '横スケール', ipScaleY: '縦スケール', ipStroke: '線', ipThickness: '線の太さ', ipContent: '内容', ipFontSize: '文字サイズ', ipColor: '色', ipBackground: '背景色', ipLength: '長さ', ipAmplitude: '振幅', ipPeriod: '周期', ipValue: '値', ipStopPos: '色の位置（0〜1）', ipGradLinear: '線形グラデーション', ipGradRadial: '円形グラデーション', drivenBy: 'アニメが動かしています: ', drivenNote: '● の欄はアニメが動かしています。ここで変えても再生中は上書きされるので、キーの値を直してください。', drivenFix: 'キーを直す',
+  ipRotation: '回転', ipOpacity: '不透明度', ipCornerRadius: '角丸', ipWidth: '幅', ipHeight: '高さ', ipScaleX: '横スケール', ipScaleY: '縦スケール', ipStroke: '線', ipThickness: '線の太さ', ipContent: '内容', ipFontSize: '文字サイズ', ipColor: '色', ipBackground: '背景色', ipLength: '長さ', ipAmplitude: '振幅', ipPeriod: '周期', ipValue: '値', ipStopPos: '色の位置（0〜1）', ipNoFill: '塗りなし', ipAddFill: '塗りを追加', ipGradLinear: '線形グラデーション', ipGradRadial: '円形グラデーション', drivenBy: 'アニメが動かしています: ', drivenNote: '● の欄はアニメが動かしています。ここで変えても再生中は上書きされるので、キーの値を直してください。', drivenFix: 'キーを直す',
   ipPosition: '位置', ipSize: 'サイズ', ipScale: 'スケール', ipTransform: 'トランスフォーム', ipFill: '塗り', ipText: 'テキスト', ipEasing: 'イージング',
   hGraph: 'SM グラフ', graphHint: 'ノードをドラッグして配置（自動保存）。エッジ/ノードをクリックすると下に詳細が出ます。',
   graphReset: 'レイアウトをリセット',

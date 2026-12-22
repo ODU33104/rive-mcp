@@ -93,7 +93,17 @@ const PNG_2x2 = makePng(2, 2, [0, 255, 0, 255]);
 
 const scratch = mkdtempSync(join(tmpdir(), "rive-mcp-studio-test-"));
 const workRiv = join(scratch, "e2e-image.riv");
-writeFileSync(workRiv, readFileSync(join(root, "samples", "e2e-image.riv")));
+// 埋め込み画像とメッシュを持つ .riv をここで作る（他の試験の出力に頼らない）
+const imageSpec = {
+  artboard: { width: 100, height: 100 },
+  groups: [{ id: "rig", x: 50, y: 50 }],
+  images: [{ id: "img", bytes: new Uint8Array(PNG_1x1), x: 0, y: 0, scale: 40, parent: "rig", mesh: { columns: 2, rows: 2 } }],
+  animations: [{ name: "wiggle", duration: 30, loop: "loop", tracks: [
+    { target: "rig", property: "y", keyframes: [{ frame: 0, value: 50 }, { frame: 30, value: 40 }] },
+    { target: "img#v0_1", property: "x", keyframes: [{ frame: 0, value: 0 }, { frame: 30, value: 10 }] },
+  ] }],
+};
+writeFileSync(workRiv, createRiv(imageSpec).bytes);
 const origBytes = readFileSync(workRiv);
 const origDump = readRiv(new Uint8Array(origBytes), { tolerant: true });
 
@@ -242,7 +252,31 @@ try {
   }
 
   const kfWork = join(scratch, "e2e-keyframes.riv");
-  writeFileSync(kfWork, readFileSync(join(root, "samples", "e2e-keyframes.riv")));
+  // dot の y（3 キー）を含む 4 トラックのアニメと SM を持つ .riv
+  writeFileSync(kfWork, createRiv({
+    artboard: { name: "Gen", width: 300, height: 200 },
+    backgroundColor: "#222244",
+    shapes: [
+      { id: "sq", type: "rect", x: 80, y: 100, width: 60, height: 60, cornerRadius: 8, fill: { color: "#e94560" } },
+      { id: "dot", type: "ellipse", x: 220, y: 100, width: 50, height: 50, fill: { gradient: { stops: [{ color: "#00d9ff" }, { color: "#0066ff" }] } } },
+      { id: "tri", type: "polygon", x: 150, y: 60, points: [{ x: 0, y: -25 }, { x: 22, y: 13 }, { x: -22, y: 13 }], fill: { color: "#ffd700" } },
+    ],
+    animations: [
+      { name: "wobble", duration: 60, loop: "loop", tracks: [
+        { target: "sq", property: "rotation", keyframes: [{ frame: 0, value: 0 }, { frame: 60, value: 360 }] },
+        { target: "dot", property: "scaleX", keyframes: [{ frame: 0, value: 1 }, { frame: 30, value: 1.5, easing: "ease-in-out" }, { frame: 60, value: 1 }] },
+        { target: "sq", property: "fillColor", keyframes: [{ frame: 0, color: "#e94560" }, { frame: 60, color: "#45e960" }] },
+        { target: "dot", property: "y", keyframes: [{ frame: 0, value: 100 }, { frame: 30, value: 20 }, { frame: 60, value: 100, easing: "ease-out" }] },
+      ] },
+      { name: "still", duration: 10, loop: "oneShot", tracks: [] },
+    ],
+    stateMachine: {
+      name: "Flow",
+      inputs: [{ name: "active", type: "bool" }],
+      states: [{ name: "idle", animation: "still" }, { name: "moving", animation: "wobble" }],
+      transitions: [{ from: "entry", to: "idle" }, { from: "idle", to: "moving", condition: { input: "active" } }],
+    },
+  }).bytes);
   const PORT3 = PORT + 2;
   const handle3 = startStudio({ rivPath: kfWork, port: PORT3 });
   async function api3(path, opts) {

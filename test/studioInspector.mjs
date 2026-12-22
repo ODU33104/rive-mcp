@@ -16,6 +16,7 @@ const scene = {
     { id: "sky", type: "rect", x: 100, y: 40, width: 120, height: 40,
       fill: { gradient: { type: "linear", stops: [{ color: "#ff0000", position: 0 }, { color: "#800000ff", position: 1 }] } } },
     { id: "orb", type: "ellipse", parent: "grp", x: 20, y: 150, width: 30, height: 30, fill: { color: "#00ff00" } },
+    { id: "ring", type: "ellipse", x: 200, y: 110, width: 30, height: 30, stroke: { color: "#0000ff", thickness: 3 } },
   ],
   animations: [{ name: "intro", duration: 60, loop: "oneShot", tracks: [
     { target: "orb", property: "x", keyframes: [{ frame: 0, value: 20 }, { frame: 60, value: 180 }] },
@@ -166,6 +167,15 @@ try {
     await page.evaluate(() => { sel = null; renderInspector(); });
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.2);
     assert.equal(await page.evaluate(() => sel && sel.obj.id), "sky");
+  });
+  await check("selecting a stroke-only shape does not add a fill", async () => {
+    const before = await page.evaluate(() => JSON.stringify(sceneSpec));
+    await page.evaluate(() => selectScene("shape", abSpec().shapes.find((o) => o.id === "ring")));
+    assert.equal(await page.evaluate(() => JSON.stringify(sceneSpec)), before);
+    assert.equal(await page.locator("button.addFill").count(), 1);
+    await page.screenshot({ path: `${OUT}/no-fill.png` });
+    await reloaded(() => page.evaluate(() => document.querySelector("button.addFill").click()));
+    assert.equal(saved().shapes.find((o) => o.id === "ring").fill.color, "#ffffff");
   });
   await check("a large scene can still be rebuilt from the screen", async () => {
     // 整形すると本文の上限（16MB）を超え、詰めれば収まる大きさ
