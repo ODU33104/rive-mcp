@@ -28,7 +28,7 @@ export const dict: Record<string, string> = {
   tlUnitFrames: '帧', tlUnitSeconds: '秒',
   tlCurrent: '当前', tlDuration: '时长', tlSpeed: '播放速度', tlSnap: '吸附关键帧',
   tlToStart: '跳到开头', tlPrevKey: '上一个关键帧', tlNextKey: '下一个关键帧',
-  ipRotation: '旋转', ipOpacity: '不透明度', ipCornerRadius: '圆角', ipWidth: '宽度', ipHeight: '高度', ipScaleX: '横向缩放', ipScaleY: '纵向缩放', ipStroke: '描边', ipThickness: '描边粗细', ipContent: '内容', ipFontSize: '字号', ipColor: '颜色', ipBackground: '背景色', ipLength: '长度', ipAmplitude: '振幅', ipPeriod: '周期', ipValue: '值', ipStopPos: '色标位置（0 到 1）', ipGradLinear: '线性渐变', ipGradRadial: '径向渐变', drivenBy: '由动画驱动：', drivenNote: '带 ● 的字段由动画驱动。在此修改会在播放时被覆盖，请修改关键帧的值。', drivenFix: '修改关键帧',
+  ipRotation: '旋转', ipOpacity: '不透明度', ipCornerRadius: '圆角', ipWidth: '宽度', ipHeight: '高度', ipScaleX: '横向缩放', ipScaleY: '纵向缩放', ipStroke: '描边', ipThickness: '描边粗细', ipContent: '内容', ipFontSize: '字号', ipColor: '颜色', ipBackground: '背景色', ipLength: '长度', ipAmplitude: '振幅', ipPeriod: '周期', ipValue: '值', ipStopPos: '色标位置（0 到 1）', ipNoFill: '无填充', ipAddFill: '添加填充', ipGradLinear: '线性渐变', ipGradRadial: '径向渐变', drivenBy: '由动画驱动：', drivenNote: '带 ● 的字段由动画驱动。在此修改会在播放时被覆盖，请修改关键帧的值。', drivenFix: '修改关键帧',
   ipPosition: '位置', ipSize: '尺寸', ipScale: '缩放', ipTransform: '变换', ipFill: '填充', ipText: '文字', ipEasing: '缓动',
   hGraph: 'SM 图', graphHint: '拖动节点可调整布局（自动保存）。点击节点或连线可在下方查看详情。',
   graphReset: '重置布局',

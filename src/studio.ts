@@ -3500,13 +3500,16 @@ function renderInspector() {
       if (o.type === 'rect') N('cornerRadius', 'cornerRadius');
       N('opacity', 'opacity', 0.05, 1);
       inspSection(box, t('ipFill'));
-      if (o.fill?.color !== undefined || !o.fill?.gradient) {
-        if (!o.fill) o.fill = { color: '#ffffff' };
-        if (o.fill.color !== undefined) {
-          const cf = colorField(() => o.fill.color, (v) => { o.fill.color = v; scheduleRebuild(); });
-          cf._key = { target: o.id, prop: 'fillColor', read: () => o.fill.color };
-          box.appendChild(propRow('fill', cf));
-        }
+      // 選んだだけでは定義を変えない。塗りの無い図形は、ボタンを押したときだけ塗りを足す
+      if (!o.fill) {
+        const none = document.createElement('div'); none.className = 'hint'; none.textContent = t('ipNoFill');
+        const add = document.createElement('button'); add.className = 'mini addFill'; add.textContent = t('ipAddFill');
+        add.onclick = () => { pushHistory(); o.fill = { color: '#ffffff' }; scheduleRebuild(); renderInspector(); };
+        box.append(none, add);
+      } else if (o.fill.color !== undefined) {
+        const cf = colorField(() => o.fill.color, (v) => { o.fill.color = v; scheduleRebuild(); });
+        cf._key = { target: o.id, prop: 'fillColor', read: () => o.fill.color };
+        box.appendChild(propRow('fill', cf));
       }
       if (o.fill?.gradient) gradientRows(box, o.fill.gradient);
       if (o.stroke) {
