@@ -7,6 +7,8 @@
 
 **Website: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 Alles, was sich dort bewegt, ist eine mit rive-mcp erstellte `.riv`-Datei. Sie können den Wal direkt auf der Seite im Studio öffnen und bearbeiten, ohne etwas zu installieren.
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="Die Website von rive-mcp: Ein mit rive-mcp erstellter Wal schwimmt durch ein Riff"></a></p>

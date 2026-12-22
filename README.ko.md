@@ -7,6 +7,8 @@
 
 **웹사이트: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 페이지에서 움직이는 것은 모두 rive-mcp로 만든 `.riv` 파일입니다. 설치하지 않고도 페이지 안의 Studio에서 고래를 열어 직접 편집해 볼 수 있습니다.
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="rive-mcp 웹사이트: rive-mcp로 만든 고래가 산호초를 헤엄치는 모습"></a></p>

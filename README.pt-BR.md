@@ -7,6 +7,8 @@
 
 **Site: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 Tudo o que se move na página é um arquivo `.riv` feito com rive-mcp. Dá para abrir a baleia no Studio ali mesmo e editá-la sem instalar nada.
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="O site do rive-mcp: uma baleia feita com rive-mcp nada por um recife"></a></p>

@@ -7,6 +7,8 @@
 
 **Sitio web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 Todo lo que se mueve allí es un archivo `.riv` hecho con rive-mcp. Puedes abrir la ballena en Studio dentro de la propia página y editarla sin instalar nada.
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="El sitio de rive-mcp: una ballena hecha con rive-mcp nada por un arrecife"></a></p>

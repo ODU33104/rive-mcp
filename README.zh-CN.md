@@ -7,6 +7,8 @@
 
 **官网: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 页面上会动的内容都是用 rive-mcp 制作的 `.riv` 文件。无需安装，就能在页面里用 Studio 打开这头鲸并动手修改。
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="rive-mcp 官网：用 rive-mcp 制作的鲸在珊瑚礁中游动"></a></p>

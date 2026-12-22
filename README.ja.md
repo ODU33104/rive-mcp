@@ -5,6 +5,8 @@
 
 **公式サイト: [rive-mcp.pages.dev](https://rive-mcp.pages.dev/ja/)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 ページの中で動くものは、すべて rive-mcp で作った `.riv` です。鯨を Studio で開いて、インストールせずにその場で編集できます。
 
 <p align="center"><a href="https://rive-mcp.pages.dev/ja/"><img src="docs/media/ocean-hero.gif" width="640" alt="rive-mcp のサイト。rive-mcp で作った鯨がサンゴ礁を泳ぐ"></a></p>

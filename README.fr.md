@@ -7,6 +7,8 @@
 
 **Site web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
 
+[![rive-mcp on Glama](https://glama.ai/mcp/servers/ODU33104/rive-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ODU33104/rive-mcp)
+
 Tout ce qui bouge sur la page est un fichier `.riv` créé avec rive-mcp. Vous pouvez y ouvrir la baleine dans Studio et la modifier, sans rien installer.
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="Le site de rive-mcp : une baleine créée avec rive-mcp nage dans un récif"></a></p>
