@@ -42,7 +42,9 @@ export async function createValidated(host:Pick<RiveHost,"inspect"|"renderFrames
   const errors=metrics.lint.filter(f=>f.severity==="error");
   const warnings=metrics.lint.filter(f=>f.severity==="warning");
   if(errors.length) throw new Error("Structural validation failed: "+errors.map(f=>f.rule).join(", "));
-  if(options.strict && (warnings.length || built.warnings.length)) throw new Error("Strict quality warnings: "+[...warnings.map(f=>f.rule),...built.warnings].join(", "));
+  // preview-unsupported はこのプレビューの限界で、ファイルの品質ではないので strict でも通す
+  const blocking=warnings.filter(f=>f.rule!=="preview-unsupported");
+  if(options.strict && (blocking.length || built.warnings.length)) throw new Error("Strict quality warnings: "+[...blocking.map(f=>f.rule),...built.warnings].join(", "));
   const info=await host.inspect(bytes);
   const ab=info.artboards[0];
   if(!ab || !(ab.width>0 && ab.height>0)) throw new Error("Runtime returned no valid artboard");

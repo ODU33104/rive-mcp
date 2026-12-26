@@ -45,7 +45,7 @@ export interface OptimizeReport {
   dryRun: boolean;
 }
 
-const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint", "KeyFrameCallback"]);
+const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint", "KeyFrameCallback", "KeyFrameInt"]);
 const INTERPOLATOR_TYPES = new Set(["CubicEaseInterpolator", "ElasticInterpolator"]);
 const EVENT_TYPES = new Set(["Event", "OpenUrlEvent"]);
 

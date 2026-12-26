@@ -16,6 +16,7 @@ import { encodeGif } from "./gif.js";
 import { encodeApng } from "./apng.js";
 import { generateCode, type Framework } from "./codegen.js";
 import { readRiv } from "./rivBinary.js";
+import { previewGaps } from "./featureSupport.js";
 import { decodeDataBinding } from "./dataBinding.js";
 import { lintRiv, groupFindings } from "./rivLint.js";
 import { preflightRiv, preflightTargets, preflightVersions } from "./rivPreflight.js";
@@ -114,6 +115,35 @@ function wrap<A extends unknown[]>(fn: (...args: A) => Promise<ToolResult>) {
     } catch (e) {
       return err(e instanceof Error ? e.message : String(e));
     }
+  };
+}
+
+// .riv を受け取る引数名。名前が .riv で終わるアートボード等を拾わないよう、値の形では決めない
+const RIV_ARGS = ["path", "pathA", "pathB", "outPath", "out"];
+
+// 描画系は、入力ファイルにプレビューで描けない機能があれば結果に一言添える（黙って違う絵を返さない）
+function addPreviewNote(result: ToolResult, paths: string[]): ToolResult {
+  const gaps = new Set<string>();
+  for (const path of new Set(paths)) {
+    try {
+      for (const gap of previewGaps(readRiv(loadRiv(path).bytes, { tolerant: true }).objects)) gaps.add(gap);
+    } catch {
+      // 読めないファイルは本体のツールがエラーを返す
+    }
+  }
+  if (gaps.size) {
+    result.content.push({ type: "text", text: `Preview limitation (Canvas renderer): ${[...gaps].join("; ")}. Check these with a Rive Renderer runtime.` });
+  }
+  return result;
+}
+
+function wrapRender<A extends unknown[]>(fn: (...args: A) => Promise<ToolResult>) {
+  const run = wrap(fn);
+  return async (...args: A): Promise<ToolResult> => {
+    const input = (args[0] ?? {}) as Record<string, unknown>;
+    const paths = RIV_ARGS.map((k) => input[k])
+      .filter((v): v is string => typeof v === "string" && v.toLowerCase().endsWith(".riv"));
+    return addPreviewNote(await run(...args), paths);
   };
 }
 
@@ -234,7 +264,7 @@ server.registerTool(
       outPath: z.string().optional().describe("Output PNG path (default: alongside the .riv)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       artboard?: string;
@@ -296,7 +326,7 @@ server.registerTool(
       outPath: z.string().optional().describe("Output GIF path (default: alongside the .riv)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       artboard?: string;
@@ -372,7 +402,7 @@ server.registerTool(
       out: z.string().optional().describe("Output path, .apng or .png (default: <name>.apng alongside the .riv)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       artboard?: string;
@@ -451,7 +481,7 @@ server.registerTool(
       background: z.string().optional().describe("CSS background color (default: transparent)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       stateMachine?: string;
@@ -641,7 +671,7 @@ server.registerTool(
         .describe("Selected fix types (default all supported types)"),
     },
   },
-  wrap(async ({ path, out, dryRun, fixes }: {
+  wrapRender(async ({ path, out, dryRun, fixes }: {
     path: string;
     out?: string;
     dryRun?: boolean;
@@ -815,7 +845,7 @@ server.registerTool(
       individualFrames: z.boolean().optional().describe("Also return each sampled frame as a separate full-size image (default false)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: { path: string; artboard?: string; animation?: string; stateMachine?: string; frames?: number; width?: number; individualFrames?: boolean }) => {
       const { bytes } = loadRiv(a.path);
       const buf = Buffer.from(bytes);
@@ -1197,7 +1227,7 @@ Audio: "audio":[{"id":"beep","path":"./beep.wav"}] embeds a WAV/MP3/FLAC file (p
       previewTime: z.number().optional().describe("Seconds into first animation for the preview frame (default 0.4)"),
     },
   },
-  wrap(
+  wrapRender(
     async ({ outPath, scene, scenePath, previewTime }: { outPath: string; scene?: Record<string, unknown>; scenePath?: string; previewTime?: number }) => {
       let sceneObj = scene;
       if (!sceneObj) {
@@ -1268,7 +1298,7 @@ server.registerTool(
       ).min(1).describe("Edit operations, applied in order"),
     },
   },
-  wrap(async ({ path, outPath, edits }: { path: string; outPath?: string; edits: EditOp[] }) => {
+  wrapRender(async ({ path, outPath, edits }: { path: string; outPath?: string; edits: EditOp[] }) => {
     const { bytes, abs } = loadRiv(path);
     const result = editRiv(bytes, edits);
     const out = safePath(outPath ?? abs);
@@ -1300,7 +1330,7 @@ server.registerTool(
       dryRun: z.boolean().optional().describe("Report the plan only; don't write anything (default false)"),
     },
   },
-  wrap(
+  wrapRender(
     async ({ path, outPath, removeUnreferenced, thinKeyframes, tolerance, dryRun, limit }: {
       path: string;
       outPath?: string;
@@ -1411,7 +1441,7 @@ server.registerTool(
       headRatio: z.number().optional().describe("Top fraction of the image that is 'head' (default 0.45)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       pngPath: string;
       outPath: string;
@@ -1542,7 +1572,7 @@ server.registerTool(
       out: z.string().optional().describe("Output .webm path (default: alongside the .riv)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       artboard?: string;
@@ -1615,7 +1645,7 @@ server.registerTool(
       out: z.string().optional().describe("Output PNG path (default: alongside the .riv); metadata is written next to it with a .json extension"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       path: string;
       artboard?: string;
@@ -1711,14 +1741,15 @@ server.registerTool(
   },
   wrap(async ({ jobs, defaults }: { jobs: BatchJobSpec[]; defaults?: BatchJobSpec }) => {
     const report = await runBatchRender(host, jobs, defaults, process.cwd());
-    return {
+    // glob で指定した分も含め、実際に描いたファイルは結果の側にある
+    return addPreviewNote({
       content: [
         {
           type: "text",
           text: `Batch render: ${report.succeeded}/${report.total} succeeded, ${report.failed} failed (${report.totalMs}ms)\n${JSON.stringify(report.results, null, 1)}`,
         },
       ],
-    };
+    }, report.results.map((r) => r.rivPath));
   })
 );
 
@@ -1785,7 +1816,7 @@ server.registerTool(
       out: z.string().optional().describe("Output diff PNG path (default: alongside pathA)"),
     },
   },
-  wrap(
+  wrapRender(
     async (a: {
       pathA: string;
       pathB: string;
@@ -1852,7 +1883,7 @@ server.registerTool(
       out: z.string().optional().describe("Output path (default: alongside pathA)"),
     },
   },
-  wrap(async (a: AbCompareOptions) => {
+  wrapRender(async (a: AbCompareOptions) => {
     const result = await runAbCompare(host, a);
     return {
       content: [

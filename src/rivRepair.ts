@@ -36,7 +36,7 @@ export interface RepairReport {
   visual: { frames: number; maxDiffPixels: number; identical: boolean };
 }
 
-const KEYFRAMES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId"]);
+const KEYFRAMES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameInt"]);
 const INTERPOLATORS = new Set(["CubicEaseInterpolator", "ElasticInterpolator"]);
 const INPUTS = new Set(["StateMachineBool", "StateMachineNumber", "StateMachineTrigger"]);
 const AVAILABLE: RepairFix[] = ["unused-input", "dead-easing", "broken-reference", "unused-interpolator"];

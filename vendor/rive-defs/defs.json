@@ -428,6 +428,18 @@
     }
    }
   },
+  "KeyFrameInt": {
+   "typeKey": 1067,
+   "extends": "animation/interpolating_keyframe.json",
+   "file": "animation/keyframe_int.json",
+   "abstract": false,
+   "properties": {
+    "value": {
+     "key": 1068,
+     "type": "int"
+    }
+   }
+  },
   "KeyFrameInterpolator": {
    "typeKey": 175,
    "extends": null,
@@ -695,6 +707,18 @@
    "abstract": false,
    "properties": {}
   },
+  "ListenerInputTypePointerButton": {
+   "typeKey": 155,
+   "extends": "animation/listener_types/listener_input_type.json",
+   "file": "animation/listener_types/listener_input_type_pointer_button.json",
+   "abstract": false,
+   "properties": {
+    "pointerButtonValue": {
+     "key": 468,
+     "type": "uint"
+    }
+   }
+  },
   "ListenerInputTypeSemantic": {
    "typeKey": 669,
    "extends": "animation/listener_types/listener_input_type.json",
@@ -742,6 +766,14 @@
     "fromDataBindId": {
      "key": 659,
      "type": "Id"
+    },
+    "inputValue": {
+     "key": 453,
+     "type": "uint"
+    },
+    "inputValueIndex": {
+     "key": 454,
+     "type": "uint"
     }
    }
   },
@@ -1066,6 +1098,14 @@
     "targetId": {
      "key": 224,
      "type": "Id"
+    },
+    "phaseValue": {
+     "key": 535,
+     "type": "uint"
+    },
+    "listenerFlags": {
+     "key": 1137,
+     "type": "uint"
     }
    }
   },
@@ -1730,6 +1770,18 @@
     "astcBlockSize": {
      "key": 1030,
      "type": "uint"
+    },
+    "samplerFilter": {
+     "key": 1073,
+     "type": "uint"
+    },
+    "samplerWrapX": {
+     "key": 1074,
+     "type": "uint"
+    },
+    "samplerWrapY": {
+     "key": 1075,
+     "type": "uint"
     }
    }
   },
@@ -1842,6 +1894,18 @@
     },
     "serializedImplementedMethods": {
      "key": 1022,
+     "type": "uint"
+    }
+   }
+  },
+  "ScriptModuleAsset": {
+   "typeKey": 1071,
+   "extends": "assets/file_asset.json",
+   "file": "assets/script_module_asset.json",
+   "abstract": false,
+   "properties": {
+    "language": {
+     "key": 1087,
      "type": "uint"
     }
    }
@@ -2133,6 +2197,34 @@
     "dataBindOptionsFlags": {
      "key": 915,
      "type": "uint"
+    },
+    "runtimeFlags": {
+     "key": 1148,
+     "type": "uint"
+    }
+   }
+  },
+  "BitmapCache": {
+   "typeKey": 136,
+   "extends": "component.json",
+   "file": "bitmap_cache.json",
+   "abstract": false,
+   "properties": {
+    "resolution": {
+     "key": 417,
+     "type": "double"
+    },
+    "cacheFlags": {
+     "key": 418,
+     "type": "uint"
+    },
+    "cacheEnabled": {
+     "key": 419,
+     "type": "bool"
+    },
+    "dither": {
+     "key": 420,
+     "type": "bool"
     }
    }
   },
@@ -2477,6 +2569,10 @@
     "autoSize": {
      "key": 734,
      "type": "bool"
+    },
+    "minThumbSize": {
+     "key": 1212,
+     "type": "double"
     }
    }
   },
@@ -2549,6 +2645,26 @@
     "dragMultiplier": {
      "key": 1029,
      "type": "double"
+    },
+    "virtualizeBuffer": {
+     "key": 221,
+     "type": "uint"
+    },
+    "computedContentWidth": {
+     "key": 1069,
+     "type": "double"
+    },
+    "computedContentHeight": {
+     "key": 1070,
+     "type": "double"
+    },
+    "scrollFlags": {
+     "key": 466,
+     "type": "uint"
+    },
+    "wheelInteractive": {
+     "key": 467,
+     "type": "bool"
     }
    }
   },
@@ -2699,7 +2815,12 @@
    "extends": "component.json",
    "file": "custom_property.json",
    "abstract": false,
-   "properties": {}
+   "properties": {
+    "nameId": {
+     "key": 449,
+     "type": "uint"
+    }
+   }
   },
   "CustomPropertyBoolean": {
    "typeKey": 129,
@@ -3149,6 +3270,22 @@
    "abstract": false,
    "properties": {}
   },
+  "DataConverterStringTemplate": {
+   "typeKey": 177,
+   "extends": "data_bind/converters/data_converter.json",
+   "file": "data_bind/converters/data_converter_string_template.json",
+   "abstract": false,
+   "properties": {
+    "openDelimiter": {
+     "key": 485,
+     "type": "String"
+    },
+    "closeDelimiter": {
+     "key": 486,
+     "type": "String"
+    }
+   }
+  },
   "DataConverterStringTrim": {
    "typeKey": 532,
    "extends": "data_bind/converters/data_converter.json",
@@ -3301,6 +3438,42 @@
     }
    }
   },
+  "StringTemplateArgument": {
+   "typeKey": 156,
+   "extends": null,
+   "file": "data_bind/converters/string_template/string_template_argument.json",
+   "abstract": false,
+   "properties": {
+    "name": {
+     "key": 481,
+     "type": "String"
+    }
+   }
+  },
+  "StringTemplateArgumentNumber": {
+   "typeKey": 176,
+   "extends": "data_bind/converters/string_template/string_template_argument.json",
+   "file": "data_bind/converters/string_template/string_template_argument_number.json",
+   "abstract": false,
+   "properties": {
+    "propertyValue": {
+     "key": 483,
+     "type": "double"
+    }
+   }
+  },
+  "StringTemplateArgumentString": {
+   "typeKey": 157,
+   "extends": "data_bind/converters/string_template/string_template_argument.json",
+   "file": "data_bind/converters/string_template/string_template_argument_string.json",
+   "abstract": false,
+   "properties": {
+    "propertyValue": {
+     "key": 482,
+     "type": "String"
+    }
+   }
+  },
   "DataBind": {
    "typeKey": 446,
    "extends": null,
@@ -3366,6 +3539,14 @@
     "drawableFlags": {
      "key": 129,
      "type": "uint"
+    },
+    "additiveAmount": {
+     "key": 450,
+     "type": "uint"
+    },
+    "drawingPass": {
+     "key": 1132,
+     "type": "int"
     }
    }
   },
@@ -3588,6 +3769,58 @@
     }
    }
   },
+  "LayerMask": {
+   "typeKey": 154,
+   "extends": "component.json",
+   "file": "layer_mask.json",
+   "abstract": false,
+   "properties": {
+    "sourceId": {
+     "key": 459,
+     "type": "Id"
+    },
+    "maskFlags": {
+     "key": 460,
+     "type": "uint"
+    },
+    "maskModeValue": {
+     "key": 455,
+     "type": "uint8"
+    },
+    "isVisible": {
+     "key": 456,
+     "type": "bool"
+    },
+    "sourceDraws": {
+     "key": 457,
+     "type": "bool"
+    },
+    "useCustomBounds": {
+     "key": 461,
+     "type": "bool"
+    },
+    "resolution": {
+     "key": 458,
+     "type": "double"
+    },
+    "boundsX": {
+     "key": 462,
+     "type": "double"
+    },
+    "boundsY": {
+     "key": 463,
+     "type": "double"
+    },
+    "boundsWidth": {
+     "key": 464,
+     "type": "double"
+    },
+    "boundsHeight": {
+     "key": 465,
+     "type": "double"
+    }
+   }
+  },
   "ArtboardComponentListOverride": {
    "typeKey": 606,
    "extends": "component.json",
@@ -3653,6 +3886,58 @@
    "file": "layout/axis_y.json",
    "abstract": false,
    "properties": {}
+  },
+  "GridItemPlacement": {
+   "typeKey": 1068,
+   "extends": "component.json",
+   "file": "layout/grid_item_placement.json",
+   "abstract": false,
+   "properties": {
+    "gridColumn": {
+     "key": 1047,
+     "type": "int"
+    },
+    "gridRow": {
+     "key": 1048,
+     "type": "int"
+    },
+    "gridColumnSpan": {
+     "key": 1049,
+     "type": "uint"
+    },
+    "gridRowSpan": {
+     "key": 1050,
+     "type": "uint"
+    }
+   }
+  },
+  "GridTrack": {
+   "typeKey": 1058,
+   "extends": "component.json",
+   "file": "layout/grid_track.json",
+   "abstract": false,
+   "properties": {
+    "trackValue": {
+     "key": 1063,
+     "type": "double"
+    },
+    "trackMaxValue": {
+     "key": 1065,
+     "type": "double"
+    },
+    "collection": {
+     "key": 1061,
+     "type": "uint"
+    },
+    "trackType": {
+     "key": 1062,
+     "type": "uint"
+    },
+    "trackMaxType": {
+     "key": 1064,
+     "type": "uint"
+    }
+   }
   },
   "LayoutComponentStyle": {
    "typeKey": 420,
@@ -3963,6 +4248,65 @@
     "cornerRadiusBR": {
      "key": 643,
      "type": "double"
+    },
+    "aspectRatioAxisValue": {
+     "key": 546,
+     "type": "uint"
+    },
+    "justifyItemsValue": {
+     "key": 1045,
+     "type": "uint"
+    },
+    "layoutTypeValue": {
+     "key": 1059,
+     "type": "uint"
+    }
+   }
+  },
+  "LayoutNodeStyle": {
+   "typeKey": 1057,
+   "extends": "layout/layout_sizing_style.json",
+   "file": "layout/layout_node_style.json",
+   "abstract": false,
+   "properties": {
+    "width": {
+     "key": 1066,
+     "type": "double"
+    },
+    "height": {
+     "key": 1067,
+     "type": "double"
+    },
+    "fractionalWidth": {
+     "key": 1057,
+     "type": "double"
+    },
+    "fractionalHeight": {
+     "key": 1058,
+     "type": "double"
+    }
+   }
+  },
+  "LayoutParticipant": {
+   "typeKey": 1066,
+   "extends": "layout/layout_node_style.json",
+   "file": "layout/layout_participant.json",
+   "abstract": false,
+   "properties": {}
+  },
+  "LayoutSizingStyle": {
+   "typeKey": 1056,
+   "extends": "component.json",
+   "file": "layout/layout_sizing_style.json",
+   "abstract": false,
+   "properties": {
+    "hugUnbounded": {
+     "key": 451,
+     "type": "bool"
+    },
+    "justifySelfValue": {
+     "key": 1046,
+     "type": "uint"
     }
    }
   },
@@ -4150,6 +4494,10 @@
     "alignmentY": {
      "key": 645,
      "type": "double"
+    },
+    "fitToLayoutParent": {
+     "key": 1098,
+     "type": "bool"
     }
    }
   },
@@ -4300,6 +4648,34 @@
     }
    }
   },
+  "ScriptedTransition": {
+   "typeKey": 110,
+   "extends": "scripted/scripted_drawable.json",
+   "file": "scripted/scripted_transition.json",
+   "abstract": false,
+   "properties": {
+    "activeComponentId": {
+     "key": 273,
+     "type": "Id"
+    },
+    "listSource": {
+     "key": 414,
+     "type": "Id"
+    }
+   }
+  },
+  "ScriptExport": {
+   "typeKey": 198,
+   "extends": "custom_property.json",
+   "file": "script_export.json",
+   "abstract": false,
+   "properties": {
+    "bytes": {
+     "key": 1136,
+     "type": "Bytes"
+    }
+   }
+  },
   "ScriptInputArtboard": {
    "typeKey": 621,
    "extends": "custom_property.json",
@@ -4323,12 +4699,36 @@
    "abstract": false,
    "properties": {}
   },
+  "ScriptInputBytes": {
+   "typeKey": 195,
+   "extends": "custom_property.json",
+   "file": "script_input_bytes.json",
+   "abstract": false,
+   "properties": {
+    "propertyValue": {
+     "key": 1135,
+     "type": "Bytes"
+    }
+   }
+  },
   "ScriptInputColor": {
    "typeKey": 626,
    "extends": "custom_property_color.json",
    "file": "script_input_color.json",
    "abstract": false,
    "properties": {}
+  },
+  "ScriptInputComponent": {
+   "typeKey": 199,
+   "extends": "custom_property.json",
+   "file": "script_input_component.json",
+   "abstract": false,
+   "properties": {
+    "componentId": {
+     "key": 1138,
+     "type": "Id"
+    }
+   }
   },
   "ScriptInputNumber": {
    "typeKey": 611,
@@ -4351,6 +4751,26 @@
    "abstract": false,
    "properties": {}
   },
+  "ScriptInputVector": {
+   "typeKey": 205,
+   "extends": "custom_property.json",
+   "file": "script_input_vector.json",
+   "abstract": false,
+   "properties": {
+    "x": {
+     "key": 1144,
+     "type": "double"
+    },
+    "y": {
+     "key": 1145,
+     "type": "double"
+    },
+    "z": {
+     "key": 1146,
+     "type": "double"
+    }
+   }
+  },
   "ScriptInputViewModelProperty": {
    "typeKey": 612,
    "extends": "custom_property.json",
@@ -4368,6 +4788,22 @@
     "isDataBindPathRelative": {
      "key": 925,
      "type": "bool"
+    }
+   }
+  },
+  "SelectionStyle": {
+   "typeKey": 153,
+   "extends": null,
+   "file": "selection_style.json",
+   "abstract": false,
+   "properties": {
+    "highlightColor": {
+     "key": 447,
+     "type": "Color"
+    },
+    "cornerRadius": {
+     "key": 448,
+     "type": "double"
     }
    }
   },
@@ -4637,6 +5073,18 @@
     "alignmentY": {
      "key": 976,
      "type": "double"
+    },
+    "samplerFilter": {
+     "key": 1076,
+     "type": "uint"
+    },
+    "samplerWrapX": {
+     "key": 1077,
+     "type": "uint"
+    },
+    "samplerWrapY": {
+     "key": 1078,
+     "type": "uint"
     }
    }
   },
@@ -4687,6 +5135,13 @@
      "type": "double"
     }
    }
+  },
+  "AngularGradient": {
+   "typeKey": 1089,
+   "extends": "shapes/paint/linear_gradient.json",
+   "file": "shapes/paint/angular_gradient.json",
+   "abstract": false,
+   "properties": {}
   },
   "Dash": {
    "typeKey": 507,
@@ -4821,6 +5276,78 @@
     "opacity": {
      "key": 46,
      "type": "double"
+    },
+    "transformX": {
+     "key": 1103,
+     "type": "double"
+    },
+    "transformY": {
+     "key": 1104,
+     "type": "double"
+    },
+    "transformRotation": {
+     "key": 1105,
+     "type": "double"
+    },
+    "transformScaleX": {
+     "key": 1106,
+     "type": "double"
+    },
+    "transformScaleY": {
+     "key": 1107,
+     "type": "double"
+    }
+   }
+  },
+  "PaintImage": {
+   "typeKey": 113,
+   "extends": "component.json",
+   "file": "shapes/paint/paint_image.json",
+   "abstract": false,
+   "properties": {
+    "imageAssetId": {
+     "key": 415,
+     "type": "Id"
+    },
+    "imageSamplerFilter": {
+     "key": 269,
+     "type": "uint"
+    },
+    "imageSamplerWrapX": {
+     "key": 270,
+     "type": "uint"
+    },
+    "imageSamplerWrapY": {
+     "key": 271,
+     "type": "uint"
+    },
+    "imageScaleX": {
+     "key": 416,
+     "type": "double"
+    },
+    "imageScaleY": {
+     "key": 368,
+     "type": "double"
+    },
+    "imageOffsetX": {
+     "key": 369,
+     "type": "double"
+    },
+    "imageOffsetY": {
+     "key": 410,
+     "type": "double"
+    },
+    "imageRotation": {
+     "key": 411,
+     "type": "double"
+    },
+    "imageSizeMode": {
+     "key": 412,
+     "type": "uint"
+    },
+    "artboardId": {
+     "key": 487,
+     "type": "Id"
     }
    }
   },
@@ -4847,6 +5374,14 @@
     },
     "blendModeValue": {
      "key": 747,
+     "type": "uint"
+    },
+    "additiveAmount": {
+     "key": 452,
+     "type": "uint"
+    },
+    "inkbleed": {
+     "key": 1152,
      "type": "uint"
     }
    }
@@ -4884,6 +5419,10 @@
     "transformAffectsStroke": {
      "key": 50,
      "type": "bool"
+    },
+    "position": {
+     "key": 470,
+     "type": "uint"
     }
    }
   },
@@ -5214,6 +5753,22 @@
     "verticalTrimBottomValue": {
      "key": 1028,
      "type": "uint"
+    },
+    "wordBreakValue": {
+     "key": 446,
+     "type": "uint"
+    },
+    "fitFontSizeResizesBox": {
+     "key": 315,
+     "type": "bool"
+    },
+    "language": {
+     "key": 1126,
+     "type": "String"
+    },
+    "languageId": {
+     "key": 1127,
+     "type": "uint"
     }
    }
   },
@@ -5270,6 +5825,38 @@
     "multiline": {
      "key": 979,
      "type": "bool"
+    },
+    "alignValue": {
+     "key": 222,
+     "type": "uint"
+    },
+    "verticalAlignValue": {
+     "key": 1094,
+     "type": "uint"
+    },
+    "obscured": {
+     "key": 1095,
+     "type": "bool"
+    },
+    "selectAllOnFocus": {
+     "key": 1099,
+     "type": "bool"
+    },
+    "maxCharacters": {
+     "key": 489,
+     "type": "uint"
+    },
+    "maxLines": {
+     "key": 490,
+     "type": "uint"
+    },
+    "language": {
+     "key": 1124,
+     "type": "String"
+    },
+    "languageId": {
+     "key": 1125,
+     "type": "uint"
     }
    }
   },
@@ -5470,6 +6057,38 @@
     }
    }
   },
+  "TextStyleBackground": {
+   "typeKey": 1069,
+   "extends": "container_component.json",
+   "file": "text/text_style_background.json",
+   "abstract": false,
+   "properties": {
+    "cornerRadius": {
+     "key": 1071,
+     "type": "double"
+    }
+   }
+  },
+  "TextStyleDecoration": {
+   "typeKey": 207,
+   "extends": "container_component.json",
+   "file": "text/text_style_decoration.json",
+   "abstract": false,
+   "properties": {
+    "decorationTypeValue": {
+     "key": 1149,
+     "type": "uint"
+    },
+    "thickness": {
+     "key": 1150,
+     "type": "double"
+    },
+    "offset": {
+     "key": 1151,
+     "type": "double"
+    }
+   }
+  },
   "TextStyleFeature": {
    "typeKey": 164,
    "extends": "component.json",
@@ -5486,10 +6105,29 @@
     }
    }
   },
+  "TextStyleGlobal": {
+   "typeKey": 1101,
+   "extends": "text/text_style_reference.json",
+   "file": "text/text_style_global.json",
+   "abstract": false,
+   "properties": {
+    "artboardId": {
+     "key": 493,
+     "type": "Id"
+    }
+   }
+  },
   "TextStylePaint": {
    "typeKey": 137,
    "extends": "text/text_style.json",
    "file": "text/text_style_paint.json",
+   "abstract": false,
+   "properties": {}
+  },
+  "TextStyleReference": {
+   "typeKey": 1100,
+   "extends": "container_component.json",
+   "file": "text/text_style_reference.json",
    "abstract": false,
    "properties": {}
   },
@@ -5522,6 +6160,14 @@
     "fieldHeight": {
      "key": 398,
      "type": "double"
+    },
+    "language": {
+     "key": 1128,
+     "type": "String"
+    },
+    "languageId": {
+     "key": 1129,
+     "type": "uint"
     }
    }
   },
@@ -5728,6 +6374,13 @@
      "type": "Id"
     }
    }
+  },
+  "ViewModelInstanceAssetBlob": {
+   "typeKey": 1044,
+   "extends": "viewmodel/viewmodel_instance_asset.json",
+   "file": "viewmodel/viewmodel_instance_asset_blob.json",
+   "abstract": false,
+   "properties": {}
   },
   "ViewModelInstanceAssetFont": {
    "typeKey": 1035,
@@ -5973,6 +6626,13 @@
    "typeKey": 584,
    "extends": "viewmodel/viewmodel_property.json",
    "file": "viewmodel/viewmodel_property_asset.json",
+   "abstract": false,
+   "properties": {}
+  },
+  "ViewModelPropertyAssetBlob": {
+   "typeKey": 1043,
+   "extends": "viewmodel/viewmodel_property_asset.json",
+   "file": "viewmodel/viewmodel_property_asset_blob.json",
    "abstract": false,
    "properties": {}
   },

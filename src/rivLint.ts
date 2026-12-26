@@ -1,6 +1,7 @@
 // .riv の静的診断（壊れた/危険なファイルの検出）。riv_dump の上位互換。
 // アートボードローカルindexの算出式（globalIndex - artboardのglobal index）は
 // rivEdit.ts の delete 実装で検証済みのものと同一。
+import { previewGaps } from "./featureSupport.js";
 import { readRiv, isLayerStateType, type RivObject } from "./rivBinary.js";
 import { readScene, objectLabel, blendDirectLoads, propName, type SceneArtboard } from "./rivScene.js";
 import { eachLocalRef, isRefTarget, localPositions } from "./rivRefs.js";
@@ -72,6 +73,9 @@ export function lintRiv(bytes: Uint8Array): LintFinding[] {
   const scene = readScene(objects);
   lintMotion(objects, findings, scene);
   lintBlendLoad(scene, findings);
+  for (const gap of previewGaps(objects)) {
+    findings.push({ severity: "warning", rule: "preview-unsupported", message: `このプレビュー（Canvas 描画）では正しく描けません: ${gap}。WebGL2 などの Rive Renderer で確認してください` });
+  }
 
   return findings;
 }

@@ -164,7 +164,7 @@ function buildTreeJson(bytes: Uint8Array): unknown {
 // ため、UI上「キーフレームkへ向かう区間」として提示する値は
 // 直前キーフレームの生プロパティから読む（editTargetIndex = 直前キーフレームのグローバルindex）。
 // 先頭キーフレームには入ってくる区間が無いため editTargetIndex は null。
-const KEYFRAME_LIKE = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint"]);
+const KEYFRAME_LIKE = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameBool", "KeyFrameString", "KeyFrameUint", "KeyFrameInt"]);
 function buildAnimJson(bytes: Uint8Array, artboardName: string, animationName: string): unknown | null {
   const dump = readRiv(bytes, { tolerant: true });
   const objs = dump.objects; // 配列position === .index（readRivは欠番なく逐次採番）

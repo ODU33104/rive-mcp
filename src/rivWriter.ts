@@ -8,7 +8,7 @@
 //   - animationId = アートボード内 LinearAnimation の出現順 / stateToId = レイヤー内 state の出現順
 //   - 遷移は直前の state、条件は直前の遷移、FireEvent は直前の state に帰属
 //   - アセット(Image/Font)は Backboard 直後、assetId/fontAssetId = ファイル内アセット出現順
-import { loadDefs, fieldTypeOf, encodeVaruintList, type Defs } from "./rivBinary.js";
+import { loadDefs, fieldTypeOf, encodeVaruintList, isSignedInt, zigzagEncode, type Defs } from "./rivBinary.js";
 import { expandScene } from "./sceneExpand.js";
 import { unknownKeyWarnings } from "./sceneKeys.js";
 import { subsetTtf } from "./fontSubset.js";
@@ -139,7 +139,8 @@ export function writeRiv(objects: WriterObject[], opts?: { major?: number; minor
           w.uint32(value as number);
           break;
         default:
-          if (typeof value === "boolean") w.varuint(value ? 1 : 0);
+          if (isSignedInt(p.type)) w.varuint(zigzagEncode(Number(value)));
+          else if (typeof value === "boolean") w.varuint(value ? 1 : 0);
           else w.varuint(value as number);
       }
     }

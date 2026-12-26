@@ -109,6 +109,16 @@ export function fieldTypeOf(defType: string): "uint" | "string" | "double" | "co
   }
 }
 
+// def の "int" はワイヤ上は uint と同じフィールドタイプだが、中身はジグザグ符号化された符号つき整数
+// （rive-runtime の CoreIntType）。raw はワイヤ値のまま持ち、意味の値だけをここで変換する。
+export const isSignedInt = (defType: string): boolean => defType.toLowerCase() === "int";
+export const zigzagEncode = (n: number): number => {
+  // ビット演算は範囲外や小数を黙って別の値にするので、書く前に止める
+  if (!Number.isInteger(n) || n < -0x80000000 || n > 0x7fffffff) throw new Error(`signed int out of range: ${n}`);
+  return ((n << 1) ^ (n >> 31)) >>> 0;
+};
+export const zigzagDecode = (v: number): number => (v >>> 1) ^ -(v & 1);
+
 // List<Id> の中身: 生バイト列に varuint(LEB128) を詰めただけ（DataBindContext::decodeSourcePathIds と同じ形式）
 export function decodeVaruintList(bytes: Uint8Array): number[] {
   const r = new BinaryReader(bytes);
@@ -295,6 +305,7 @@ export function readRiv(bytes: Uint8Array, opts?: { tolerant?: boolean }): RivDu
           break;
         default:
           rawValue = value = r.varuint();
+          if (info && isSignedInt(info.type)) value = zigzagDecode(rawValue as number);
       }
       obj.raw.push({ key: propKey, fieldType: ft, value: rawValue });
       if (info) obj.properties[info.name] = value;

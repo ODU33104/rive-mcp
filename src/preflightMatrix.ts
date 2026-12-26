@@ -8,7 +8,9 @@ export type PreflightTarget = (typeof PREFLIGHT_TARGETS)[number];
 export type PreflightVersions = Partial<Record<PreflightTarget, string>>;
 export type PreflightFeature =
   | "Data Binding" | "Layout" | "Vector Feathering" | "Scripting"
-  | "Audio" | "Text" | "Text Follow Path" | "N-Slicing";
+  | "Audio" | "Text" | "Text Follow Path" | "N-Slicing"
+  | "Layer Masks" | "Bitmap Cache" | "Angular Gradients" | "Image Paint"
+  | "Inner and Outer Strokes" | "Additive Blending" | "Text Input";
 
 export interface PreflightMatrixEntry {
   feature: PreflightFeature;
@@ -23,9 +25,11 @@ const SOURCE = "https://raw.githubusercontent.com/rive-app/rive-docs/main/snippe
 
 // Version thresholds are transcribed from the official Feature Support table.
 // For web the WebGL2 package is used; the caller must separately verify its renderer.
+// null: listed as supported without a version. false: listed as not supported.
 const releases: Array<{
   feature: PreflightFeature;
-  versions: Record<PreflightTarget, string | null>;
+  versions: Record<PreflightTarget, string | null | false>;
+  conditional?: Partial<Record<PreflightTarget, string>>;
 }> = [
   {
     feature: "Data Binding",
@@ -46,6 +50,9 @@ const releases: Array<{
     versions: {
       web: "2.26.0+", ios: "6.6.0+", android: "10.0.0+",
       flutter: "0.14.0-dev.1", unity: "0.3.3-canary.72+", "react-native": "0.1.4+",
+    },
+    conditional: {
+      web: "Requires the WebGL2 Rive Renderer; the Canvas renderer draws feathering only partially.",
     },
   },
   {
@@ -83,22 +90,78 @@ const releases: Array<{
       flutter: "0.14.0-dev.1", unity: "0.2.2-canary.22+", "react-native": "0.1.4+",
     },
   },
+  {
+    feature: "Layer Masks",
+    versions: {
+      web: "2.50.0", ios: "6.28.0", android: "11.16.3",
+      flutter: "0.15.0-dev.4", unity: "0.5.2-exp.9", "react-native": "0.5.13",
+    },
+    conditional: {
+      web: "Requires the WebGL2 Rive Renderer; the Canvas renderer does not draw it.",
+      ios: "The official table marks Apple support as partial (GPU Canvas required).",
+      "react-native": "The official table marks support as partial (GPU Canvas required).",
+    },
+  },
+  {
+    feature: "Bitmap Cache",
+    versions: {
+      web: "2.49.2", ios: "6.27.0", android: "11.16.1",
+      flutter: "0.15.0-dev.4", unity: "0.5.2-exp.9", "react-native": "0.5.13",
+    },
+    conditional: { web: "Only the WebGL2 Rive Renderer caches; the Canvas renderer draws without caching." },
+  },
+  {
+    feature: "Angular Gradients",
+    versions: {
+      web: "2.45.1", ios: "6.29.0", android: "11.15.0",
+      flutter: "0.15.0-dev.4", unity: "0.5.2-exp.6", "react-native": "0.5.12",
+    },
+  },
+  {
+    feature: "Image Paint",
+    versions: {
+      web: "2.50.0", ios: "6.27.0", android: "11.16.3",
+      flutter: "0.15.0-dev.2", unity: "0.5.2-exp.9", "react-native": "0.5.13",
+    },
+  },
+  {
+    feature: "Inner and Outer Strokes",
+    versions: {
+      web: "2.49.1", ios: "6.28.1", android: "11.16.0",
+      flutter: "0.15.0-dev.4", unity: "0.5.2-exp.7", "react-native": "0.5.12",
+    },
+  },
+  {
+    feature: "Additive Blending",
+    versions: {
+      web: "2.49.1", ios: "6.28.0", android: "11.16.1",
+      flutter: "0.15.0-dev.3", unity: "0.5.2-exp.9", "react-native": "0.5.13",
+    },
+    conditional: { web: "Requires the WebGL2 Rive Renderer; the Canvas renderer draws any strength above 0 at 100%." },
+  },
+  {
+    feature: "Text Input",
+    versions: {
+      web: "2.44.0", ios: false, android: false,
+      flutter: "0.15.0-dev.3", unity: false, "react-native": false,
+    },
+  },
 ];
 
 export const PREFLIGHT_MATRIX: ReadonlyArray<PreflightMatrixEntry> =
-  releases.flatMap(({ feature, versions }) =>
-    PREFLIGHT_TARGETS.map((target) => ({
-      feature,
-      target,
-      minimumVersion: versions[target],
-      support: feature === "Vector Feathering" && target === "web"
-        ? "conditional" as const : "supported" as const,
-      source: SOURCE,
-      ...(versions[target] === null
-        ? { note: "The official table lists Supported but does not specify a minimum runtime version." }
-        : {}),
-      ...(feature === "Vector Feathering" && target === "web"
-        ? { note: "Requires the WebGL2 Rive Renderer; Canvas2D does not support feathering." }
-        : {}),
-    })),
+  releases.flatMap(({ feature, versions, conditional }) =>
+    PREFLIGHT_TARGETS.map((target) => {
+      const version = versions[target];
+      const note = conditional?.[target] ??
+        (version === null ? "The official table lists Supported but does not specify a minimum runtime version." : undefined);
+      return {
+        feature,
+        target,
+        minimumVersion: version === false ? null : version,
+        support: version === false ? "unsupported" as const
+          : conditional?.[target] ? "conditional" as const : "supported" as const,
+        source: SOURCE,
+        ...(note ? { note } : {}),
+      };
+    }),
   );

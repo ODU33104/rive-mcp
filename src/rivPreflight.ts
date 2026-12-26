@@ -4,6 +4,7 @@ import {
   PREFLIGHT_MATRIX, PREFLIGHT_TARGETS, type PreflightTarget,
   type PreflightMatrixEntry, type PreflightVersions,
 } from "./preflightMatrix.js";
+import { newerFeature, propertyFeatures } from "./featureSupport.js";
 
 export interface PreflightIssue {
   feature: string;
@@ -62,11 +63,12 @@ function category(name: string): string {
 function detectFeatures(objects: RivObject[]): PreflightResult["features"] {
   const counts = new Map<string, { count: number; types: Set<string> }>();
   for (const object of objects) {
-    const feature = category(object.typeName);
-    const entry = counts.get(feature) ?? { count: 0, types: new Set<string>() };
-    entry.count++;
-    entry.types.add(`${object.typeName} (typeKey ${object.typeKey})`);
-    counts.set(feature, entry);
+    for (const feature of [newerFeature(object) ?? category(object.typeName), ...propertyFeatures(object)]) {
+      const entry = counts.get(feature) ?? { count: 0, types: new Set<string>() };
+      entry.count++;
+      entry.types.add(`${object.typeName} (typeKey ${object.typeKey})`);
+      counts.set(feature, entry);
+    }
   }
   return [...counts].map(([feature, { count, types }]) => ({
     feature,

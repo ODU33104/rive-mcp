@@ -4,7 +4,7 @@
 // 既存 .riv の編集（無損失 roundtrip ベース）
 // set: プロパティ変更/追加、setText: 名前付きテキストラン変更、delete: サブツリー削除+参照再マップ、
 // setKeyframes: 既存アニメーションのキーフレーム置換/追加/削除
-import { readRiv, writeRawRiv, propInfo, fieldTypeOf, type RivObject, type RawProp } from "./rivBinary.js";
+import { readRiv, writeRawRiv, propInfo, fieldTypeOf, isSignedInt, zigzagEncode, type RivObject, type RawProp } from "./rivBinary.js";
 import { parseColor, EASING_BEZIER, type EasingName } from "./rivWriter.js";
 
 export interface KeyframeEditSpec {
@@ -85,7 +85,8 @@ function buildRivObj(type: string, props: Record<string, unknown>): RivObject {
     const p = requireProp(type, propName);
     const ft = fieldTypeOf(p.type);
     const bits = ft === "double" ? 2 : ft === "string" ? 1 : ft === "color" ? 3 : 0;
-    raw.push({ key: p.key, fieldType: bits, value: value as number | string | Uint8Array });
+    const wire = isSignedInt(p.type) ? zigzagEncode(value as number) : value;
+    raw.push({ key: p.key, fieldType: bits, value: wire as number | string | Uint8Array });
   }
   return { index: -1, typeKey: typeKeyOf(type), typeName: type, properties: {}, unknownProps: [], raw };
 }
@@ -145,7 +146,7 @@ function insertAt(
   return [...objects.slice(0, atPos), ...newObjs, ...objects.slice(atPos)];
 }
 
-const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId"]);
+const KEYFRAME_TYPES = new Set(["KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "KeyFrameInt"]);
 
 // ---- setKeyframeCurve: 既存 .riv の1キーフレームの補間（hold/linear/cubic）を無損失で書き換える ----
 // 注意: KeyFrame の interpolationType/interpolatorId は
@@ -270,6 +271,7 @@ export function editRiv(bytes: Uint8Array, edits: EditOp[]): { bytes: Uint8Array
             value = String(rawValue);
           } else {
             value = typeof rawValue === "boolean" ? (rawValue ? 1 : 0) : Number(rawValue);
+            if (isSignedInt(p.type)) value = zigzagEncode(value);
           }
           const ftBits = ft === "double" ? 2 : ft === "string" ? 1 : ft === "color" ? 3 : 0;
           const existing = obj.raw.find((r) => r.key === p.key);
@@ -322,7 +324,7 @@ export function editRiv(bytes: Uint8Array, edits: EditOp[]): { bytes: Uint8Array
           if (!doomed.has(o.index) || o.typeName !== "KeyedObject") continue;
           for (let j = i + 1; j < sorted.length; j++) {
             const nx = sorted[j];
-            if (["KeyedProperty", "KeyFrameDouble", "KeyFrameColor", "KeyFrameId", "CubicInterpolatorComponent"].includes(nx.typeName)) {
+            if (["KeyedProperty", "CubicInterpolatorComponent"].includes(nx.typeName) || /^KeyFrame(?!Interpolator)/.test(nx.typeName)) {
               doomed.add(nx.index);
             } else break;
           }

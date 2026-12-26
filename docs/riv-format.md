@@ -358,3 +358,16 @@ StateTransition→直前のstate）と同じ「ストリーム上で直前に出
    値は defs.json だけからは分からないランタイム内蔵テーブル由来なので、バイナリ解析だけでは列挙できない
    （`src/dataBinding.ts` は `systemEnums` として `enumType` のみ返す）
 4. 生成（create）側は実装済み。「create側の既知の状況」節参照
+
+## 新しいランタイムの型と符号つき整数（2026-12-26、rive-runtime c05023f6572e で確認）
+
+- 定義の型が `int` のプロパティは **zigzag の varuint**（`CoreIntType::deserialize` → `zigzagDecode`）。
+  対象は `KeyFrameInt.value` / `Drawable.drawingPass` / `GridItemPlacement.gridColumn`・`gridRow`。
+  読みは復号値を `properties` に、書き戻し用の生値はそのまま持つ
+- 加算合成は `blendModeValue` = 12。強さは `additiveAmount`（省略時 255。0 は srcOver 扱い）。
+  Canvas 描画は 0 より大きければ 100% で描く
+- `Stroke.position`（key 470）: inside=0 / center=1（省略時）/ outside=2
+- 定義の更新は `node scripts/defs-from-runtime.mjs <rive-runtime の commit sha> --write` の後に `node scripts/merge-defs.mjs`
+  （`--write` なしは差分の表示だけ。`gh` CLI が要る）
+- 機能検出とプレビューの限界は `src/featureSupport.ts`、バージョンごとの対応は `src/preflightMatrix.ts`
+  （出典: rive-docs の `snippets/feature-support.jsx`）
