@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir, networkInterfaces } from "node:os";
 import { createStudioGuard, MAX_BODY_BYTES } from "./studioGuard.js";
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import { createRiv, pngSize, type SceneSpec } from "./rivWriter.js";
+import { paintImagesOf, createRiv, pngSize, type SceneSpec } from "./rivWriter.js";
 import { readRiv, propInfo, isLayerStateType, type RivObject } from "./rivBinary.js";
 import { editRiv, setKeyframeCurve, type EditOp } from "./rivEdit.js";
 import { extractAssets, replaceAssetBytes } from "./rivAssets.js";
@@ -88,11 +88,15 @@ export interface StudioChatMessage {
 // シーンJSON内の pngPath / fonts[].path を bytes に解決（シーンファイルの場所基準）
 export function resolveSceneAssets(spec: SceneSpec, baseDir: string): void {
   const imageLists = [spec.images ?? [], ...(spec.artboards ?? []).map((a) => a.images ?? [])];
-  for (const img of imageLists.flat()) {
+  const shapeLists = [spec.shapes ?? [], ...(spec.artboards ?? []).map((a) => a.shapes ?? [])];
+  const pngByPath = new Map<string, Uint8Array>();
+  for (const img of [...imageLists.flat(), ...paintImagesOf(shapeLists.flat())]) {
     if (!img.bytes && img.pngPath) {
       const p = safePath(img.pngPath, baseDir);
       if (!existsSync(p)) throw new Error(`Image file not found: ${p}`);
-      img.bytes = new Uint8Array(readFileSync(p));
+      let bytes = pngByPath.get(p);
+      if (!bytes) pngByPath.set(p, (bytes = new Uint8Array(readFileSync(p))));
+      img.bytes = bytes;
     }
   }
   for (const font of spec.fonts ?? []) {

@@ -8,6 +8,7 @@
 //   - animationId = アートボード内 LinearAnimation の出現順 / stateToId = レイヤー内 state の出現順
 //   - 遷移は直前の state、条件は直前の遷移、FireEvent は直前の state に帰属
 //   - アセット(Image/Font)は Backboard 直後、assetId/fontAssetId = ファイル内アセット出現順
+import { createHash } from "node:crypto";
 import { loadDefs, fieldTypeOf, encodeVaruintList, isSignedInt, zigzagEncode, type Defs } from "./rivBinary.js";
 import { expandScene } from "./sceneExpand.js";
 import { unknownKeyWarnings } from "./sceneKeys.js";
@@ -151,7 +152,8 @@ export function writeRiv(objects: WriterObject[], opts?: { major?: number; minor
 
 // ---- シーン定義 (riv_create の入力) ---------------------------------------
 export interface GradientSpec {
-  type?: "linear" | "radial";
+  // angular: start を中心に一周し、end の向きが色の始点
+  type?: "linear" | "radial" | "angular";
   stops: Array<{ color: string; position?: number }>;
   start?: { x: number; y: number };
   end?: { x: number; y: number };
@@ -174,6 +176,23 @@ export interface LayoutSpec {
   margin?: number | { left?: number; right?: number; top?: number; bottom?: number };
   fillColor?: string;
 }
+// 別の形の濃淡（alpha / 明るさ）で切り抜く。clipBy と違い境界がぼかせる
+export interface MaskSpec {
+  source: string; // shapes[] か groups[] の id。マスクされる側の子孫は指定できない
+  mode?: "alpha" | "invertedAlpha" | "luminance" | "invertedLuminance";
+  sourceVisible?: boolean; // 既定 false: マスク元そのものは描かない
+}
+export interface PaintImageSpec {
+  pngPath?: string; // ツール層で bytes に解決される
+  bytes?: Uint8Array;
+  scaleX?: number; // 1 で図形にぴったり。1 未満 + wrap:"repeat" でタイル
+  scaleY?: number;
+  offsetX?: number; // 図形の幅に対する割合
+  offsetY?: number;
+  rotation?: number; // 度
+  wrap?: "clamp" | "repeat" | "mirror";
+  size?: "fill" | "original";
+}
 export interface GroupSpec {
   id: string;
   x: number;
@@ -186,6 +205,7 @@ export interface GroupSpec {
   solo?: boolean; // trueでSoloノード: 子のうちactiveの1つだけ表示（口パク・ポーズ切替用）
   active?: string; // solo時の初期アクティブ子要素id
   clipBy?: string;
+  mask?: MaskSpec;
 }
 export interface MeshSpec {
   columns?: number; // 自動グリッド（既定6x6）。頂点は "<imageId>#v<row>_<col>" で参照可能
@@ -227,6 +247,7 @@ export interface ImageSpec {
   parent?: string;
   mesh?: MeshSpec;
   clipBy?: string;
+  mask?: MaskSpec;
   z?: number; // 描画順（大きいほど前面）。既定: shapes=配列順, images=1000+, texts=2000+, nested=3000+
 }
 export interface ShapeSpec {
@@ -245,7 +266,9 @@ export interface ShapeSpec {
   cornerRadius?: number;
   closed?: boolean; // polygon専用。false で開いたパス（線・軌跡など）。既定 true
   clipBy?: string; // このシェイプを指定シェイプの形でクリップ（マスク元は fill/stroke 無しの不可視シェイプ推奨）
-  blendMode?: BlendModeName; // 合成モード。影=multiply、光=screen/colorDodge が定番
+  blendMode?: BlendModeName; // 合成モード。影=multiply、光=screen/colorDodge/additive が定番
+  additiveAmount?: number; // blendMode:"additive" の強さ 0-1（既定 1）
+  mask?: MaskSpec;
   pathX?: number; // rect/ellipse/triangle のパス自体のShape内オフセット (主にdecompile復元用)
   pathY?: number;
   // polygon専用: 複数輪郭（穴あき形状・複合パス）。points の代わりに指定
@@ -272,7 +295,8 @@ export interface ShapeSpec {
     };
   }>;
   fill?: {
-    color?: string;
+    color?: string; // image を使うときは省ける（白＝画像そのままの色）
+    image?: PaintImageSpec;
     gradient?: GradientSpec;
     feather?: FeatherSpec;
     bind?: DataBindSpec;
@@ -283,9 +307,13 @@ export interface ShapeSpec {
   // （ArtboardSpec.viewModel が必須）。対応プロパティ: opacity/rotation/scaleX/scaleY/width/height/x/y
   binds?: DataBindSpec[];
   stroke?: {
-    color: string; // 場面 JSON では gradient を書くとき省ける
+    color: string; // 場面 JSON では gradient か image を書くとき省ける
     gradient?: GradientSpec; // fill.gradient と同じ書き方
+    image?: PaintImageSpec;
     thickness: number;
+    position?: "inside" | "center" | "outside"; // 輪郭線の内側・中央（既定）・外側
+    // 破線。pattern は線と隙間の長さを交互に。percent: true でパス全長に対する割合(0-1)
+    dash?: { pattern: number[]; offset?: number; percent?: boolean };
     feather?: FeatherSpec;
     cap?: "butt" | "round" | "square";
     join?: "miter" | "round" | "bevel";
@@ -433,7 +461,13 @@ export interface StateMachineSpec {
   layers?: SMLayerSpec[];
   listeners?: ListenerSpec[];
 }
+// shapes の塗り・線が参照する画像。パス解決（ツール層・Studio）と埋め込みの両方で使う
+export function paintImagesOf(shapes: ShapeSpec[]): PaintImageSpec[] {
+  return shapes.flatMap((s) => [s.fill?.image, s.stroke?.image]).filter((i): i is PaintImageSpec => !!i);
+}
 export interface ArtboardSpec {
+  // アートボードを一度ビットマップに焼いて再利用する（動かない複雑な絵の描画負荷を下げる）
+  bitmapCache?: boolean | { resolution?: number };
   name?: string;
   width: number;
   height: number;
@@ -589,9 +623,9 @@ export function parseColor(c: string): number {
 export type BlendModeName =
   | "srcOver" | "screen" | "overlay" | "darken" | "lighten" | "colorDodge" | "colorBurn"
   | "hardLight" | "softLight" | "difference" | "exclusion" | "multiply"
-  | "hue" | "saturation" | "color" | "luminosity";
+  | "hue" | "saturation" | "color" | "luminosity" | "additive";
 export const BLEND_MODE_VALUE: Record<BlendModeName, number> = {
-  srcOver: 3, screen: 14, overlay: 15, darken: 16, lighten: 17, colorDodge: 18,
+  srcOver: 3, additive: 12, screen: 14, overlay: 15, darken: 16, lighten: 17, colorDodge: 18,
   colorBurn: 19, hardLight: 20, softLight: 21, difference: 22, exclusion: 23,
   multiply: 24, hue: 25, saturation: 26, color: 27, luminosity: 28,
 };
@@ -640,6 +674,12 @@ const LISTENER_TYPES = { enter: 0, exit: 1, down: 2, up: 3, move: 4, click: 6 } 
 // テキスト整列（Text alignValue）
 const TEXT_ALIGN = { left: 0, right: 1, center: 2 } as const;
 
+// 表にない綴りは黙って別の値にせず止める（プロトタイプ由来の名前も通さない）
+function oneOf(table: Record<string, number>, value: string, label: string): number {
+  if (!Object.hasOwn(table, value)) throw new Error(`${label} '${value}' is unknown (use ${Object.keys(table).join(", ")})`);
+  return table[value];
+}
+
 // ---- ビルダー: SceneSpec → WriterObject[] ---------------------------------
 export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings: string[] } {
   const warnings: string[] = [];
@@ -652,6 +692,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       width: spec.artboard?.width ?? 400,
       height: spec.artboard?.height ?? 300,
       backgroundColor: spec.backgroundColor,
+      bitmapCache: spec.bitmapCache,
       layouts: spec.layouts,
       groups: spec.groups,
       bones: spec.bones,
@@ -834,7 +875,9 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
   }
 
   // ---- アセット（フォント → 画像の順。assetId/fontAssetId = 出現順） -------
-  const assetIndexOf = new Map<string, number>(); // "font:<id>" / "image:<id>" → index
+  const assetIndexOf = new Map<string, number>(); // "font:<id>" / "audio:<id>" → index
+  const imageAssetOf = new Map<object, number>();
+  let assetCount = 0;
   for (const font of spec.fonts ?? []) {
     if (!font.bytes) throw new Error(`Font '${font.id}' has no bytes (path unresolved?)`);
     let bytes = font.bytes;
@@ -858,7 +901,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         }
       }
     }
-    assetIndexOf.set(`font:${font.id}`, assetIndexOf.size);
+    assetIndexOf.set(`font:${font.id}`, assetCount++);
     objects.push({ type: "FontAsset", props: { name: font.id } });
     objects.push({ type: "FileAssetContents", props: { bytes } });
   }
@@ -866,15 +909,34 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
     for (const img of ab.images ?? []) {
       if (!img.bytes) throw new Error(`Image '${img.id}' has no bytes (pngPath unresolved?)`);
       const dims = pngSize(img.bytes);
-      assetIndexOf.set(`image:${img.id}`, assetIndexOf.size);
+      imageAssetOf.set(img, assetCount++);
       objects.push({ type: "ImageAsset", props: { name: img.id, width: dims.width, height: dims.height } });
       objects.push({ type: "FileAssetContents", props: { bytes: img.bytes } });
+    }
+  }
+  const paintAssetOf = new Map<PaintImageSpec, number>();
+  const paintAssetByHash = new Map<string, number>();
+  const hashOfBytes = new Map<Uint8Array, string>(); // 同じバイト列を図形の数だけハッシュしない
+  for (const ab of artboards) {
+    for (const img of paintImagesOf(ab.shapes ?? [])) {
+      if (!img.bytes) throw new Error(`fill/stroke image needs pngPath (artboard '${ab.name ?? "Artboard"}')`);
+      let hash = hashOfBytes.get(img.bytes);
+      if (hash === undefined) hashOfBytes.set(img.bytes, (hash = createHash("sha1").update(img.bytes).digest("hex")));
+      let index = paintAssetByHash.get(hash);
+      if (index === undefined) {
+        index = assetCount++;
+        paintAssetByHash.set(hash, index);
+        const dims = pngSize(img.bytes);
+        objects.push({ type: "ImageAsset", props: { name: `paint-${hash.slice(0, 8)}`, width: dims.width, height: dims.height } });
+        objects.push({ type: "FileAssetContents", props: { bytes: img.bytes } });
+      }
+      paintAssetOf.set(img, index);
     }
   }
   for (const ab of artboards) {
     for (const clip of ab.audio ?? []) {
       if (!clip.bytes) throw new Error(`Audio '${clip.id}' has no bytes (path unresolved?)`);
-      assetIndexOf.set(`audio:${clip.id}`, assetIndexOf.size);
+      assetIndexOf.set(`audio:${clip.id}`, assetCount++);
       const props: Record<string, unknown> = { name: clip.id };
       const meta = wavInfo(clip.bytes);
       if (meta) {
@@ -895,9 +957,12 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
 
   function emitArtboard(ab: ArtboardSpec): void {
     let localIndex = 0;
+    const parentOfLocal = new Map<number, number>(); // マスクの循環検査用
     const push = (obj: WriterObject): number => {
       objects.push(obj);
-      return ++localIndex;
+      const id = ++localIndex;
+      if (typeof obj.props.parentId === "number") parentOfLocal.set(id, obj.props.parentId);
+      return id;
     };
     // DataBind/DataBindContext は Component を継承しない（defs.json: DataBind.extends = null）ため、
     // rive-runtime の ArtboardImporter::addDataBind() は addComponent()（=ID消費経路）を通らない。
@@ -1121,6 +1186,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
     // 前方参照の解決を全drawable出力後に行うための遅延リスト
     const soloFixups: Array<{ objIndex: number; active?: string; groupId: string }> = [];
     const pendingClips: Array<{ nodeId: number; source: string; owner: string }> = [];
+    const pendingMasks: Array<{ nodeId: number; mask: MaskSpec; owner: string }> = [];
     const emitGroup = (g: GroupSpec): void => {
       let parentLocal = 0;
       let parentWorld = matIdentity;
@@ -1142,6 +1208,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       groupIds.set(g.id, gid);
       if (g.solo) soloFixups.push({ objIndex: objects.length - 1, active: g.active, groupId: g.id });
       if (g.clipBy) pendingClips.push({ nodeId: gid, source: g.clipBy, owner: g.id });
+      if (g.mask) pendingMasks.push({ nodeId: gid, mask: g.mask, owner: g.id });
     };
     const boneNames = new Set((ab.bones ?? []).map((b) => b.id));
     const deferredGroups: GroupSpec[] = [];
@@ -1237,7 +1304,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
         parentId: parentOf(img.parent),
         x: img.x,
         y: img.y,
-        assetId: assetIndexOf.get(`image:${img.id}`),
+        assetId: imageAssetOf.get(img),
       };
       if (img.scale !== undefined) {
         imgProps.scaleX = img.scale;
@@ -1248,6 +1315,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       const image = push({ type: "Image", props: imgProps });
       imageIds.set(img.id, image);
       if (img.clipBy) pendingClips.push({ nodeId: image, source: img.clipBy, owner: img.id });
+      if (img.mask) pendingMasks.push({ nodeId: image, mask: img.mask, owner: img.id });
 
       if (img.mesh) {
         const dims = pngSize(img.bytes!);
@@ -1349,6 +1417,13 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       if (s.scaleY !== undefined && s.scaleY !== 1) shapeProps.scaleY = s.scaleY;
       if (s.opacity !== undefined) shapeProps.opacity = s.opacity;
       if (s.blendMode && s.blendMode !== "srcOver") shapeProps.blendModeValue = BLEND_MODE_VALUE[s.blendMode];
+      if (s.additiveAmount !== undefined) {
+        if (s.blendMode !== "additive") throw new Error(`shape '${s.id}': additiveAmount needs blendMode "additive"`);
+        shapeProps.additiveAmount = Math.round(Math.min(1, Math.max(0, s.additiveAmount)) * 255);
+      }
+      if (s.blendMode === "additive" && !ab.backgroundColor) {
+        warnings.push(`shape '${s.id}': additive blending draws nothing over a transparent artboard — set backgroundColor`);
+      }
       // Shape自身が持つプロパティ（Node/TransformComponent/WorldTransformComponent由来）。
       // width/heightはShapeではなく描画サイズを決めるパス側（Rectangle等）のParametricPathが
       // 持つ別プロパティなので、ここでは扱わない（パス側 push 直後で別途扱う）
@@ -1371,6 +1446,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       for (const sb of shapeBinds) emitDataBind(sb.propKey, sb.bind, sb.converterId);
 
       if (s.clipBy) pendingClips.push({ nodeId: shape, source: s.clipBy, owner: s.id });
+      if (s.mask) pendingMasks.push({ nodeId: shape, mask: s.mask, owner: s.id });
 
       const pathNodeIds = new Map<string, number>();
       for (const n of s.pathNodes ?? []) {
@@ -1482,14 +1558,15 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       const emitGradient = (paintId: number, g: GradientSpec): void => {
         const w2 = (s.width ?? 100) / 2;
         const h2 = (s.height ?? 100) / 2;
+        const angular = g.type === "angular";
         const grad = push({
-          type: g.type === "radial" ? "RadialGradient" : "LinearGradient",
+          type: angular ? "AngularGradient" : g.type === "radial" ? "RadialGradient" : "LinearGradient",
           props: {
             parentId: paintId,
-            startX: g.start?.x ?? -w2,
-            startY: g.start?.y ?? -h2,
-            endX: g.end?.x ?? w2,
-            endY: g.end?.y ?? h2,
+            startX: g.start?.x ?? (angular ? 0 : -w2),
+            startY: g.start?.y ?? (angular ? 0 : -h2),
+            endX: g.end?.x ?? (angular ? (g.start?.x ?? 0) + w2 : w2),
+            endY: g.end?.y ?? (angular ? (g.start?.y ?? 0) : h2),
           },
         });
         g.stops.forEach((stop, i) => {
@@ -1501,6 +1578,25 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
               position: stop.position ?? i / Math.max(1, g.stops.length - 1),
             },
           });
+        });
+      };
+
+      const emitPaintImage = (paintId: number, img: PaintImageSpec): void => {
+        const wrap = img.wrap === undefined ? 0 : oneOf({ inherit: 0, clamp: 1, repeat: 2, mirror: 3 }, img.wrap, `shape '${s.id}': image wrap`);
+        const sizeMode = img.size === undefined ? 0 : oneOf({ fill: 0, original: 1 }, img.size, `shape '${s.id}': image size`);
+        push({
+          type: "PaintImage",
+          props: {
+            parentId: paintId,
+            imageAssetId: paintAssetOf.get(img)!,
+            ...(img.scaleX !== undefined ? { imageScaleX: img.scaleX } : {}),
+            ...(img.scaleY !== undefined ? { imageScaleY: img.scaleY } : {}),
+            ...(img.offsetX ? { imageOffsetX: img.offsetX } : {}),
+            ...(img.offsetY ? { imageOffsetY: img.offsetY } : {}),
+            ...(img.rotation ? { imageRotation: (img.rotation * Math.PI) / 180 } : {}),
+            ...(wrap ? { imageSamplerWrapX: wrap, imageSamplerWrapY: wrap } : {}),
+            ...(sizeMode ? { imageSizeMode: sizeMode } : {}),
+          },
         });
       };
 
@@ -1516,24 +1612,46 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
           const colorConverterId = s.fill.bind ? emitConverterIfNeeded(s.fill.bind) : undefined;
           const sc = push({
             type: "SolidColor",
-            props: { parentId: fill, colorValue: parseColor(s.fill.color ?? "#888888") },
+            props: { parentId: fill, colorValue: parseColor(s.fill.color ?? (s.fill.image ? "#FFFFFF" : "#888888")) },
           });
           fillColorIds.set(s.id, sc);
           if (s.fill.bind) emitDataBind({ type: "SolidColor", prop: "colorValue" }, s.fill.bind, colorConverterId);
         }
+        if (s.fill.image) emitPaintImage(fill, s.fill.image);
       }
 
       if (s.stroke) {
         const strokeProps: Record<string, unknown> = { parentId: shape, thickness: s.stroke.thickness };
         if (s.stroke.cap) strokeProps.cap = { butt: 0, round: 1, square: 2 }[s.stroke.cap];
         if (s.stroke.join) strokeProps.join = { miter: 0, round: 1, bevel: 2 }[s.stroke.join];
+        if (s.stroke.position !== undefined && s.stroke.position !== "center") {
+          strokeProps.position = oneOf({ inside: 0, outside: 2 }, s.stroke.position, `shape '${s.id}': stroke.position`);
+          if ((s.subpaths ?? [s]).some((sp) => (sp.closed ?? s.closed) === false)) warnings.push(`shape '${s.id}': stroke.position "${s.stroke.position}" needs a closed path`);
+        }
         const strokeVisConverterId = s.stroke.visibleBind ? emitConverterIfNeeded(s.stroke.visibleBind) : undefined;
         const stroke = push({ type: "Stroke", props: strokeProps });
         if (s.stroke.visibleBind) emitDataBind({ type: "ShapePaint", prop: "isVisible" }, s.stroke.visibleBind, strokeVisConverterId);
         if (s.stroke.feather) emitFeather(stroke, s.stroke.feather);
         strokeIds.set(s.id, stroke);
         if (s.stroke.gradient) emitGradient(stroke, s.stroke.gradient);
-        else strokeColorIds.set(s.id, push({ type: "SolidColor", props: { parentId: stroke, colorValue: parseColor(s.stroke.color ?? "#888888") } }));
+        else strokeColorIds.set(s.id, push({ type: "SolidColor", props: { parentId: stroke, colorValue: parseColor(s.stroke.color ?? (s.stroke.image ? "#FFFFFF" : "#888888")) } }));
+        if (s.stroke.image) emitPaintImage(stroke, s.stroke.image);
+        if (s.stroke.dash) {
+          const { pattern, offset, percent } = s.stroke.dash;
+          // 合計が極小だと描画側が破線を刻み続けるので下限を置く
+          if (!Array.isArray(pattern) || pattern.length > 64 || !pattern.every((n) => Number.isFinite(n) && n >= 0) || !(pattern.reduce((a, b) => a + b, 0) >= 0.001)) {
+            throw new Error(`shape '${s.id}': stroke.dash.pattern needs 1-64 non-negative lengths adding up to at least 0.001`);
+          }
+          if (offset !== undefined && !Number.isFinite(offset)) throw new Error(`shape '${s.id}': stroke.dash.offset must be a finite number`);
+          const dashPath = push({
+            type: "DashPath",
+            props: { parentId: stroke, ...(offset ? { offset } : {}), ...(percent ? { offsetIsPercentage: true } : {}) },
+          });
+          // 奇数個は SVG の stroke-dasharray と同じく 2 回並べて「線・隙間」の組にする
+          for (const length of pattern.length % 2 ? [...pattern, ...pattern] : pattern) {
+            push({ type: "Dash", props: { parentId: dashPath, length, ...(percent ? { lengthIsPercentage: true } : {}) } });
+          }
+        }
         if (s.stroke.trim) {
           const t = s.stroke.trim;
           trimIds.set(s.id, push({
@@ -1628,6 +1746,14 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
     drawables.sort((a, b) => b.z - a.z);
     for (const d of drawables) d.emit();
 
+    if (ab.bitmapCache) {
+      const resolution = typeof ab.bitmapCache === "object" ? ab.bitmapCache.resolution : undefined;
+      if (resolution !== undefined && !(Number.isFinite(resolution) && resolution > 0 && resolution <= 8)) {
+        throw new Error("bitmapCache.resolution must be above 0 and at most 8");
+      }
+      push({ type: "BitmapCache", props: { parentId: 0, ...(resolution !== undefined ? { resolution } : {}) } });
+    }
+
     // 前方参照の解決: id解決ヘルパ（drawable/グループ/ボーン横断）
     const anyIdOf = (id: string): number | undefined =>
       shapeIds.get(id) ?? imageIds.get(id) ?? groupIds.get(id) ?? boneIds.get(id) ??
@@ -1673,6 +1799,37 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
       const source = shapeIds.get(clip.source);
       if (source === undefined) throw new Error(`clipBy source shape '${clip.source}' not found (for '${clip.owner}')`);
       push({ type: "ClippingShape", props: { parentId: clip.nodeId, sourceId: source } });
+    }
+
+    // レイヤーマスク（マスク元の出力後に解決）
+    if (pendingMasks.length) {
+      // a の下（a 自身を含む）に b があるか
+      const contains = (a: number, b: number): boolean => {
+        for (let at: number | undefined = b; at !== undefined && at !== 0; at = parentOfLocal.get(at)) if (at === a) return true;
+        return false;
+      };
+      const resolved = pendingMasks.map(({ nodeId, mask, owner }) => {
+        const source = shapeIds.get(mask.source) ?? groupIds.get(mask.source);
+        if (source === undefined) throw new Error(`mask source '${mask.source}' is not a shape or group (for '${owner}')`);
+        const mode = oneOf({ alpha: 0, invertedAlpha: 1, luminance: 2, invertedLuminance: 3 }, mask.mode ?? "alpha", `mask mode (for '${owner}')`);
+        return { nodeId, source, flags: mode | 4 | (mask.sourceVisible ? 8 : 0), owner, name: mask.source };
+      });
+      // マスク元を描くには、その中と外側にかかっているマスクの元も要る。たどって自分に戻ると描けない
+      for (const m of resolved) {
+        const seen = new Set<number>();
+        const queue = [m.source];
+        for (const at of queue) {
+          if (contains(at, m.nodeId) || contains(m.nodeId, at)) {
+            throw new Error(`mask source '${m.name}' must not contain, be inside, or depend on '${m.owner}'`);
+          }
+          for (const other of resolved) {
+            if (seen.has(other.source) || !(contains(at, other.nodeId) || contains(other.nodeId, at))) continue;
+            seen.add(other.source);
+            queue.push(other.source);
+          }
+        }
+      }
+      for (const m of resolved) push({ type: "LayerMask", props: { parentId: m.nodeId, sourceId: m.source, maskFlags: m.flags } });
     }
 
     // Solo の activeComponentId 解決

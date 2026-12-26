@@ -8,12 +8,15 @@ const feather = obj("strength offsetX offsetY inner");
 const gradient = obj("type", { start: xy, end: xy, stops: obj("color position") });
 const bind = obj("source property twoWay", { converter: obj("type minInput maxInput minOutput maxOutput") });
 const points = obj("x y radius corner", { cubic: obj("rotation distance inDistance outDistance inRotation") });
-const shape = obj("id type x y parent z width height rotation scaleX scaleY opacity cornerRadius closed clipBy blendMode pathX pathY smooth name size color", {
+const mask = obj("source mode sourceVisible");
+const paintImage = obj("pngPath bytes scaleX scaleY offsetX offsetY rotation wrap size");
+const shape = obj("id type x y parent z width height rotation scaleX scaleY opacity cornerRadius closed clipBy blendMode additiveAmount pathX pathY smooth name size color", {
+  mask,
   points,
   scatter: obj("count width height seed"),
   subpaths: obj("closed smooth", { points }),
-  fill: obj("color", { gradient, feather, bind, visibleBind: bind }),
-  stroke: obj("color thickness cap join", { gradient, feather, visibleBind: bind, trim: obj("start end offset mode") }),
+  fill: obj("color", { image: paintImage, gradient, feather, bind, visibleBind: bind }),
+  stroke: obj("color thickness cap join position", { image: paintImage, dash: obj("pattern offset percent"), gradient, feather, visibleBind: bind, trim: obj("start end offset mode") }),
   binds: bind,
 });
 const track = obj("target targets property bake simplify stagger echo align vertices", {
@@ -26,11 +29,11 @@ const state = obj("name animation fireEvent", {
 const transition = obj("from to durationMs exitTimeMs easing amplitude period flags", { condition: obj("input op value") });
 const artboardKeys: Rule = {
   layouts: obj("id parent width height widthMode heightMode widthWeight heightWeight direction justifyContent alignItems wrap fillColor", { gap: null, padding: null, margin: null }),
-  groups: obj("id x y parent rotation opacity scaleX scaleY solo active clipBy name"),
+  groups: obj("id x y parent rotation opacity scaleX scaleY solo active clipBy name", { mask }),
   bones: obj("id parent x y rotation length"),
   constraints: obj("type bone target parentBoneCount invertDirection strength item path distance orient"),
   shapes: shape,
-  images: obj("id bytes pngPath x y scale rotation opacity parent clipBy z", { mesh: obj("columns rows bones") }),
+  images: obj("id bytes pngPath x y scale rotation opacity parent clipBy z", { mesh: obj("columns rows bones"), mask }),
   audio: obj("id path bytes"),
   texts: obj("id x y width height align parent z", { runs: obj("text name fontSize color font", { bind }), followPath: obj("path start end strength offset orient radial") }),
   nested: obj("id artboard x y parent z stateMachine"),
@@ -43,7 +46,7 @@ const artboardKeys: Rule = {
     layers: obj("name", { states: state, transitions: transition }),
     listeners: obj("target type", { actions: obj("input value") }),
   }),
-  viewModel: null, viewModelInstance: null, backgroundColor: null, particles: null, generators: null, simplify: null,
+  viewModel: null, viewModelInstance: null, backgroundColor: null, bitmapCache: obj("resolution"), particles: null, generators: null, simplify: null,
 };
 const root: Rule = {
   ...artboardKeys,

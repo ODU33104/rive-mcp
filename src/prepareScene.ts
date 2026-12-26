@@ -3,7 +3,7 @@ import { safePath } from "./pathGuard.js";
 import { existsSync,readFileSync } from "node:fs";
 import { resolve,basename,join,dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { SceneSpec } from "./rivWriter.js";
+import { paintImagesOf, type SceneSpec } from "./rivWriter.js";
 /** Shared local MCP scene preparation; never exposed as a Studio HTTP endpoint. */
 export function prepareScene(scene:Record<string,unknown>):SceneSpec {
   const spec = structuredClone(scene) as unknown as SceneSpec & {
@@ -30,11 +30,15 @@ export function prepareScene(scene:Record<string,unknown>):SceneSpec {
   }
   // pngPath/フォントpath/audioPath → bytes 解決（cwd 基準）
   const imageLists = [spec.images ?? [], ...(spec.artboards ?? []).map((a) => a.images ?? [])];
-  for (const img of imageLists.flat()) {
+  const shapeLists = [spec.shapes ?? [], ...(spec.artboards ?? []).map((a) => a.shapes ?? [])];
+  const pngByPath = new Map<string, Uint8Array>();
+  for (const img of [...imageLists.flat(), ...paintImagesOf(shapeLists.flat())]) {
     if (!img.bytes && img.pngPath) {
       const p = safePath(img.pngPath);
       if (!existsSync(p)) throw new Error(`Image file not found: ${p}. Check the image pngPath (relative paths resolve against the working directory).`);
-      img.bytes = new Uint8Array(readFileSync(p));
+      let bytes = pngByPath.get(p);
+      if (!bytes) pngByPath.set(p, (bytes = new Uint8Array(readFileSync(p))));
+      img.bytes = bytes;
     }
   }
   const audioLists = [spec.audio ?? [], ...(spec.artboards ?? []).map((a) => a.audio ?? [])];

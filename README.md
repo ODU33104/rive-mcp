@@ -13,7 +13,7 @@ Everything that moves there is a `.riv` file made with rive-mcp. You can open th
 
 <p align="center"><a href="https://rive-mcp.pages.dev"><img src="docs/media/site-hero.gif" width="720" alt="The rive-mcp website: a whale made with rive-mcp swims through a reef"></a></p>
 
-## Start creating with v0.14
+## Start creating with v0.15
 
 Choose from 61 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
@@ -44,6 +44,7 @@ Rendering runs the **official Rive runtime** (`@rive-app/canvas-advanced` WASM) 
 - **Scenery from a few lines** — `generators` in the scene spec draw schools of fish, orbiting groups, swaying branches, tentacles and rising bubbles from a seed, as loops without a seam. `"smooth": true` draws a curve through the points you list, a `points` track morphs one outline into another, and `dots` puts hundreds of small dots into one shape
 - **Pro-quality by construction** — 28 semantic motion presets (`pop-in`, staggered `rise-in`, `breathing`, `stagger-in`, `parallax-drift`, `shimmer`, …) with professionally tuned amplitudes/easings, an OKLCH design-token generator (`riv_design_tokens`), motion-quality lint rules (robotic linear movement, teleports, missing stagger), and a one-call critique loop (`riv_critique`: frames + objective metrics + scoring checklist)
 - **Real vector art pipeline** — import SVG (Figma/Illustrator/Iconify, or npm SVG sets like `@twemoji/svg` when offline) as true bezier paths (`riv_import_svg`, `riv_asset_search`), decompile existing `.riv` files into editable specs **including gradients, blend modes and hand-tuned animation tracks** (`riv_decompile`), plus trim paths (draw-on), clipping masks, blend modes (`multiply` shadows, `screen` glows), follow-path motion, solos and detached bezier handles in the scene spec
+- **Paint and compositing effects** — inside or outside strokes, dashed lines, angular gradients, images as fill or stroke paint, additive blending, layer masks with soft edges, and bitmap caching for heavy artwork, all from the scene spec. The local preview does not draw layer masks or partial additive strength, and `riv_create` warns you when you use them
 - **Losslessly edit existing `.riv`** — change any property, swap text, delete subtrees (references auto-remapped)
 - **Local web Studio** — Rive-editor-style 3-pane UI (hierarchy / canvas with click-select & drag / inspector / timeline) with hot reload; edits apply live. Also includes a **bezier curve editor** for hand-tuning keyframe easing (drag control points, hold/linear/cubic switching, 10 one-click presets), a **state machine graph view** (node graph of layers/states/transitions with lint findings and live-playback state highlighting), and an **onion skin** overlay (0-5 surrounding frames) for checking motion at a glance
 - **Studio keeps growing** — drag-and-drop image replacement for embedded assets (lossless swap), multi-artboard tabs, named snapshot save/restore/delete, dope-sheet marquee/Shift-click multi-select with grouped drag and Ctrl+C/V copy-paste, and a bone overlay with FK drag-to-pose that bakes straight to a keyframe

@@ -11,7 +11,7 @@
 
 <p align="center"><a href="https://rive-mcp.pages.dev/ja/"><img src="docs/media/ocean-hero.gif" width="640" alt="rive-mcp のサイト。rive-mcp で作った鯨がサンゴ礁を泳ぐ"></a></p>
 
-## v0.14で制作を始める
+## v0.15で制作を始める
 
 編集可能なベクターテンプレート61種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下はnpm公開版を使う手順です。
 
@@ -199,6 +199,7 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 ## 対応機能（riv_create シーン仕様）
 
 - **描画**: rect(角丸)/ellipse/polygon（**ベジェハンドル付き頂点**でCubicMirrored/CubicAsymmetric対応）、単色・線形/放射グラデ、ストローク、feather（ぼかし。データは正しく書き込まれるがCanvas2Dプレビューでは非表示、下記「対象外」参照）、統一z順序、PNG画像
+- **描画の効果と合成**: 線を内側・外側に描く、破線、角度グラデーション、画像を塗りや線の素材に使う、加算合成、柔らかい縁のレイヤーマスク、重い作品向けのビットマップキャッシュを、シーン仕様から指定できる。ローカルのプレビューはレイヤーマスクと加算合成の部分的な強さを描画せず、使うと `riv_create` が警告する
 - **テキスト**: フォント埋め込み（既定: 同梱Inter/OFL）、スタイル付きラン（サイズ・色）、名前付きランはランタイム差し替え可、パスに沿わせる text on path（`followPath`）
 - **構造**: 複数アートボード、ネストアートボード（SM入力自動公開）、グループ階層、ボーン+スキニング、IKコンストレイント
 - **アニメ**: キーフレーム（linear/hold/ease系 + **elastic-in/out/in-out**）、色アニメ、メッシュ頂点アニメ、物理ベイク（gravity/spring/pendulum/wind → Douglas-Peucker圧縮 + 自動イージング付与）、パーティクル（rain/snow/sparks/dust/confetti/bubbles）

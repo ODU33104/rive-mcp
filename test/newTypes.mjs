@@ -146,3 +146,68 @@ try {
 }
 
 console.log("review regressions: ok");
+
+// riv_create must write the visual effects as objects the runtime reads, in the places it expects them.
+const { createRiv } = await import("../dist/rivWriter.js");
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
+const effects = createRiv({
+  backgroundColor: "#000000",
+  bitmapCache: { resolution: 2 },
+  shapes: [
+    { id: "a", type: "rect", x: 50, y: 50, width: 40, height: 40, blendMode: "additive", additiveAmount: 0.5,
+      fill: { image: { bytes: png } }, stroke: { color: "#FFFFFF", thickness: 2, position: "inside", dash: { pattern: [4] } }, mask: { source: "m", mode: "luminance" } },
+    { id: "b", type: "rect", x: 90, y: 50, width: 40, height: 40, fill: { image: { bytes: png } } },
+    { id: "m", type: "ellipse", x: 50, y: 50, width: 40, height: 40, fill: { gradient: { type: "angular", stops: [{ color: "#FFFFFF" }, { color: "#000000" }] } } },
+  ],
+});
+assert.deepEqual(effects.warnings, []);
+const made = readRiv(effects.bytes).objects;
+const all = (t) => made.filter((o) => o.typeName === t);
+const boardAt = made.findIndex((o) => o.typeName === "Artboard");
+const local = (id) => made[boardAt + id];
+assert.equal(all("ImageAsset").length, 1, "the same PNG is embedded once");
+assert.equal(all("PaintImage").length, 2);
+for (const p of all("PaintImage")) assert.ok(["Fill", "Stroke"].includes(local(p.properties.parentId).typeName), "PaintImage sits directly under its paint");
+assert.equal(all("Stroke")[0].properties.position, 0);
+assert.equal(all("Dash").length, 2, "an odd dash pattern is doubled");
+assert.equal(all("AngularGradient").length, 1);
+assert.equal(all("BitmapCache")[0].properties.resolution, 2);
+const [mask] = all("LayerMask");
+assert.equal(local(mask.properties.sourceId).properties.name, "m");
+assert.equal(mask.properties.maskFlags, 6);
+assert.ok(all("Shape").some((f) => f.properties.blendModeValue === 12 && f.properties.additiveAmount === 128));
+assert.throws(() => createRiv({ shapes: [{ id: "a", type: "rect", x: 0, y: 0, width: 1, height: 1, mask: { source: "nope" } }] }), /nope/);
+
+console.log("visual effects: ok");
+
+// Duplicate ids must not shift asset numbers or make the mask check loop.
+const png2 = Buffer.from(png);
+png2[png2.length - 1] ^= 1;
+const twin = createRiv({ artboards: ["A", "B"].map((name) => ({ name, width: 100, height: 100,
+  images: [{ id: "i", bytes: png, x: 0, y: 0 }],
+  shapes: name === "B" ? [{ id: "s", type: "rect", x: 1, y: 1, width: 1, height: 1, fill: { image: { bytes: png2 } } }] : [] })) });
+const twinObjects = readRiv(twin.bytes).objects;
+assert.deepEqual(twinObjects.filter((o) => o.typeName === "Image").map((o) => o.properties.assetId ?? 0), [0, 1]);
+assert.equal(twinObjects.find((o) => o.typeName === "PaintImage").properties.imageAssetId, 2);
+
+const rect = (id, extra) => ({ id, type: "rect", x: 0, y: 0, width: 10, height: 10, ...extra });
+const make = (shapes, groups) => () => createRiv({ groups, shapes });
+assert.doesNotThrow(make([rect("g", { parent: "g" }), rect("y", { mask: { source: "g" } })], [{ id: "g", x: 0, y: 0 }]));
+assert.throws(make([rect("s", { parent: "g", mask: { source: "g" } })], [{ id: "g", x: 0, y: 0 }]), /must not/);
+assert.throws(make([rect("p", { mask: { source: "q" } }), rect("q", { mask: { source: "p" } })]), /must not/);
+for (const bad of [{ mask: { source: "m", mode: "constructor" } }, { stroke: { thickness: 1, position: "Inside" } },
+  { stroke: { thickness: 1, dash: { pattern: [Infinity] } } }, { stroke: { thickness: 1, dash: { pattern: [1e-9] } } },
+  { fill: { image: { bytes: png, wrap: "tile" } } }]) {
+  assert.throws(make([rect("a", bad), rect("m")]), Error, JSON.stringify(bad));
+}
+assert.throws(() => createRiv({ bitmapCache: { resolution: 0 }, shapes: [rect("a")] }), /resolution/);
+
+console.log("visual effects input checks: ok");
+
+// Looping group parents must end with an error or a file, never hang.
+try {
+  createRiv({ groups: [{ id: "g1", parent: "g2", x: 0, y: 0 }, { id: "g2", parent: "g1", x: 0, y: 0 }], shapes: [rect("a", { mask: { source: "g1" } })] });
+} catch (error) {
+  assert.ok(error instanceof Error);
+}
+console.log("visual effects parent loop: ok");

@@ -371,3 +371,12 @@ StateTransition→直前のstate）と同じ「ストリーム上で直前に出
   （`--write` なしは差分の表示だけ。`gh` CLI が要る）
 - 機能検出とプレビューの限界は `src/featureSupport.ts`、バージョンごとの対応は `src/preflightMatrix.ts`
   （出典: rive-docs の `snippets/feature-support.jsx`）
+
+### 見た目の表現を書くときの並び（公式 CLI 1.16.0 の画像と webgl2-advanced 2.61.0 の描画が一致することを確認）
+
+- `PaintImage` は `Fill` / `Stroke` の直下の子。`SolidColor` や gradient の子にすると壊れる
+- `LayerMask` は隠される側のノードの子で、`sourceId` はアートボード内の番号。`maskFlags` は
+  bit0-1 が方式（alpha / invertedAlpha / luminance / invertedLuminance）、bit2 が有効、bit3 がマスク元も描く
+- `DashPath` は `Stroke` の子で、`Dash` を線・すき間の順に並べる
+- `BitmapCache` はアートボードの子
+- `AngularGradient` は start が中心、end が最初の色の向き
