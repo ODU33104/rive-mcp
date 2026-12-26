@@ -298,7 +298,7 @@ O servidor roda localmente. Ele só faz requisições externas nestes casos:
 
 ### Qual é a diferença para o MCP oficial da Rive?
 
-O servidor MCP da própria Rive faz parte do editor de desktop dela para Windows e macOS. O app precisa estar aberto, e a IA edita o arquivo que você tem aberto ali. O rive-mcp trabalha diretamente com arquivos `.riv`, sem o editor, e os renderiza para que a IA veja o resultado. Se você já cria no editor, use o oficial. A Rive também tem uma CLI que gera arquivos a partir do formato de texto próprio dela.
+O servidor MCP da própria Rive faz parte do editor de desktop dela para Windows e macOS. O app precisa estar aberto, e a IA edita o arquivo que você tem aberto ali. O rive-mcp trabalha diretamente com arquivos `.riv`, sem o editor, e os renderiza para que a IA veja o resultado. Se você já cria no editor, use o oficial. A CLI oficial da Rive gera arquivos a partir do formato de texto próprio dela (RML) e funciona sem abrir o editor. O rive-mcp abre os arquivos `.riv` que você já tem, edita e devolve à IA as imagens renderizadas, então ele serve quando você quer alterar um arquivo pronto.
 
 ### Dá para converter SVG em Rive?
 

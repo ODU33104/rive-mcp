@@ -300,7 +300,7 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 
 ### 공식 Rive MCP와 무엇이 다른가요?
 
-Rive 자체 MCP 서버는 Windows와 macOS용 데스크톱 편집기의 일부입니다. 앱이 열려 있어야 하며, AI는 그 앱에서 열린 파일을 편집합니다. rive-mcp는 편집기 없이 `.riv` 파일을 직접 다루고, AI가 결과를 확인할 수 있도록 렌더링합니다. 이미 편집기에서 디자인하고 있다면 공식 서버를 사용하세요. Rive에는 자체 텍스트 형식으로 파일을 만드는 CLI도 있습니다.
+Rive 자체 MCP 서버는 Windows와 macOS용 데스크톱 편집기의 일부입니다. 앱이 열려 있어야 하며, AI는 그 앱에서 열린 파일을 편집합니다. rive-mcp는 편집기 없이 `.riv` 파일을 직접 다루고, AI가 결과를 확인할 수 있도록 렌더링합니다. 이미 편집기에서 디자인하고 있다면 공식 서버를 사용하세요. Rive의 공식 CLI는 Rive 자체 텍스트 형식(RML)으로 파일을 만들며, 편집기를 열지 않고 사용할 수 있습니다. rive-mcp는 이미 가지고 있는 `.riv` 파일을 열어 편집하고, 렌더링된 이미지를 AI에 돌려주므로, 완성된 파일을 수정하고 싶을 때 적합합니다.
 
 ### SVG를 Rive로 변환할 수 있나요?
 

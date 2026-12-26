@@ -315,7 +315,7 @@ The server runs locally. It makes outside requests only in these cases:
 
 ### How is this different from the official Rive MCP?
 
-Rive’s own MCP server is part of its desktop editor for Windows and macOS. The app has to be open, and the AI edits the file you have open there. rive-mcp works on `.riv` files directly, without the editor, and renders them so the AI can look at the result. If you already design in the editor, use the official one. Rive also has a CLI that builds files from its own text format.
+Rive’s own MCP server is part of its desktop editor for Windows and macOS. The app has to be open, and the AI edits the file you have open there. rive-mcp works on `.riv` files directly, without the editor, and renders them so the AI can look at the result. If you already design in the editor, use the official one. Rive’s official CLI builds files from Rive’s own text format (RML) and works without opening the editor. rive-mcp opens the `.riv` files you already have, edits them, and sends rendered images back to the AI, so it fits when you want to change a finished file.
 
 ### Can it convert SVG to Rive?
 
