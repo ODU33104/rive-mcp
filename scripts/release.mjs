@@ -1,3 +1,7 @@
+// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
+// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
+// Source-available freeware, not open source. See LICENSE.
+// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
 // リリースを一発で始める: バージョン更新 → ビルドと検査 → コミット → タグ → push。
 // 以降（npm 公開・MCP Registry 登録・GitHub Release）は .github/workflows/release.yml がタグを受けて行う。
 // 使い方: npm run release -- patch | minor | major | 0.7.0   （--dry-run で push せずに確認）
@@ -24,6 +28,8 @@ run("git", ["fetch", "origin", "main"]);
 if (out("git", ["rev-list", "--count", "HEAD..origin/main"]) !== "0") fail("origin/main has commits you do not have; git pull first");
 
 // 公開前の機械検査: ビルドと、ブラウザ不要のセキュリティテスト
+console.log("checking source license notices…");
+run("npm", ["run", "license:check"], { inherit: true });
 console.log("building and testing…");
 run("npm", ["run", "build"], { inherit: true });
 run("node", ["test/studio-security.mjs"], { inherit: true });

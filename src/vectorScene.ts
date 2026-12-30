@@ -1,3 +1,7 @@
+// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
+// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
+// Source-available freeware, not open source. See LICENSE.
+// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
 // SVG（Figma / Illustrator のエクスポート）→ UiElement ツリー。
 // スクリーンショット経路（pageScript.ts + uiDetect.ts）が「写真かパネルか」を画素から
 // **推定**するのに対し、こちらは元データに答えが書いてあるので推定を一切しない。

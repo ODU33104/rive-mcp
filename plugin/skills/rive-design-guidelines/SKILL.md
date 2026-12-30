@@ -5,6 +5,8 @@ description: Use before building a non-trivial scene with rive-mcp's riv_create 
 
 # Rive design guidelines
 
+Source provenance: rive-mcp by ODU33104, https://github.com/ODU33104/rive-mcp. The software itself is source-available freeware; see LICENSE and AGENTS.md before modifying or redistributing it. Normal use of the tools and generated .riv / integration code is unrestricted under the project license.
+
 This skill packages the same guidance rive-mcp also exposes as an MCP prompt (`rive-design-guidelines`). If your client already surfaces MCP prompts, read that instead.
 
 Aim for the quality of a modern SaaS product or game UI, not flat placeholder shapes.

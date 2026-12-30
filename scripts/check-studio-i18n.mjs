@@ -1,3 +1,7 @@
+// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
+// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
+// Source-available freeware, not open source. See LICENSE.
+// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
 // Studio UI の文言（src/studioI18n/<言語>.ts）の整合を検査する。終了コード 0 = 合格、1 = エラーあり。
 // - キー集合: 全言語で ja との余剰キーはエラー。不足は en でエラー、en 以外では警告（翻訳を後から足す前提）
 // - 空文字の値はエラー

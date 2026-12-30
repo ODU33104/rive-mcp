@@ -1,3 +1,7 @@
+// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
+// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
+// Source-available freeware, not open source. See LICENSE.
+// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
 // Compatibility evidence is scoped to the runtime packages named by each target.
 // A minimum version is not evidence of the version installed by the caller.
 export const PREFLIGHT_TARGETS = [
