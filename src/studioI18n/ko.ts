@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: '이것만 표시', ctxCopyName: '이름 복사',
   treeNothingToCollapse: '접을 항목이 없습니다. 이 목록에는 하위 항목이 있는 행이 없습니다',
   accData: '데이터', accDataHint: '스테이트 머신 입력', accAssets: '에셋',
-  accAssetsHint: '이미지를 스테이지에 끌어다 놓으면 내장 에셋이 교체됩니다', accAnimations: '애니메이션', verifyTab: '검증', verifyRun: '검증 실행', verifyHint: '모든 상태를 탐색하고 도달할 수 없는 상태를 보고합니다.', verifyRunning: '검증 중…', verifyStates: '도달한 상태', accAgent: '에이전트',
+  accAssetsHint: '이미지를 스테이지에 끌어다 놓으면 내장 에셋이 교체됩니다', accAnimations: '애니메이션', verifyTab: '검증', verifyRun: '검증 실행', verifyHint: '모든 상태를 탐색하고 도달할 수 없는 상태를 보고합니다.', verifyRunning: '검증 중…', verifyStates: '도달한 상태', contractTab: '계약', contractRun: '계약 표시', contractHint: 'ViewModel과 input 정의에서 생성한 타입 계약입니다.', contractRunning: '생성 중…', accAgent: '에이전트',
   stStage: '스테이지', stGraph: '스테이트 머신',
   dockConsole: '콘솔', dockProblems: '문제', dockChanges: '변경', dockScene: '씬 JSON',
   probNone: '문제가 없습니다', probRun: '검사',

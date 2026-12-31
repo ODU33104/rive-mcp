@@ -4,6 +4,30 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [Unreleased]
+
+### Added
+
+- **`riv_contract`**: typed contracts from ViewModel and state-machine input
+  definitions. Generates TypeScript / Swift / Kotlin / Dart types plus
+  SwiftUI / Kotlin / React Native snippets, writes a contract JSON, and
+  diffs future versions against it to detect breaking changes (removals,
+  type changes, newly required properties). CLI:
+  `rive-mcp contract <file.riv> [--check baseline.json]` returns exit code
+  0/1 for CI. `riv_generate_code` gained SwiftUI / Kotlin / React Native,
+  the local Studio gained a Contract tab, and the GitHub Action can check
+  contract baselines on pull requests. See
+  [docs/contract.md](./docs/contract.md).
+
+### Fixed
+
+- Browser detection now finds the Chromium that `doctor --fix` / `setup`
+  installs. Current Playwright layouts (`chrome-linux64`,
+  `chrome-headless-shell-*`) were missed, so `riv_verify` and rendering
+  reported no browser right after a successful setup. Detection now scans
+  the Playwright cache (including `PLAYWRIGHT_BROWSERS_PATH`) instead of
+  matching a fixed list of directory names.
+
 ## [0.16.1] - 2026-12-31
 
 ### Added

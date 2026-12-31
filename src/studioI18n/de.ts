@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: 'Nur diese anzeigen', ctxCopyName: 'Name kopieren',
   treeNothingToCollapse: 'Nichts zum Einklappen — hier hat keine Zeile Unterobjekte',
   accData: 'Daten', accDataHint: 'Eingaben der State Machine', accAssets: 'Assets',
-  accAssetsHint: 'Ein eingebettetes Bild per Drop auf die Stage ersetzen', accAnimations: 'Animationen', verifyTab: 'Prüfen', verifyRun: 'Prüfung ausführen', verifyHint: 'Alle Zustände erkunden und unerreichbare Zustände melden.', verifyRunning: 'Prüfung läuft…', verifyStates: 'Erreichte Zustände', accAgent: 'Agent',
+  accAssetsHint: 'Ein eingebettetes Bild per Drop auf die Stage ersetzen', accAnimations: 'Animationen', verifyTab: 'Prüfen', verifyRun: 'Prüfung ausführen', verifyHint: 'Alle Zustände erkunden und unerreichbare Zustände melden.', verifyRunning: 'Prüfung läuft…', verifyStates: 'Erreichte Zustände', contractTab: 'Vertrag', contractRun: 'Vertrag anzeigen', contractHint: 'Typisierter Vertrag aus ViewModel- und Input-Definitionen.', contractRunning: 'Erstelle…', accAgent: 'Agent',
   stStage: 'Stage', stGraph: 'State Machine',
   dockConsole: 'Konsole', dockProblems: 'Probleme', dockChanges: 'Änderungen', dockScene: 'Szenen-JSON',
   probNone: 'Keine Probleme gefunden', probRun: 'Prüfen',

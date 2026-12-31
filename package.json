@@ -83,7 +83,8 @@
     "demo:studio": "node scripts/record-template-demo.mjs",
     "test:browser-setup": "node test/browserSetup.mjs",
     "test:verify": "node test/rivVerify.mjs",
-    "test:action": "node test/actionVerify.mjs"
+    "test:action": "node test/actionVerify.mjs",
+    "test:contract": "node test/rivContract.mjs"
   },
   "license": "FSL-1.1-MIT",
   "dependencies": {

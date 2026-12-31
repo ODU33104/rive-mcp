@@ -960,6 +960,25 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
         })();
         return;
       }
+      if (url.pathname === "/api/contract" && req.method === "GET") {
+        if (!existsSync(rivPath)) return send(404, "application/json; charset=utf-8", JSON.stringify({ error: "riv not found" }));
+        void (async () => {
+          try {
+            const { buildContract, generateContractCode } = await import("./rivContract.js");
+            const contract = buildContract(readFileSync(rivPath), basename(rivPath));
+            send(200, "application/json; charset=utf-8", JSON.stringify({
+              contract,
+              typescript: generateContractCode(contract, "typescript"),
+              swift: generateContractCode(contract, "swift"),
+              kotlin: generateContractCode(contract, "kotlin"),
+              dart: generateContractCode(contract, "dart"),
+            }));
+          } catch (e) {
+            send(500, "application/json; charset=utf-8", JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+          }
+        })();
+        return;
+      }
       if (url.pathname === "/api/verify/frame" && req.method === "GET") {
         const name = basename(url.searchParams.get("name") ?? "");
         const p = verifyOutDir ? join(verifyOutDir, "frames", name) : "";
@@ -1392,7 +1411,7 @@ const RO_HEAD = String.raw`<style>
 /* 読み取り専用ビュー: 編集・保存・チャット・書き出し(サーバー合成)の入口を隠す */
 body.ro #templatesBtn, body.ro #undoBtn, body.ro #redoBtn, body.ro #addRect, body.ro #addEllipse, body.ro #addText,
 body.ro #modeSeg, body.ro #helpBtn, body.ro #helpWrap, body.ro #guide,
-body.ro #accAssetsItem, body.ro #rightTabs, body.ro #agentPane, body.ro #verifyPane, body.ro #assetPickWrap, body.ro #dropOverlay,
+body.ro #accAssetsItem, body.ro #rightTabs, body.ro #agentPane, body.ro #verifyPane, body.ro #contractPane, body.ro #assetPickWrap, body.ro #dropOverlay,
 body.ro #inspector, body.ro #timeline, body.ro #boneCv, body.ro #selBox, body.ro #gutterR,
 body.ro #expApng, body.ro #expGif, body.ro #boneToggle, body.ro #toolbar label,
 body.ro .sbTab[data-dock="Changes"], body.ro #sbScene, body.ro #dockChanges, body.ro #dockScene { display:none !important; }
@@ -1504,8 +1523,9 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
   .rtTab.on { color:var(--text); border-bottom-color:var(--accent); }
   #rightBody { flex:1; min-height:0; overflow-y:auto; }
   #agentPane { flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 10px 10px; overflow-y:auto; }
-  #right.tab-agent #rightBody, #right.tab-agent #verifyPane, #right.tab-inspector #agentPane, #right.tab-inspector #verifyPane, #right.tab-verify #rightBody, #right.tab-verify #agentPane { display:none; }
-  #verifyPane { flex:1; min-height:0; overflow-y:auto; padding:8px 10px 14px; }
+  #right.tab-agent #rightBody, #right.tab-agent #verifyPane, #right.tab-agent #contractPane, #right.tab-inspector #agentPane, #right.tab-inspector #verifyPane, #right.tab-inspector #contractPane, #right.tab-verify #rightBody, #right.tab-verify #agentPane, #right.tab-verify #contractPane, #right.tab-contract #rightBody, #right.tab-contract #agentPane, #right.tab-contract #verifyPane { display:none; }
+  #verifyPane, #contractPane { flex:1; min-height:0; overflow-y:auto; padding:8px 10px 14px; }
+  #contractPane pre { white-space:pre-wrap; word-break:break-word; font-size:11px; background:var(--panel-2); border-radius:var(--radius-s); padding:7px; }
   #verifyPane .vHead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
   #verifyPane .vSummary { font-weight:600; }
   #verifyPane .vPass { color:var(--ok); } #verifyPane .vFail { color:#f85149; }
@@ -1984,6 +2004,7 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
     <button class="rtTab" id="rtInspector" role="tab" data-i18n="hInspector"></button>
     <button class="rtTab on" id="rtAgent" role="tab"><span data-i18n="accAgent"></span><span class="accBadge" id="notesBadge">0</span></button>
     <button class="rtTab" id="rtVerify" role="tab" data-i18n="verifyTab"></button>
+    <button class="rtTab" id="rtContract" role="tab" data-i18n="contractTab"></button>
   </div>
   <div id="rightBody">
     <div id="inspector"><div class="hint" data-i18n="noSel"></div></div>
@@ -1993,6 +2014,11 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
     <div class="vHead"><button id="verifyRun" data-i18n="verifyRun"></button><span class="vSummary" id="verifySummary"></span></div>
     <div class="hint" data-i18n="verifyHint"></div>
     <div id="verifyBody"></div>
+  </div>
+  <div id="contractPane">
+    <div class="vHead"><button id="contractRun" data-i18n="contractRun"></button><span class="vSummary" id="contractSummary"></span></div>
+    <div class="hint" data-i18n="contractHint"></div>
+    <div id="contractBody"></div>
   </div>
   <div id="agentPane">
     <div id="agentSettings">
@@ -5429,13 +5455,16 @@ function showRightTab(name) {
   r.classList.toggle('tab-agent', name === 'agent');
   r.classList.toggle('tab-inspector', name === 'inspector');
   r.classList.toggle('tab-verify', name === 'verify');
+  r.classList.toggle('tab-contract', name === 'contract');
   $('rtAgent').classList.toggle('on', name === 'agent');
   $('rtInspector').classList.toggle('on', name === 'inspector');
   $('rtVerify').classList.toggle('on', name === 'verify');
+  $('rtContract').classList.toggle('on', name === 'contract');
 }
 $('rtInspector').onclick = () => showRightTab('inspector');
 $('rtAgent').onclick = () => showRightTab('agent');
 $('rtVerify').onclick = () => showRightTab('verify');
+$('rtContract').onclick = () => showRightTab('contract');
 
 // 検証パネル: 開いている .riv に対して riv_verify を実行し、到達状態・
 // 検出結果・代表フレームを表示する。結果はその場で切り替わり、
@@ -5470,6 +5499,25 @@ $('verifyRun').onclick = async () => {
     sum.textContent = 'FAIL'; sum.className = 'vSummary vFail';
     body.innerHTML = '<div class="vFinding">' + String(e && e.message || e) + '</div>';
   } finally { verifyRunning = false; }
+};
+
+// 契約パネル: 開いている .riv の ViewModel / input 定義から型付き契約を表示する
+$('contractRun').onclick = async () => {
+  const sum = $('contractSummary'), body = $('contractBody');
+  sum.textContent = t('contractRunning'); body.innerHTML = '';
+  try {
+    const res = await fetch('/api/contract');
+    const rep = await res.json();
+    if (!res.ok) throw new Error(rep.error || res.status);
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    sum.textContent = rep.contract.viewModels.length + ' ViewModels · ' +
+      rep.contract.artboards.reduce((n, a) => n + a.stateMachines.reduce((m, s) => m + s.inputs.length, 0), 0) + ' inputs';
+    body.innerHTML = ['typescript', 'swift', 'kotlin', 'dart'].map((l) =>
+      '<div class="hint">' + l + '</div><pre>' + esc(rep[l]) + '</pre>').join('');
+  } catch (e) {
+    sum.textContent = 'FAIL';
+    body.innerHTML = '<div class="vFinding">' + String(e && e.message || e) + '</div>';
+  }
 };
 
 let dockOpen = null;

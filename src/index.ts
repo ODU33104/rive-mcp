@@ -45,6 +45,7 @@ import { quickCreate, quickCreateBatch, quickCreateSchema } from "./quickCreate.
 import { doctor } from "./doctor.js";
 import { measurePerf, type PerfOptions } from "./rivPerf.js";
 import { verifyRiv, defaultVerifyOutDir } from "./rivVerify.js";
+import { buildContract, parseContract, diffContracts, generateContractCode, type ContractLanguage } from "./rivContract.js";
 import { loadScene, slimPlayReport } from "./rivScene.js";
 import { safePath } from "./pathGuard.js";
 
@@ -103,6 +104,7 @@ const TOOL_ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint:
   riv_quick_create: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   riv_doctor: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_verify: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_contract: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -577,15 +579,20 @@ registerTool(
   "riv_generate_code",
   {
     title: "Generate integration code",
-    description: "Generate integration code (React/JS/Vue/Svelte/Flutter) using the file's real artboard/state-machine/input names.",
+    description: "Generate integration code (React/JS/Vue/Svelte/Flutter/SwiftUI/Kotlin/React Native) using the file's real artboard/state-machine/input names.",
     inputSchema: {
       path: z.string().describe(".riv path"),
-      framework: z.enum(["react", "js", "vue", "svelte", "flutter"]).describe("Target: react, js (plain JavaScript), vue, svelte or flutter"),
+      framework: z.enum(["react", "js", "vue", "svelte", "flutter", "swiftui", "kotlin", "react-native"]).describe("Target framework"),
       worker: z.boolean().optional().describe("framework js only: draw in a Web Worker with OffscreenCanvas so heavy artwork does not block the page. Returns main.js and rive-worker.js"),
     },
   },
-  wrap(async ({ path, framework, worker }: { path: string; framework: Framework; worker?: boolean }) => {
+  wrap(async ({ path, framework, worker }: { path: string; framework: Framework | "swiftui" | "kotlin" | "react-native"; worker?: boolean }) => {
     const { bytes, abs } = loadRiv(path);
+    if (framework === "swiftui" || framework === "kotlin" || framework === "react-native") {
+      const contract = buildContract(bytes, basename(abs));
+      const lang = framework === "kotlin" ? "kotlin-compose" : framework;
+      return { content: [{ type: "text", text: generateContractCode(contract, lang) }] };
+    }
     const info = await host.inspect(bytes);
     const code = generateCode(framework, basename(abs), info, { worker });
     return { content: [{ type: "text", text: code }] };
@@ -740,6 +747,36 @@ registerTool(
       content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
       isError: !report.pass,
     };
+  })
+);
+
+// ---- riv_contract --------------------------------------------------------
+registerTool(
+  "riv_contract",
+  {
+    title: "Generate typed contract from a .riv",
+    description: "Generate typed contract code (TypeScript/Swift/Kotlin/Dart types, SwiftUI/Kotlin/React Native snippets) from ViewModel and state-machine input definitions. Optionally write the contract JSON and diff it against a baseline contract to detect breaking changes.",
+    inputSchema: {
+      path: z.string().describe(".riv path"),
+      language: z.enum(["typescript", "swift", "kotlin", "dart", "swiftui", "kotlin-compose", "react-native", "all"]).optional().describe("Output language (default typescript; all = the four type languages)"),
+      outPath: z.string().optional().describe("Write the contract JSON to this path (commit it and diff future versions against it)"),
+      baselinePath: z.string().optional().describe("Baseline contract JSON to diff against; breaking changes make the result an error"),
+    },
+  },
+  wrap(async (a: { path: string; language?: ContractLanguage | "all"; outPath?: string; baselinePath?: string }) => {
+    const { bytes, abs } = loadRiv(a.path);
+    const contract = buildContract(bytes, basename(abs));
+    if (a.outPath) writeFileSync(safePath(a.outPath), JSON.stringify(contract, null, 2) + "\n");
+    const langs: ContractLanguage[] = a.language === "all"
+      ? ["typescript", "swift", "kotlin", "dart"]
+      : [a.language ?? "typescript"];
+    const code = langs.map((l) => generateContractCode(contract, l)).join("\n");
+    let diff = null;
+    if (a.baselinePath) {
+      diff = diffContracts(parseContract(readFileSync(safePath(a.baselinePath), "utf8")), contract);
+    }
+    const body = { contract, ...(diff ? { diff } : {}), code };
+    return { content: [{ type: "text", text: JSON.stringify(body, null, 2) }], isError: diff?.breaking ?? false };
   })
 );
 
@@ -2567,6 +2604,31 @@ async function main() {
     }
     process.exitCode=report.pass?0:1;
     await host.close();
+    return;
+  }
+
+  if(process.argv[2]==="contract"){
+    const args=process.argv.slice(3);
+    const file=args.find(a=>!a.startsWith("--"));
+    const flag=(name:string)=>{const i=args.indexOf(name);return i>=0?args[i+1]:undefined;};
+    if(!file||args.includes("--help")){console.log("Usage: rive-mcp contract <file.riv> [--out contract.json] [--check baseline.json] [--lang typescript|swift|kotlin|dart|swiftui|kotlin-compose|react-native] [--json]");process.exitCode=args.includes("--help")?0:1;return;}
+    const {bytes,abs}=loadRiv(file);
+    const contract=buildContract(bytes,basename(abs));
+    const out=flag("--out");
+    if(out)writeFileSync(safePath(out),JSON.stringify(contract,null,2)+"\n");
+    const baseline=flag("--check");
+    const diff=baseline?diffContracts(parseContract(readFileSync(safePath(baseline),"utf8")),contract):null;
+    const lang=(flag("--lang")??"typescript") as ContractLanguage;
+    if(args.includes("--json"))console.log(JSON.stringify({contract,...(diff?{diff}:{})},null,2));
+    else{
+      console.log(generateContractCode(contract,lang));
+      if(out)console.log("Contract written: "+safePath(out));
+      if(diff){
+        for(const ch of diff.changes)console.log((ch.breaking?"BREAKING":"ok")+" "+ch.kind+": "+ch.message);
+        console.log(diff.breaking?"FAIL breaking contract changes":"PASS no breaking contract changes");
+      }
+    }
+    process.exitCode=diff?.breaking?1:0;
     return;
   }
   if(process.argv[2]==="doctor"||process.argv[2]==="setup"){

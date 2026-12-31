@@ -102,10 +102,10 @@ AI生成が当たり前になるほど、「誰が検証するのか」が最も
 
 新しい公式ランタイムでは状態機械inputが廃止方向で、ViewModelがアプリとの契約になる。そこを押さえる。
 
-- [ ] ViewModel定義から TypeScript / Swift / Kotlin / Dart の型を生成
-- [ ] 契約ファイル（JSON）の書き出しと、破壊的変更（削除・型変更・必須化）の検出
-- [ ] `riv_generate_code` に SwiftUI / Kotlin / React Native を追加
-- [ ] GitHub Actionに契約差分を統合
+- [x] ViewModel定義から TypeScript / Swift / Kotlin / Dart の型を生成
+- [x] 契約ファイル（JSON）の書き出しと、破壊的変更（削除・型変更・必須化）の検出
+- [x] `riv_generate_code` に SwiftUI / Kotlin / React Native を追加
+- [x] GitHub Actionに契約差分を統合
 
 受け入れ: 生成した型がコンパイルを通る（少なくともTS / Swift）。プロパティ削除で終了コード1。追加のみは非破壊と報告。
 
