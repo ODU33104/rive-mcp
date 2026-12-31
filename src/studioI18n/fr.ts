@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: 'Isoler', ctxCopyName: 'Copier le nom',
   treeNothingToCollapse: 'Rien à replier : aucune ligne ici n’a d’enfants',
   accData: 'Données', accDataHint: 'Entrées de la machine à états', accAssets: 'Ressources',
-  accAssetsHint: 'Déposez une image sur le canevas pour remplacer une ressource intégrée', accAnimations: 'Animations', accAgent: 'Agent',
+  accAssetsHint: 'Déposez une image sur le canevas pour remplacer une ressource intégrée', accAnimations: 'Animations', verifyTab: 'Vérifier', verifyRun: 'Lancer la vérification', verifyHint: 'Explore tous les états et signale les états inaccessibles.', verifyRunning: 'Vérification…', verifyStates: 'États atteints', accAgent: 'Agent',
   stStage: 'Canevas', stGraph: 'Machine à états',
   dockConsole: 'Console', dockProblems: 'Problèmes', dockChanges: 'Modifications', dockScene: 'JSON de scène',
   probNone: 'Aucun problème détecté', probRun: 'Vérifier',

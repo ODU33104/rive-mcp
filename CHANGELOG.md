@@ -4,6 +4,18 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [Unreleased]
+
+### Added
+
+- **GitHub Action** (`action.yml`): verify every `.riv` in a repository with
+  `riv_verify`, post the result as a pull-request comment, and upload the
+  HTML/JSON reports, representative frames and a "Verified by rive-mcp"
+  badge as an artifact. See [docs/github-action.md](./docs/github-action.md).
+- **Studio verification panel**: the local Studio gained a Verify tab that
+  runs `riv_verify` on the open file and shows reached states, findings and
+  representative frames in place.
+
 ## [0.16.0] - 2026-12-31
 
 Verified Rive の第一歩です。信頼まわりの整備と、状態機械の検証 `riv_verify` をまとめて出します。
