@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, soft, vgrad, orb, star } from "./kit.js";
 import { springFor, simulate, follow, map, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { Curve } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
@@ -25,7 +26,8 @@ const mul = (a: Curve, b: Curve): Curve => {
 };
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
@@ -34,23 +36,28 @@ export const build: UiBuilder = (ctx) => {
     for (const p of props) tracks.push(bakeTrack(target, p, c, o));
   };
   const both: TrackSpec["property"][] = ["scaleX", "scaleY"];
-  const { primaryStrong: strong, primarySoft: soft, accent, bg } = palette;
-  const grad = (a: string, b: string, w: number, h: number) => ({ gradient: { type: "linear" as const, start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
   const pt = (x: number, y: number, radius = 0) => ({ x, y: y - FOOT, ...(radius ? { radius } : {}) });
 
   // --- shapes (figures kept from the old template; the body now scales about the fin tips) ---
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: 6, scaleX: 1.45, scaleY: 1.45 });
+  scene.shapes!.push(
+    { id: "sky", type: "ellipse", parent: "stage", x: 0, y: -4, width: 150, height: 150, fill: vgrad(k.tint, k.tint2, 150) },
+    { id: "pad-glow", type: "ellipse", parent: "stage", x: 0, y: 55, width: 96, height: 18, fill: soft(k.lo, 0.55, 48) },
+  );
+  for (const [i, [x, y, r]] of [[-52, -36, 6], [49, -50, 4.5], [54, 8, 5.5], [-56, 16, 3.5]].entries()) scene.shapes!.push({ ...star("star" + i, "stage", r, k.gold), x, y });
   scene.groups!.push(
-    { id: "ship", parent: "root", x: 0, y: SHIP_REST },
+    { id: "ship", parent: "stage", x: 0, y: SHIP_REST },
     { id: "ship-body", parent: "ship", x: 0, y: FOOT },
     { id: "flame", parent: "ship", x: 0, y: 33, scaleY: 0.08, opacity: 0 },
   );
   scene.shapes!.push(
-    { id: "finL", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: { color: strong }, points: [pt(-15, 8, 3), pt(-34, 27, 5), pt(-31, 43, 4), pt(-8, 30, 3)] },
-    { id: "finR", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: { color: strong }, points: [pt(15, 8, 3), pt(34, 27, 5), pt(31, 43, 4), pt(8, 30, 3)] },
-    { id: "rocket", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: grad(soft, strong, 38, 83), points: [pt(0, -49, 7), pt(19, -18, 15), pt(19, 24, 8), pt(0, 34, 7), pt(-19, 24, 8), pt(-19, -18, 15)] },
-    { id: "window", parent: "ship-body", type: "ellipse", x: 0, y: -11 - FOOT, width: 23, height: 23, fill: { color: bg }, stroke: { color: strong, thickness: 3 } },
+    { id: "finL", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: vgrad(k.pink, "#d6336c", 40, 25 - FOOT), points: [pt(-15, 8, 3), pt(-34, 27, 5), pt(-31, 43, 4), pt(-8, 30, 3)] },
+    { id: "finR", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: vgrad(k.pink, "#d6336c", 40, 25 - FOOT), points: [pt(15, 8, 3), pt(34, 27, 5), pt(31, 43, 4), pt(8, 30, 3)] },
+    { id: "rocket", parent: "ship-body", type: "polygon", x: 0, y: 0, fill: { gradient: { type: "linear" as const, start: { x: -19, y: -FOOT }, end: { x: 19, y: -FOOT }, stops: [{ color: "#FFFFFF", position: 0.35 }, { color: "#C9D3F2", position: 1 }] } }, stroke: { color: k.lo, thickness: 2.5 }, points: [pt(0, -49, 7), pt(19, -18, 15), pt(19, 24, 8), pt(0, 34, 7), pt(-19, 24, 8), pt(-19, -18, 15)] },
+    { id: "window", parent: "ship-body", type: "ellipse", x: 0, y: -11 - FOOT, width: 23, height: 23, fill: vgrad(k.hi, k.lo, 23), stroke: { color: k.lo, thickness: 3.5 } },
     { id: "glint", parent: "ship-body", type: "ellipse", x: -3, y: -15 - FOOT, width: 6, height: 6, fill: { color: "#FFFFFF" }, opacity: 0.75 },
-    { id: "exhaust", parent: "flame", type: "polygon", x: 0, y: 0, fill: { color: accent }, points: [{ x: -10, y: 0, radius: 3 }, { x: 10, y: 0, radius: 3 }, { x: 0, y: 31, radius: 5 }] },
+    { id: "exhaust", parent: "flame", type: "polygon", x: 0, y: 0, fill: { color: "#FF8A1F" }, points: [{ x: -13, y: 0, radius: 4 }, { x: 13, y: 0, radius: 4 }, { x: 0, y: 36, radius: 6 }] },
+    { id: "exhaust-core", parent: "flame", type: "polygon", x: 0, y: 0, fill: { color: "#FFE066" }, points: [{ x: -6, y: 0, radius: 2 }, { x: 6, y: 0, radius: 2 }, { x: 0, y: 19, radius: 4 }] },
   );
 
   // --- crouch (slow, loads the spring), then a fast lift that overshoots the launched height ---

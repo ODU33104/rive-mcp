@@ -4,6 +4,32 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [Unreleased]
+
+### Added
+
+- Seven characters: `shiba-buddy`, `chick-buddy`, `otter-buddy`,
+  `koala-buddy`, `seal-buddy`, `redpanda-buddy` and `sheep-buddy`. That makes
+  70 templates.
+
+### Changed
+
+- The existing characters are redrawn or adjusted, with new eyes, softer
+  shapes and more to do in the idle loop. The fox, robot, jellyfish, cat and
+  butterfly are new drawings.
+- The UI and scene templates are redrawn, and scenes have more depth and
+  movement.
+- Template ids, artboard and animation names and the `play` input are the
+  same. Internal object ids and some loop lengths changed, so an edit script
+  that targets a shape inside a template may need updating. `progress-ring`
+  has extra animations for its finished state, and `shopping-cart` starts
+  with a `preview` animation.
+
+### Fixed
+
+- Studio gallery: choosing "Create editable project" (or downloading again) right after a download no longer fails with HTTP 429. The request now waits for the previous validation to finish.
+- Studio gallery: the result of importing settings no longer disappears when a preview finishes loading a moment later.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

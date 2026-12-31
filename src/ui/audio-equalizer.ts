@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, panel, vgrad } from "./kit.js";
 import { type Curve, periodic, bakeTrack, durationFrames } from "../motion.js";
 
 // Each bar = integer-cycle sines (closes the loop exactly) + a sharp-attack/slow-decay beat envelope.
@@ -36,23 +37,21 @@ for (const b of bars) for (let i = 0; i < 2400; i++) { const v = raw(b, (i / 240
 const fit = (v: number) => LO + ((v - lo) / (hi - lo)) * (HI - LO);
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
-  const { primary, primaryStrong, primarySoft, accent, outline, bg } = palette;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), s = surface(k, theme);
   const g = scene.groups!, sh = scene.shapes!;
-  sh.push({ id: "panel", type: "rect", parent: "root", x: 0, y: 0, width: 176, height: 112, cornerRadius: 21, fill: { color: bg }, stroke: { color: outline, thickness: 2 } });
+  g.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.3, scaleY: 1.3 });
+  panel(scene, { id: "panel", parent: "stage", width: 176, height: 128, cornerRadius: 24, look: k, theme });
   const o = { fps: 60, speed, tolerance: 0.0008 };
   const curves: Curve[] = [], tracks = [];
   for (let i = 0; i < N_BARS; i++) {
     const key = "band" + i, b = bars[i];
-    g.push({ id: key, parent: "root", x: -64 + i * 16, y: 0 });
-    sh.push({ id: key + "rail", type: "rect", parent: key, x: 0, y: 0, width: 10, height: 76, cornerRadius: 5, fill: { color: outline }, opacity: 0.42 });
+    g.push({ id: key, parent: "stage", x: -68 + i * 17, y: 0 });
+    const hue = -40 + i * 11;
+    sh.push({ id: key + "rail", type: "rect", parent: key, x: 0, y: 0, width: 11, height: 92, cornerRadius: 5.5, fill: { color: s.line }, opacity: 0.45 });
     // Bottom-anchored so bars grow upward from the baseline.
-    g.push({ id: key + "signal", parent: key, x: 0, y: 38 });
-    sh.push({
-      id: key + "bar", type: "rect", parent: key + "signal", x: 0, y: -38, width: 10, height: 76, cornerRadius: 5,
-      fill: { gradient: { type: "linear", start: { x: -5, y: -38 }, end: { x: 5, y: 38 }, stops: [{ color: primarySoft, position: 0 }, { color: primaryStrong, position: 1 }] } },
-    });
-    void primary; void accent;
+    g.push({ id: key + "signal", parent: key, x: 0, y: 46 });
+    sh.push({ id: key + "bar", type: "rect", parent: key + "signal", x: 0, y: -46, width: 11, height: 92, cornerRadius: 5.5, fill: vgrad(k.hue(hue + 30), k.hue(hue), 92) });
     const c = periodic(T, (ph) => fit(raw(b, ph * T)));
     curves.push(c);
     tracks.push(bakeTrack(key + "signal", "scaleY", c, o));

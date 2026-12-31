@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, panel, shadow, vgrad } from "./kit.js";
 import { SPRING, simulate, follow, map, bakeTrack, durationFrames, type Curve } from "../motion.js";
 import { pose, toggleSM, easeCurve } from "./sm.js";
 
@@ -10,32 +11,61 @@ const EASE: [number, number, number, number] = [0.3, 0, 0.3, 1.24];
 const MOVE_MS = 260;
 const STRETCH = 0.36; // peak extra width while sliding (height compensates to keep volume)
 
+const rect = (id: string, x: number, y: number, width: number, height: number, cornerRadius: number, color: string, opacity = 1) =>
+  ({ id, type: "rect" as const, parent: "stage", x, y, width, height, cornerRadius, fill: { color }, opacity });
+
 export const build: UiBuilder = (ctx) => {
   const { scene, palette, speed, theme } = ctx;
   const ms = (n: number) => Math.round(n / speed);
-  const ink = theme === "dark" ? "#F1F5F9" : "#253047";
-  const dim = 0.8;
+  const k = look(palette, theme), sf = surface(k, theme);
 
   scene.groups!.push(
-    { id: "indicator", parent: "root", x: -X, y: 0 },
-    { id: "indicator-stretch", parent: "indicator", x: 0, y: 17 },
+    { id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.32, scaleY: 1.32 },
   );
-  const rail = { id: "tabs", type: "rect" as const, parent: "root", x: 0, y: 0, width: 170, height: 52, cornerRadius: 17, fill: { color: palette.bg }, stroke: { color: palette.outline, thickness: 2 } };
-  const stroke = { color: ink, thickness: 2.5, cap: "round" as const, join: "round" as const };
-  const sq = [-5, 5].flatMap((a) => [-5, 5].map((b) => ({ x: a, y: b })));
+  panel(scene, { id: "page", parent: "stage", y: 38, width: 176, height: 78, cornerRadius: 18, look: k, theme });
   scene.shapes!.push(
-    rail,
-    { id: "selected", type: "rect", parent: "indicator-stretch", x: 0, y: 0, width: 76, height: 6, cornerRadius: 3, fill: { gradient: { type: "linear", start: { x: -38, y: -3 }, end: { x: 38, y: 3 }, stops: [{ color: palette.primary, position: 0 }, { color: palette.primaryStrong, position: 1 }] } } },
-    { id: "first-icon", type: "polygon", parent: "root", x: -52, y: -5, points: [sq[0], sq[2], sq[3], sq[1], sq[0]], closed: false, stroke },
-    { id: "first-label", type: "rect", parent: "root", x: -30, y: -5, width: 24, height: 5, cornerRadius: 2.5, fill: { color: ink } },
-    { id: "second-icon", type: "ellipse", parent: "root", x: 29, y: -5, width: 12, height: 12, fill: { color: ink }, opacity: dim },
-    { id: "second-label", type: "rect", parent: "root", x: 49, y: -5, width: 24, height: 5, cornerRadius: 2.5, fill: { color: ink }, opacity: dim },
+    rect("page1-hero", -44, 38, 62, 52, 10, k.tint2),
+    rect("page1-a", 34, 26, 74, 10, 5, sf.ink),
+    rect("page1-b", 28, 43, 62, 8, 4, sf.line),
+    rect("page1-c", 34, 57, 74, 8, 4, sf.line),
+    ...[20, 38, 56].flatMap((y, i) => [
+      { id: "page2-dot" + i, type: "ellipse" as const, parent: "stage", x: -62, y, width: 12, height: 12, fill: { color: k.main }, opacity: 0 },
+      rect("page2-row" + i, 10, y, 112, 9, 4.5, sf.line, 0),
+    ]),
   );
+  panel(scene, { id: "tabs", parent: "stage", y: -34, width: 182, height: 54, cornerRadius: 27, look: k, theme });
+  scene.groups!.push(
+    { id: "indicator", parent: "stage", x: -X, y: -34 },
+    { id: "indicator-stretch", parent: "indicator", x: 0, y: 0 },
+  );
+  scene.shapes!.push(
+    shadow({ id: "selected-shadow", parent: "indicator-stretch", color: k.lo, width: 72, height: 34, y: 5, cornerRadius: 17, blur: 10, opacity: 0.5 }),
+    { id: "selected", type: "rect", parent: "indicator-stretch", x: 0, y: 0, width: 82, height: 44, cornerRadius: 22, fill: vgrad(k.hi, k.lo, 44) },
+  );
+  // Each tab has an ink copy for the resting state and a white copy for when the pill is under it.
+  const icon = (id: string, x: number, color: string, opacity: number, round: boolean) => round
+    ? { id, type: "ellipse" as const, parent: "stage", x, y: -34, width: 13, height: 13, stroke: { color, thickness: 3.5 }, opacity }
+    : { id, type: "rect" as const, parent: "stage", x, y: -34, width: 13, height: 13, cornerRadius: 3, stroke: { color, thickness: 3.5 }, opacity };
+  const tab = (p: string, cx: number, round: boolean, on: number) => [
+    icon(p + "-base-icon", cx - 16, sf.ink, 1 - on, round),
+    rect(p + "-base-label", cx + 9, -34, 25, 7, 3.5, sf.ink, 1 - on),
+    icon(p + "-icon", cx - 16, "#ffffff", on, round),
+    rect(p + "-label", cx + 9, -34, 25, 7, 3.5, "#ffffff", on),
+  ];
+  scene.shapes!.push(...tab("first", -X, false, 1), ...tab("second", X, true, 0));
 
   pose(scene, "ind_off", [["indicator", "x", -X]]);
   pose(scene, "ind_on", [["indicator", "x", X]]);
-  pose(scene, "lab_off", [["first-icon", "opacity", 1], ["first-label", "opacity", 1], ["second-icon", "opacity", dim], ["second-label", "opacity", dim]]);
-  pose(scene, "lab_on", [["first-icon", "opacity", dim], ["first-label", "opacity", dim], ["second-icon", "opacity", 1], ["second-label", "opacity", 1]]);
+  for (const [name, on] of [["lab_off", 0], ["lab_on", 1]] as const) {
+    pose(scene, name, [
+      ...["icon", "label"].flatMap((p) => [
+        ["first-" + p, "opacity", 1 - on], ["first-base-" + p, "opacity", on],
+        ["second-" + p, "opacity", on], ["second-base-" + p, "opacity", 1 - on],
+      ] as [string, "opacity", number][]),
+      ...["page1-hero", "page1-a", "page1-b", "page1-c"].map((t) => [t, "opacity", 1 - on] as [string, "opacity", number]),
+      ...[0, 1, 2].flatMap((i) => [["page2-dot" + i, "opacity", on], ["page2-row" + i, "opacity", on]] as [string, "opacity", number][]),
+    ]);
+  }
 
   const o = { fps: 60, speed };
   // Stretch is windowed to the middle of the slide (done by the time the bar first reaches its target (the bezier arrives at ~half time, then overshoots)),

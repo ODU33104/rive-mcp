@@ -20,7 +20,7 @@ function srgbToLinear(c: number): number {
 function linearToSrgb(c: number): number {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 }
-function hexToOklch(hex: string): { l: number; c: number; h: number } {
+export function hexToOklch(hex: string): { l: number; c: number; h: number } {
   const n = hex.replace("#", "");
   const r = srgbToLinear(parseInt(n.slice(0, 2), 16) / 255);
   const g = srgbToLinear(parseInt(n.slice(2, 4), 16) / 255);

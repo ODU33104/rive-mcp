@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, orb, sparks } from "./kit.js";
 import { SPRING, springFor, simulate, follow, map, bakeTrack, durationFrames } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
 
 // Trigger-type reference: a one-shot that stops on its final pose (no return pop), restarts through a twin state.
-const BADGE_REST = 0.7; // idle pose, same as the old template
+const BADGE_REST = 0.9; // idle pose
 const CROSSFADE_MS = 70; // reads as the wind-up when the final pose blends back into the start pose
 const FAST = springFor({ settle: 0.28 }); // short fades without overshoot; stiffer springs make the step onset read as a kink
-const SPARKS = 6, SPARK_STAGGER = 0.012;
+const SPARKS = 8;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves = [] as ReturnType<typeof simulate>[];
@@ -25,11 +27,13 @@ export const build: UiBuilder = (ctx) => {
   // --- shapes (figures kept from the old template) ---
   scene.groups!.push({ id: "badge", parent: "root", x: 0, y: 0, scaleX: BADGE_REST, scaleY: BADGE_REST });
   scene.shapes!.push(
-    { id: "ring", parent: "root", type: "ellipse", x: 0, y: 0, width: 124, height: 124, opacity: 0, scaleX: 0.85, scaleY: 0.85, stroke: { color: palette.primaryStrong, thickness: 4 } },
-    { id: "halo", parent: "badge", type: "ellipse", x: 0, y: 0, width: 124, height: 124, fill: { color: palette.primarySoft } },
-    { id: "disc", parent: "badge", type: "ellipse", x: 0, y: 0, width: 96, height: 96, fill: { color: palette.primaryStrong } },
-    { id: "check", parent: "badge", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -23, y: 0 }, { x: -7, y: 17 }, { x: 24, y: -19 }],
-      stroke: { color: "#FFFFFF", thickness: 9, cap: "round", join: "round", trim: { start: 0, end: 1 } } },
+    { id: "ring", parent: "root", type: "ellipse", x: 0, y: 0, width: 176, height: 176, opacity: 0, scaleX: 0.85, scaleY: 0.85, stroke: { color: k.main, thickness: 5 } },
+    { id: "halo", parent: "badge", type: "ellipse", x: 0, y: 0, width: 176, height: 176, fill: { color: k.tint } },
+  );
+  orb(scene, { id: "disc", parent: "badge", d: 138, look: k });
+  scene.shapes!.push(
+    { id: "check", parent: "badge", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -33, y: 1 }, { x: -10, y: 24 }, { x: 34, y: -24 }],
+      stroke: { color: k.on, thickness: 15, cap: "round", join: "round", trim: { start: 0, end: 1 } } },
   );
 
   // --- success: wind-up (0.62), pop past 1, settle. Rotation and halo ride the same timeline. ---
@@ -42,21 +46,11 @@ export const build: UiBuilder = (ctx) => {
   const trim = simulate({ from: 0, steps: [{ at: 0.14, to: 1 }], spring: SPRING.calm });
   add("check", ["trimEnd"], trim);
   add("check", both, simulate({ from: 0.8, steps: [{ at: 0.16, to: 1 }], spring: SPRING.pop }));
-  add("ring", both, simulate({ from: 0.85, steps: [{ at: 0.07, to: 1.45 }], spring: SPRING.calm }));
+  add("ring", both, simulate({ from: 0.85, steps: [{ at: 0.07, to: 1.34 }], spring: SPRING.calm }));
   add("ring", ["opacity"], simulate({ from: 0, steps: [{ at: 0.07, to: 1.5 }, { at: 0.12, to: 0 }], spring: FAST }));
 
-  // Sparkles: each one is a group (position + opacity + scale) with a dot inside; distance baked into x / y.
-  for (let i = 0; i < SPARKS; i++) {
-    const a = (i * 2 * Math.PI) / SPARKS, t0 = 0.1 + i * SPARK_STAGGER;
-    scene.groups!.push({ id: `sp${i}`, parent: "root", x: 30 * Math.cos(a), y: 30 * Math.sin(a), opacity: 0, scaleX: 0.4, scaleY: 0.4 });
-    const d = 7 + (i % 2) * 2;
-    scene.shapes!.push({ id: `dot${i}`, parent: `sp${i}`, type: "ellipse", x: 0, y: 0, width: d, height: d, fill: { color: i % 2 ? palette.primaryStrong : palette.accent } });
-    const dist = simulate({ from: 30, steps: [{ at: t0, to: 74 }], spring: SPRING.calm });
-    add(`sp${i}`, ["x"], map(dist, (r) => r * Math.cos(a)));
-    add(`sp${i}`, ["y"], map(dist, (r) => r * Math.sin(a)));
-    add(`sp${i}`, ["opacity"], simulate({ from: 0, steps: [{ at: t0, to: 1 }, { at: t0 + 0.12, to: 0 }], spring: FAST }));
-    add(`sp${i}`, both, simulate({ from: 0.4, steps: [{ at: t0, to: 1 }, { at: t0 + 0.12, to: 0.6 }], spring: FAST }));
-  }
+  const fx = sparks(scene, { prefix: "sp", parent: "root", n: SPARKS, from: 56, to: 108, size: 13, colors: [k.gold, k.main], at: 0.11, speed });
+  tracks.push(...fx.tracks); curves.push(...fx.curves);
 
   // --- idle: one-frame rest pose (check shown, effects hidden); every animated property is keyed ---
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
@@ -66,10 +60,7 @@ export const build: UiBuilder = (ctx) => {
     hold("check", "trimEnd", 1), ...both.map((p) => hold("check", p, 1)),
     ...both.map((p) => hold("ring", p, 0.85)), hold("ring", "opacity", 0),
   ];
-  for (let i = 0; i < SPARKS; i++) {
-    const a = (i * 2 * Math.PI) / SPARKS;
-    idle.push(hold(`sp${i}`, "x", 30 * Math.cos(a)), hold(`sp${i}`, "y", 30 * Math.sin(a)), hold(`sp${i}`, "opacity", 0), ...both.map((p) => hold(`sp${i}`, p, 0.4)));
-  }
+  idle.push(...fx.rest);
   scene.animations!.push(
     { name: "success", fps: 60, duration: durationFrames(curves, o), loop: "oneShot", tracks },
     { name: "success2", fps: 60, duration: durationFrames(curves, o), loop: "oneShot", tracks },

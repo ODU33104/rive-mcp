@@ -28,7 +28,7 @@ Everything that moves there is a `.riv` file made with rive-mcp. You can open th
 
 ## Start creating with v0.15
 
-Choose from 61 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
+Choose from 70 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
 ```bash
 npx -y rive-mcp-server setup   # checks the environment, installs Chromium only if no browser is found

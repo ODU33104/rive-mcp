@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, vgrad, shadow, star, alpha } from "./kit.js";
 import { SPRING, springFor, simulate, map, evalCurve, bakeTrack, durationFrames, type Curve } from "../motion.js";
 import type { TrackSpec, KeyframeSpec, ShapeSpec } from "../rivWriter.js";
 
@@ -13,30 +14,31 @@ const LIFT = SPRING.travel;
 const CROSSFADE_MS = 70;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), s = surface(k, theme);
   const o = { fps: 60, speed };
-  const { primary, primaryStrong: strong, primarySoft: soft, accent, outline, bg } = palette;
-  const grad = (a: string, b: string, w: number, h: number): ShapeSpec["fill"] =>
-    ({ gradient: { type: "linear", start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
 
-  // --- shapes (figures kept from the old template) ---
+  // --- shapes ---
   scene.groups!.push(
-    { id: "card", parent: "root", x: 0, y: 0 },
+    { id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.35, scaleY: 1.35 },
+    { id: "card", parent: "stage", x: 0, y: 0 },
     { id: "front", parent: "card", x: 0, y: 0 },
     { id: "back", parent: "card", x: 0, y: 0, opacity: 0, scaleX: -1 },
   );
   const S = scene.shapes!;
   S.push(
-    { id: "shadow", parent: "card", type: "rect", x: 0, y: 7, width: 132, height: 151, cornerRadius: 19, fill: { color: outline }, opacity: 0.55 },
-    { id: "base", parent: "card", type: "rect", x: 0, y: 0, width: 132, height: 151, cornerRadius: 19, fill: { color: bg }, stroke: { color: outline, thickness: 2 } },
-    { id: "front-top", parent: "front", type: "rect", x: 0, y: -27, width: 110, height: 76, cornerRadius: 13, fill: grad(primary, strong, 110, 76) },
-    { id: "front-orb", parent: "front", type: "ellipse", x: 0, y: -27, width: 36, height: 36, fill: { color: soft } },
-    { id: "front-title", parent: "front", type: "rect", x: -20, y: 30, width: 70, height: 7, cornerRadius: 3.5, fill: { color: strong } },
-    { id: "front-sub", parent: "front", type: "rect", x: -30, y: 46, width: 49, height: 5, cornerRadius: 2.5, fill: { color: outline } },
-    { id: "back-top", parent: "back", type: "rect", x: 0, y: -27, width: 110, height: 76, cornerRadius: 13, fill: { color: accent } },
-    { id: "back-check", parent: "back", type: "polygon", x: 0, y: -27, closed: false, points: [{ x: -16, y: 0 }, { x: -5, y: 12 }, { x: 18, y: -14 }], stroke: { color: "#FFFFFF", thickness: 6, cap: "round", join: "round" } },
+    { ...shadow({ id: "shadow", parent: "card", color: theme === "dark" ? "#000000" : k.lo, width: 132, height: 156, y: 9, cornerRadius: 20, blur: 18 }), opacity: 0.55 },
+    { id: "base", parent: "card", type: "rect", x: 0, y: 0, width: 132, height: 156, cornerRadius: 20, fill: vgrad(s.top, s.bottom, 156), stroke: { color: s.edge, thickness: 1.5 } },
+    { id: "front-top", parent: "front", type: "rect", x: 0, y: -24, width: 114, height: 90, cornerRadius: 13, fill: vgrad(k.hi, k.lo, 90) },
+    { id: "front-orb", parent: "front", type: "ellipse", x: 0, y: -24, width: 48, height: 48, fill: { color: alpha("#ffffff", 0.95) } },
+    { ...star("front-star", "front", 17, k.main), y: -24 },
+    { id: "front-title", parent: "front", type: "rect", x: -16, y: 40, width: 80, height: 9, cornerRadius: 4.5, fill: { color: s.ink } },
+    { id: "front-sub", parent: "front", type: "rect", x: -28, y: 57, width: 56, height: 7, cornerRadius: 3.5, fill: { color: s.line } },
+    { id: "back-top", parent: "back", type: "rect", x: 0, y: -24, width: 114, height: 90, cornerRadius: 13, fill: vgrad(k.mint, "#12a67a", 90) },
+    { id: "back-badge", parent: "back", type: "ellipse", x: 0, y: -24, width: 52, height: 52, fill: { color: "#FFFFFF" } },
+    { id: "back-check", parent: "back", type: "polygon", x: 0, y: -24, closed: false, points: [{ x: -13, y: 1 }, { x: -4, y: 10 }, { x: 14, y: -10 }], stroke: { color: "#12a67a", thickness: 7, cap: "round", join: "round" } },
   );
-  for (let i = 0; i < 3; i++) S.push({ id: "back-line" + i, parent: "back", type: "rect", x: -8 * i, y: 25 + i * 12, width: 87 - i * 16, height: 5, cornerRadius: 2.5, fill: { color: strong } });
+  for (let i = 0; i < 3; i++) S.push({ id: "back-line" + i, parent: "back", type: "rect", x: -9 * i, y: 36 + i * 14, width: 96 - i * 18, height: 7, cornerRadius: 3.5, fill: { color: i ? s.line : s.ink } });
 
   const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (6 * t - 15) + 10); };
   const dss = (x: number) => (x <= 0 || x >= 1 ? 0 : 30 * x * x * (1 - x) * (1 - x));

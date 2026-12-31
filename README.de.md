@@ -14,7 +14,7 @@ Alles, was sich dort bewegt, ist eine mit rive-mcp erstellte `.riv`-Datei. Sie k
 
 ## Mit v0.15 erstellen
 
-61 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.
+70 bearbeitbare Vektorvorlagen, Farbe, Design, Tempo und Größe einstellen, Zustandsmaschineneingaben testen und geprüfte .riv-Dateien herunterladen. Das lokale Studio benötigt keinen MCP-Client. Die Befehle verwenden das auf npm veröffentlichte Paket.
 
 ```bash
 npx playwright-core install chromium

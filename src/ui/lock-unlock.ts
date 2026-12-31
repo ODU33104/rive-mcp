@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, shadow, vgrad, alpha } from "./kit.js";
 import { SPRING, simulate, bakeTrack, durationFrames } from "../motion.js";
 import { pose, toggleSM } from "./sm.js";
 
@@ -13,30 +14,36 @@ const BODY_Y = 18; // body group origin = case centre, so rotation pivots about 
 const CLICK_AT = 0.15; // the click lands when the shackle is seated
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const c = look(palette, theme);
   const ms = (n: number) => Math.round(n / speed);
   const input = "isLocked";
-  const strong = palette.primaryStrong;
 
   // Everything hangs off "body" so the click dip / wobble moves the shackle and case together.
   scene.groups!.push(
-    { id: "body", parent: "root", x: 0, y: BODY_Y },
+    { id: "stage", parent: "root", x: 0, y: 8, scaleX: 1.4, scaleY: 1.4 },
+    { id: "body", parent: "stage", x: 0, y: BODY_Y },
     { id: "shackle", parent: "body", x: 16, y: -29 - BODY_Y },
     { id: "shackle-pivot", parent: "shackle", x: -40, y: 20, rotation: -28 },
     { id: "key-symbol", parent: "body", x: 0, y: 0 },
   );
   scene.shapes!.push(
+    shadow({ id: "case-shadow", parent: "body", color: c.lo, width: 96, height: 74, y: 9, cornerRadius: 20, blur: 18 }),
     {
       id: "shackle-outline", type: "polygon", parent: "shackle-pivot", x: 0, y: 0, closed: false,
-      points: [{ x: 0, y: 0 }, { x: 0, y: -37, radius: 15 }, { x: 11, y: -50, radius: 9 }, { x: 37, y: -50, radius: 9 }, { x: 48, y: -37, radius: 15 }, { x: 48, y: -5 }],
-      stroke: { color: strong, thickness: 9, cap: "round", join: "round" },
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: -28, cubic: { rotation: -90, inRotation: 90, inDistance: 0, outDistance: 13.3 } },
+        { x: 24, y: -52, cubic: { rotation: 0, distance: 13.3 } },
+        { x: 48, y: -28, cubic: { rotation: 90, inRotation: -90, inDistance: 13.3, outDistance: 0 } },
+        { x: 48, y: -5 },
+      ],
+      stroke: { color: "#98A1B8", thickness: 13, cap: "round", join: "round" },
     },
-    {
-      id: "case", type: "rect", parent: "body", x: 0, y: 0, width: 96, height: 72, cornerRadius: 17, z: 1,
-      fill: { gradient: { type: "linear", start: { x: -48, y: -36 }, end: { x: 48, y: 36 }, stops: [{ color: palette.primary, position: 0 }, { color: strong, position: 1 }] } },
-    },
-    { id: "keyhole", type: "ellipse", parent: "key-symbol", x: 0, y: 10 - BODY_Y, width: 15, height: 15, fill: { color: "#FFFFFF" }, z: 2 },
-    { id: "keyslot", type: "rect", parent: "key-symbol", x: 0, y: 23 - BODY_Y, width: 8, height: 18, cornerRadius: 3, fill: { color: "#FFFFFF" }, z: 2 },
+    { id: "case", type: "rect", parent: "body", x: 0, y: 0, width: 96, height: 74, cornerRadius: 20, z: 1, fill: vgrad(c.hi, c.lo, 74) },
+    { id: "case-rim", type: "rect", parent: "body", x: 0, y: 0, width: 89, height: 67, cornerRadius: 17, z: 1, stroke: { color: alpha("#ffffff", 0.3), thickness: 2.5 } },
+    { id: "keyhole", type: "ellipse", parent: "key-symbol", x: 0, y: 10 - BODY_Y, width: 19, height: 19, fill: { color: "#FFFFFF" }, z: 2 },
+    { id: "keyslot", type: "rect", parent: "key-symbol", x: 0, y: 23 - BODY_Y, width: 9, height: 20, cornerRadius: 3.5, fill: { color: "#FFFFFF" }, z: 2 },
   );
 
   // true = locked. The left leg stays anchored: shackle.x and pivot.x change by the same amount in opposite directions.

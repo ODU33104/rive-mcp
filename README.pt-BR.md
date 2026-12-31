@@ -14,7 +14,7 @@ Tudo o que se move na página é um arquivo `.riv` feito com rive-mcp. Dá para 
 
 ## Crie com v0.15
 
-Escolha entre 61 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
+Escolha entre 70 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
 
 ```bash
 npx playwright-core install chromium

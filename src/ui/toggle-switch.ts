@@ -2,39 +2,43 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, shadow, vgrad, soft } from "./kit.js";
 import { SPRING, follow, map, squash, bakeTrack, durationFrames, type Curve } from "../motion.js";
 import { pose, toggleSM, easeCurve } from "./sm.js";
 
 const X = 27; // knob travel; the rail is 112 wide, so +-27 plus overshoot stays inside
 // Negative y1 = wind-up away from the target, y2 > 1 = overshoot past it (measured with ui-dev, see report).
-const KNOB_EASE: [number, number, number, number] = [0.3, -0.3, 0.35, 1.45];
+const KNOB_EASE: [number, number, number, number] = [0.3, -0.15, 0.35, 1.1];
 const KNOB_MS = 260;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const ms = (n: number) => Math.round(n / speed);
 
-  scene.groups!.push({ id: "knob", parent: "root", x: -X, y: 0 }, { id: "knob-squash", parent: "knob", x: 0, y: 0 });
-  const rect = { type: "rect" as const, parent: "root" };
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.6, scaleY: 1.6 }, { id: "knob", parent: "stage", x: X, y: 0 }, { id: "knob-squash", parent: "knob", x: 0, y: 0 });
+  const rect = { type: "rect" as const, parent: "stage" };
   scene.shapes!.push(
-    { ...rect, id: "track", x: 0, y: 0, width: 112, height: 58, cornerRadius: 29, fill: { color: palette.outline } },
-    { ...rect, id: "track-active", x: 0, y: 0, width: 108, height: 54, cornerRadius: 27, fill: { color: palette.primaryStrong }, opacity: 0, z: 0.25 },
-    { type: "ellipse", id: "knob-disc", parent: "knob-squash", x: 0, y: 0, width: 46, height: 46, fill: { color: palette.primary } },
-    { type: "ellipse", id: "knob-shadow", parent: "root", x: -X, y: 2, width: 44, height: 42, fill: { color: "#101522" }, opacity: 0.22, z: 0.5 },
-    { type: "ellipse", id: "knob-glint", parent: "knob-squash", x: -6, y: -9, width: 8, height: 8, fill: { color: "#FFFFFF" }, opacity: 0.9, z: 4 },
+    shadow({ id: "track-glow", parent: "stage", color: k.main, width: 112, height: 52, y: 8, cornerRadius: 26, blur: 16 }),
+    { ...rect, id: "track", x: 0, y: 0, width: 112, height: 60, cornerRadius: 30, fill: { color: k.neutral } },
+    { ...rect, id: "track-active", x: 0, y: 0, width: 112, height: 60, cornerRadius: 30, fill: vgrad(k.hi, k.lo, 60) },
+    { type: "ellipse", id: "knob-shadow", parent: "stage", x: X, y: 2, width: 54, height: 54, fill: soft("#101522", 1, 27), opacity: 0.22 },
+    { type: "ellipse", id: "knob-disc", parent: "knob-squash", x: 0, y: 0, width: 48, height: 48, fill: vgrad("#ffffff", "#eef0f7", 48) },
+    { type: "ellipse", id: "knob-glint", parent: "knob-squash", x: 0, y: 0, width: 14, height: 14, fill: { color: k.main } },
   );
 
   // Poses: each layer moves one thing with its own timing, all from the same bool.
-  pose(scene, "knob_off", [["knob", "x", -X]]);
+  // On poses first: galleries show the first animation.
   pose(scene, "knob_on", [["knob", "x", X]]);
-  pose(scene, "track_off", [["track-active", "opacity", 0]]);
-  pose(scene, "track_on", [["track-active", "opacity", 1]]);
+  pose(scene, "track_on", [["track-active", "opacity", 1], ["track-glow", "opacity", 1]]);
+  pose(scene, "knob_off", [["knob", "x", -X]]);
+  pose(scene, "track_off", [["track-active", "opacity", 0], ["track-glow", "opacity", 0]]);
   pose(scene, "shadow_off", [["knob-shadow", "x", -X]]);
   pose(scene, "shadow_on", [["knob-shadow", "x", X]]);
 
   // Flourish: derived from the knob's own path, so it always matches the pose layer's motion.
   const o = { fps: 60, speed };
-  const GLINT = [-6, -9], SH_Y = 2, SH_A = 0.22;
+  const GLINT = [0, 0], SH_Y = 2, SH_A = 0.22;
   const flourish = (from: number, to: number) => {
     const lead = easeCurve(from, to, KNOB_EASE, KNOB_MS / 1000);
     // Weight the speed by sin^2 over the move so every derived channel starts and ends exactly at rest.
@@ -42,7 +46,7 @@ export const build: UiBuilder = (ctx) => {
     const w = (i: number) => Math.sin((Math.PI * i) / N) ** 2;
     const v = lead.velocities.map((x, i) => x * w(i));
     const vmax = Math.max(...v.map(Math.abs));
-    const { along } = squash({ ...lead, velocities: v }, { stretch: 0.0006, max: 0.17 });
+    const { along } = squash({ ...lead, velocities: v }, { stretch: 0.0003, max: 0.06 });
     const ring = follow(along, SPRING.pop); // rings around 1 after landing: a small squash
     const sx = ring, sy = map(ring, (a) => 1 / a);
     const withV = { ...lead, values: v, velocities: v }; // map() reads velocities; values carry the weighted speed

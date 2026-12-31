@@ -2,20 +2,20 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
-import { SPRING, springFor, simulate, bakeTrack, durationFrames, type Curve } from "../motion.js";
+import { look, orb } from "./kit.js";
+import { SPRING, simulate, bakeTrack, durationFrames, type Curve } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
 
 // Trigger type: one burst that ends on its final pose (scattered, transparent); a twin state lets it restart.
-const REST = 0.65;          // idle medal scale, as in the old template
-const PAPERS = 12;
+const REST = 0.9;          // idle medal scale
+const PAPERS = 18;
 const HZ = 240;
 const DUR = 1.3;            // curve length (s); every paper curve shares it
 const RISE = 0.06;          // quintic lead-in so a paper leaves rest with zero velocity and acceleration
 const K = 4.5;              // air drag on the launch velocity
 const GK = 70;              // terminal fall speed (px/s)
-const V0 = 500;             // mean launch speed (px/s)
+const V0 = 505;             // mean launch speed (px/s)
 const FADE = 0.25;          // fade-out length
-const FAST = springFor({ settle: 0.28 });
 
 const mulberry32 = (a: number) => () => {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -27,7 +27,8 @@ const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t 
 const dss = (x: number) => (x <= 0 || x >= 1 ? 0 : 30 * x * x * (1 - x) * (1 - x));
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
@@ -37,23 +38,21 @@ export const build: UiBuilder = (ctx) => {
 
   // --- shapes (figures kept from the old template) ---
   scene.groups!.push({ id: "medal", parent: "root", x: 0, y: 0, scaleX: REST, scaleY: REST });
-  scene.shapes!.push(
-    { id: "halo", parent: "medal", type: "ellipse", x: 0, y: 0, width: 92, height: 92, fill: { color: palette.primarySoft } },
-    { id: "medal-disc", parent: "medal", type: "ellipse", x: 0, y: 0, width: 65, height: 65, fill: { gradient: { type: "linear", start: { x: -32.5, y: -32.5 }, end: { x: 32.5, y: 32.5 }, stops: [{ color: palette.primary, position: 0 }, { color: palette.primaryStrong, position: 1 }] } } },
-    { id: "medal-check", parent: "medal", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -15, y: 0 }, { x: -4, y: 12 }, { x: 17, y: -15 }], stroke: { color: "#FFFFFF", thickness: 6, cap: "round", join: "round" } },
-  );
+  scene.shapes!.push({ id: "halo", parent: "medal", type: "ellipse", x: 0, y: 0, width: 136, height: 136, fill: { color: k.tint } });
+  orb(scene, { id: "medal-disc", parent: "medal", d: 106, look: k });
+  scene.shapes!.push({ id: "medal-check", parent: "medal", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -25, y: 1 }, { x: -8, y: 18 }, { x: 26, y: -18 }], stroke: { color: k.on, thickness: 12.5, cap: "round", join: "round" } });
   add("medal", "scaleX", simulate({ from: REST, steps: [{ at: 0, to: 1.15 }, { at: 0.1, to: 1 }], spring: SPRING.pop }));
   tracks.push({ ...tracks[tracks.length - 1], property: "scaleY" });
 
   // --- papers: analytic ballistic velocity (drag + terminal fall), windowed to a stop, then integrated ---
   const rnd = mulberry32(20261211);
-  const colors = [palette.primary, palette.accent, "#FFD18C", "#F29AB1"];
+  const colors = [k.main, k.gold, k.pink, k.sky, k.hi];
   const idle: TrackSpec[] = [...both.map((p) => hold("medal", p, REST))];
   const N = Math.round(DUR * HZ);
   for (let i = 0; i < PAPERS; i++) {
     const spread = ((i + 0.5) / PAPERS - 0.5) * 2; // -1..1, fan across the up-facing arc
-    const theta = (spread * 70 + (rnd() - 0.5) * 12) * Math.PI / 180;
-    const v0 = V0 * (0.8 + rnd() * 0.45);
+    const theta = (spread * 98 + (rnd() - 0.5) * 12) * Math.PI / 180;
+    const v0 = V0 * (0.82 + rnd() * 0.32);
     const delay = rnd() * 0.06;
     const rate = (1.5 + rnd() * 2.5) * (rnd() < 0.5 ? -1 : 1) * 360; // deg/s
     const flutterP = 0.25 + rnd() * 0.15;
@@ -61,7 +60,8 @@ export const build: UiBuilder = (ctx) => {
     const stop0 = 0.38 + rnd() * 0.08, stop1 = stop0 + 0.4; // velocity window: full until stop0, zero at stop1
     const id = "pg" + i;
     scene.groups!.push({ id, parent: "root", x: 0, y: 0, opacity: 0 });
-    scene.shapes!.push({ id: "paper" + i, parent: id, type: "rect", x: 0, y: 0, width: 5 + (i % 2) * 3, height: 10, cornerRadius: 2, fill: { color: colors[i % 4] }, rotation: i * 29 });
+    // Mix of ribbons, squares and dots.
+    scene.shapes!.push({ id: "paper" + i, parent: id, ...(i % 3 === 2 ? { type: "ellipse" as const, width: 10, height: 10 } : { type: "rect" as const, width: 8 + (i % 2) * 5, height: 15, cornerRadius: 2.5 }), x: 0, y: 0, fill: { color: colors[i % colors.length] }, rotation: i * 29 });
 
     const vel = (t: number) => {
       const s = t - delay;
@@ -96,7 +96,6 @@ export const build: UiBuilder = (ctx) => {
     }));
     idle.push(hold(id, "x", 0), hold(id, "y", 0), hold(id, "rotation", 0), hold(id, "scaleX", 1), hold(id, "opacity", 0));
   }
-  void FAST;
   const dur = durationFrames(curves, o);
   scene.animations!.push(
     { name: "celebrate", fps: 60, duration: dur, loop: "oneShot", tracks },
