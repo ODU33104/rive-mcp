@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ODU33104
 // SPDX-License-Identifier: FSL-1.1-MIT
 // コマごとの画素を「同じ色の面」に分ける。なだらかに色が移る面は、色の段で割らずに 1 つへまとめる。
+import { sharpen, type Source } from "./edge.js";
 import { components, contour, dilate, fillHoles, median, overlap, type Mask } from "./raster.js";
 
 export interface Region {
@@ -16,7 +17,8 @@ export interface Region {
   cy: number;
   z: number;
 }
-export interface Clip { width: number; height: number; frames: Uint8Array[] }
+/** source は広げる前のコマ（広げたときだけ）。opaque は、抜いた背景の色が画素に残っている印 */
+export interface Clip { width: number; height: number; frames: Uint8Array[]; source?: { width: number; height: number; frames: Uint8Array[] }; opaque?: boolean }
 
 const srgb = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const cube = Float32Array.from({ length: 4097 }, (_, i) => { const t = i / 4096; return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; });
@@ -61,6 +63,7 @@ export function removeFlatBackground(clip: Clip): boolean {
       if (x) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < w * (h - 1)) push(p + w);
     }
   }
+  clip.opaque = true;
   return true;
 }
 
@@ -93,7 +96,7 @@ export class FrameStage {
   private linked: Array<{ cc: ReturnType<typeof components>; links: Map<string, [number, number, number]> }> = [];
   private regions: Region[][] = [];
   private holes: Region[][] = [];
-  constructor(private w: number, private h: number, private frames: Uint8Array[], private own: number[]) {}
+  constructor(private w: number, private h: number, private frames: Uint8Array[], private own: number[], private source: Source) {}
 
   /** 塗りが平らな画素を探す。smooth なら先にディザをならす（コマを書き換える） */
   findFlat(smooth: boolean): { flat: number; inner: number } {
@@ -233,14 +236,14 @@ export class FrameStage {
           // 後から描く面の下へもぐらせ、境目のすき間を消す
           if (inFull || (p >= 0 && own[p] > r.z)) grown.d[i] = 1;
         }
-        const line = contour(grown);
+        const raw = contour(grown), line = raw && sharpen(raw, this.source, r.t, (x, y) => { const px = Math.floor(x), py = Math.floor(y); return px >= 0 && py >= 0 && px < w && py < h && own[py * w + px] > r.z; });
         if (r.t % 3) return { line };
         let parent = -1, most = 0;
         for (const o of rs) if (o.z < r.z) { const m = overlap(o.full, fat); if (m > most || (m === most && o.z > parent)) { most = m; parent = o.z; } }
         return { line, nested: { inside: covered / total > 0.985 && parent >= 0, parent } };
       });
     });
-    return { faces, holes: this.holes.map((hs) => hs.map((r) => contour(r.full))) };
+    return { faces, holes: this.holes.map((hs) => hs.map((r) => { const c = contour(r.full); return c && sharpen(c, this.source, r.t, () => false); })) };
   }
 }
 export interface Outline { line: Float64Array | null; nested?: { inside: boolean; parent: number } }

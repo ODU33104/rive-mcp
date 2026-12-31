@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // コマ列 → 重なり順・動き・色を持った部品の一覧
 import { Crew } from "./crew.js";
+import type { Source } from "./edge.js";
 import { toPart, type PieceInput, type TracedPart } from "./piece.js";
 import { overlap } from "./raster.js";
 import { hex, palette, usualLight, type Clip, type Outline, type Region } from "./regions.js";
@@ -32,16 +33,21 @@ export async function traceClip(clip: Clip, fps: number, threads?: number): Prom
   const memory = new SharedArrayBuffer(size * 4 * N);
   const frames = clip.frames.map((f, t) => {
     const o = new Uint8Array(memory, size * 4 * t, size * 4);
-    for (let y = 0; y < box.h; y++) o.set(f.subarray(((y + box.y) * clip.width + box.x) * 4, ((y + box.y) * clip.width + box.x + box.w) * 4), ((y + M) * w + M) * 4);
+    // 余白にも元の画素を写す。抜いた背景の色が、縁の位置を読む手がかりになる
+    const x0 = Math.max(0, box.x - M), x1 = Math.min(clip.width, box.x + box.w + M);
+    for (let y = Math.max(0, box.y - M); y < Math.min(clip.height, box.y + box.h + M); y++) o.set(f.subarray((y * clip.width + x0) * 4, (y * clip.width + x1) * 4), ((y - box.y + M) * w + x0 - box.x + M) * 4);
     return o;
   });
-  const crew = await Crew.open(w, h, frames, threads);
+  const small = clip.source, source: Source = small
+    ? { ...small, frames: share(small.frames), scaleX: clip.width / small.width, scaleY: clip.height / small.height, x: M - box.x, y: M - box.y, opaque: !!clip.opaque }
+    : { width: w, height: h, frames, scaleX: 1, scaleY: 1, x: 0, y: 0, opaque: !!clip.opaque };
+  const crew = await Crew.open(w, h, frames, source, threads);
   try {
     // 受け持ちごとの結果を、コマの順に並べ直す
     const inOrder = <T>(lists: T[][]): T[] => { const o: T[] = []; lists.forEach((l, k) => l.forEach((v, i) => { o[crew.own[k][i]] = v; })); return o; };
-    const share = (l: Array<{ flat: number; inner: number }>): number => l.reduce((a, v) => a + v.flat, 0) / Math.max(1, l.reduce((a, v) => a + v.inner, 0));
-    let flatShare = share(await crew.all("findFlat", () => [false]));
-    if (flatShare < 0.72) flatShare = share(await crew.all("findFlat", () => [true]));
+    const flatness = (l: Array<{ flat: number; inner: number }>): number => l.reduce((a, v) => a + v.flat, 0) / Math.max(1, l.reduce((a, v) => a + v.inner, 0));
+    let flatShare = flatness(await crew.all("findFlat", () => [false]));
+    if (flatShare < 0.72) flatShare = flatness(await crew.all("findFlat", () => [true]));
     const { C, rgb } = palette(...addUp((await crew.all("histogram", () => [])).map((v) => [v.sum, v.cnt])));
     const [smooth, edge] = addUp((await crew.all("label", () => [C])).map((v) => [v.smooth, v.edge]));
     const found = await crew.all("collect", () => [smooth, edge]);
@@ -102,6 +108,8 @@ export async function traceClip(clip: Clip, fps: number, threads?: number): Prom
   } finally { await crew.close(); }
 }
 
+/** スレッドで分け合える場所へ写す */
+const share = (l: Uint8Array[]): Uint8Array[] => { const memory = new SharedArrayBuffer(l.reduce((a, f) => a + f.length, 0)); let at = 0; return l.map((f) => { const o = new Uint8Array(memory, at, f.length); o.set(f); at += f.length; return o; }); };
 const addUp = (l: Array<[Float64Array, Float64Array]>): [Float64Array, Float64Array] => l.reduce(([a, b], [c, d]) => [a.map((v, i) => v + c[i]), b.map((v, i) => v + d[i])]);
 
 function contentBox(clip: Clip): { x: number; y: number; w: number; h: number } {

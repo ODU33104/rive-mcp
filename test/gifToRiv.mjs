@@ -9,6 +9,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { decodePng } from "../dist/differential/png.js";
 import { createRiv } from "../dist/rivWriter.js";
 import { normalizeClip } from "../dist/trace/gifToRiv.js";
+import { sharpen } from "../dist/trace/edge.js";
+import { contour } from "../dist/trace/raster.js";
 import { removeFlatBackground } from "../dist/trace/regions.js";
 import { traceClip } from "../dist/trace/trace.js";
 
@@ -98,5 +100,20 @@ const traces = [];
 for (const threads of [1, 3]) { const { clip, fps } = normalizeClip(good); removeFlatBackground(clip); traces.push(JSON.stringify(await traceClip(clip, fps, threads))); }
 assert.equal(traces[0], traces[1], "分担する数で結果が変わる");
 console.log("PASS 分担数によらず同じ結果");
+
+// 小さい絵の縁は、画素の段ではなく中間色が示す位置を通る
+{
+  const W = 60, k = 2, cx = 30.3, cy = 29.6, radius = 20.3, small = new Uint8Array(W * W * 4), mask = { x: 0, y: 0, w: W * k, h: W * k, d: new Uint8Array(W * k * W * k) };
+  const share = (x, y) => { let n = 0; for (let v = 0; v < 8; v++) for (let u = 0; u < 8; u++) if (Math.hypot(x + (u + 0.5) / 8 - cx, y + (v + 0.5) / 8 - cy) < radius) n++; return n / 64; };
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const s = share(x, y), p = (y * W + x) * 4;
+    small.set([255 - 215 * s, 255 - 195 * s, 255 - 95 * s, 255], p);
+    if (s > 0.5) for (let v = 0; v < k; v++) mask.d.fill(1, (y * k + v) * W * k + x * k, (y * k + v) * W * k + x * k + k);
+  }
+  const off = (c) => { let m = 0; for (let i = 0; i < c.length; i += 2) m = Math.max(m, Math.abs(Math.hypot(c[i] - cx * k, c[i + 1] - cy * k) - radius * k)); return m; };
+  const rough = contour(mask), fine = sharpen(rough, { frames: [small], width: W, height: W, scaleX: k, scaleY: k, x: 0, y: 0, opaque: true }, 0, () => false);
+  assert.ok(off(fine) < 0.2 && off(rough) > off(fine) * 3, `縁のずれ ${off(rough)} → ${off(fine)}`);
+  console.log(`PASS 縁の位置（ずれ ${off(rough).toFixed(2)} → ${off(fine).toFixed(2)} 画素）`);
+}
 rmSync(dir, { recursive: true, force: true });
 console.log("GIF to Rive: PASS");

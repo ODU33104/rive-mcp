@@ -3,17 +3,18 @@
 // 変換の重い計算を CPU の数だけ手分けする。スレッドが使えない環境では、同じ計算をこの場で行う。
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
+import type { Source } from "./edge.js";
 import { FrameStage } from "./regions.js";
 import { tracePiece, type PieceInput, type PieceOutput } from "./piece.js";
 
 type Stage = Pick<FrameStage, "findFlat" | "histogram" | "label" | "collect" | "motion" | "outlines">;
 type Step = keyof Stage;
-export interface CrewStart { width: number; height: number; frames: Uint8Array[]; own: number[] }
+export interface CrewStart { width: number; height: number; frames: Uint8Array[]; own: number[]; source: Source }
 export interface Order { step: Step | "piece"; args: unknown[] }
 
 /** 1 人ぶんの仕事。スレッドの中でも、この場でも同じものを使う */
 export function handler(start: CrewStart): (order: Order) => unknown {
-  const stage = new FrameStage(start.width, start.height, start.frames, start.own);
+  const stage = new FrameStage(start.width, start.height, start.frames, start.own, start.source);
   return ({ step, args }) => (step === "piece" ? tracePiece(args[0] as PieceInput) : (stage[step] as (...a: unknown[]) => unknown)(...args));
 }
 
@@ -21,13 +22,13 @@ export class Crew {
   private constructor(readonly own: number[][], private ask: Array<(order: Order) => Promise<unknown>>, private workers: Worker[]) {}
 
   /** frames は SharedArrayBuffer の上に置いておくと、コピーせずに分け合える */
-  static async open(width: number, height: number, frames: Uint8Array[], threads = Math.min(8, availableParallelism() - 1)): Promise<Crew> {
+  static async open(width: number, height: number, frames: Uint8Array[], source: Source, threads = Math.min(8, availableParallelism() - 1)): Promise<Crew> {
     const n = Math.max(1, Math.min(threads, frames.length)), own = Array.from({ length: n }, (_, k) => frames.map((_, t) => t).filter((t) => t % n === k));
-    const inline = (): Crew => { const all = frames.map((_, t) => t), run = handler({ width, height, frames, own: all }); return new Crew([all], [async (o) => run(o)], []); };
+    const inline = (): Crew => { const all = frames.map((_, t) => t), run = handler({ width, height, frames, own: all, source }); return new Crew([all], [async (o) => run(o)], []); };
     if (n === 1) return inline();
     const workers: Worker[] = [];
     try {
-      for (const mine of own) workers.push(new Worker(new URL("./crewWorker.js", import.meta.url), { workerData: { width, height, frames, own: mine } satisfies CrewStart }));
+      for (const mine of own) workers.push(new Worker(new URL("./crewWorker.js", import.meta.url), { workerData: { width, height, frames, own: mine, source } satisfies CrewStart }));
       await Promise.all(workers.map((w) => new Promise<void>((ok, no) => { w.once("message", () => ok()); w.once("error", no); w.once("exit", () => no(new Error("worker exited"))); })));
     } catch {
       await Promise.all(workers.map((w) => w.terminate()));

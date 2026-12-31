@@ -46,7 +46,7 @@ export function normalizeClip(bytes: Uint8Array): { clip: Clip; fps: number; sou
   const side = Math.max(g.width, g.height), scale = side < MIN_SIDE ? Math.min(6, MIN_SIDE / side) : Math.min(1, MAX_SIDE / side), resize = scale > 1 ? enlarge : shrink, w = Math.max(1, Math.round(g.width * scale)), h = Math.max(1, Math.round(g.height * scale));
   const cache = new Map<Uint8Array, Uint8Array>();
   const frames = picked.map((f) => (scale === 1 ? f.slice() : (cache.get(f) ?? cache.set(f, resize(f, g.width, g.height, w, h)).get(f)!).slice()));
-  return { clip: { width: w, height: h, frames }, fps: 1000 / step, source: { width: g.width, height: g.height, frames: g.frames.length, seconds: Math.round(total) / 1000 }, slack: scale > 1 ? Math.ceil(scale / 2) : 0 };
+  return { clip: { width: w, height: h, frames, ...(scale > 1 ? { source: { width: g.width, height: g.height, frames: picked } } : {}) }, fps: 1000 / step, source: { width: g.width, height: g.height, frames: g.frames.length, seconds: Math.round(total) / 1000 }, slack: scale > 1 ? Math.ceil(scale / 2) : 0 };
 }
 
 const apart = (a: number, b: number): number => Math.max(Math.abs((a & 255) - (b & 255)), Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)), Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)));
