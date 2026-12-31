@@ -107,17 +107,23 @@ try{
   assert.ok(exported.favorites.includes("mascot-idle"));assert.equal(exported.presets["mascot-idle"].mood,"elegant");
   const importDir=mkdtempSync(join(tmpdir(),"rive-gallery-io-"));
   try{
-    const beforeImport=await page.locator("#status").textContent();
+    // プレビューの読み込みが取り込みより後に終わっても、取り込みの結果は残る
+    let release;const held=new Promise(r=>{release=r;});
+    await page.route("**/api/templates/preview",async route=>{await held;await route.continue();});
+    await page.locator('[data-template="mascot-idle"]').click();
+    assert.equal(await page.locator("#download").isDisabled(),true);
     await page.locator("#importFile").setInputFiles(await settingsFile.path());
-    await page.waitForFunction(text=>document.querySelector("#status").textContent!==text,beforeImport);
-    const conflictText=await page.locator("#status").textContent();
-    assert.match(conflictText,/mascot-idle/,"import must report the kept existing preset");
+    await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("mascot-idle"));
+    await page.waitForTimeout(300);release();
+    await page.waitForFunction(()=>!document.querySelector("#download").disabled);
+    await page.unroute("**/api/templates/preview");
+    assert.ok((await page.locator("#status").textContent()).includes("mascot-idle"),"import must report the kept existing preset");
     await page.locator('[data-template="mascot-idle"]').click();
     await page.locator("#restoreSettings").click();assert.equal(await page.locator("#mood").inputValue(),"elegant");
     const badFile=join(importDir,"bad.json");writeFileSync(badFile,JSON.stringify({format:"other",version:1}));
     await page.locator("#importFile").setInputFiles(badFile);
-    await page.waitForFunction(text=>{const now=document.querySelector("#status").textContent;return now!==text&&!/^(Loading|読み込み|Cargando)/.test(now);},conflictText);
-    assert.match(await page.locator("#status").textContent(),/Could not import|取り込めませんでした|No se pudo|Import/);
+    // 直前のプレビューの完了表示が後から届くことがあるので、取り込みの結果が出るまで待つ
+    await page.waitForFunction(()=>/Could not import|取り込めませんでした|No se pudo importar/.test(document.querySelector("#status").textContent));
     const shotDir=fileURLToPath(new URL("../local/",import.meta.url));mkdirSync(shotDir,{recursive:true});
     await page.locator("#transferRow").screenshot({path:join(shotDir,"gallery-transfer-row.png")});
   }finally{rmSync(importDir,{recursive:true,force:true});}
