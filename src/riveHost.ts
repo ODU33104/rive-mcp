@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // Headless Chromium 上で公式 Rive ランタイムをホストする。
 // ブラウザ/ページはプロセス内で1度だけ起動しキャッシュする。
+import { readRiv, type RivObject } from "./rivBinary.js";
+import { parentLoops } from "./rivRefs.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,22 +146,55 @@ async function launchBrowser(): Promise<Browser> {
   );
 }
 
+// 1 回の再生や読み取りは、重いファイルでも数秒で終わる。動画や連番の書き出しは長くなりうるので 10 分
+const LIMIT_MS: Record<string, number> = { inspect: 60_000, playStateMachine: 60_000, boneWorldAt: 60_000 };
+
+class TimeLimitError extends Error {}
+
+const playable = new WeakSet<Buffer>();
+function assertPlayable(bytes: Buffer): Buffer {
+  if (playable.has(bytes)) return bytes;
+  let objects: RivObject[] = [];
+  try {
+    objects = readRiv(bytes, { tolerant: true }).objects;
+  } catch {
+    // 読めないファイルの説明は、ランタイムの読み込み失敗に任せる
+  }
+  const starts = objects.flatMap((o, i) => (o.typeName === "Artboard" ? [i] : []));
+  for (const [i, start] of starts.entries()) {
+    const at = parentLoops(objects, start, starts[i + 1] ?? objects.length)[0];
+    if (at !== undefined) throw new Error(`Object #${objects[at].index} (${objects[at].typeName}) is its own ancestor through parentId. Playing this file would hang the Rive runtime, so it was not opened`);
+  }
+  playable.add(bytes);
+  return bytes;
+}
+
 export class RiveHost {
   private browser: Browser | null = null;
   private page: Page | null = null;
   private starting: Promise<Page> | null = null;
   private pageScript: string;
+  /** ページごとの実行中の呼び出し数。使えなくなったページは、これが 0 になってから閉じる */
+  private busy = new Map<Page, number>();
+  private used = new WeakSet<Page>();
+  private spoiled = new WeakSet<Page>();
+  private launching: Promise<Browser> | null = null;
 
   constructor(pageScript: string) {
     this.pageScript = pageScript;
   }
 
-  private async startPage(): Promise<Page> {
+  private async openPage(): Promise<Page> {
     const runtimeJs = readFileSync(join(ASSETS_DIR, "canvas_advanced.mjs"), "utf8");
     const wasm = readFileSync(join(ASSETS_DIR, "rive.wasm"));
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script type="module">${this.pageScript}</script></body></html>`;
 
-    this.browser = await launchBrowser();
+    if (!this.browser?.isConnected()) {
+      this.launching ??= launchBrowser().finally(() => {
+        this.launching = null;
+      });
+      this.browser = await this.launching;
+    }
     const context = await this.browser.newContext();
     await context.route(`${ORIGIN}/**`, (route) => {
       const url = new URL(route.request().url());
@@ -179,22 +214,72 @@ export class RiveHost {
     page.on("pageerror", (err) => console.error("[rive-mcp page error]", err.message));
     await page.goto(`${ORIGIN}/`);
     await page.waitForFunction("window.__riveReady === true", null, { timeout: 30_000 });
-    this.page = page;
     return page;
   }
 
   async getPage(): Promise<Page> {
     if (this.page && !this.page.isClosed()) return this.page;
     if (!this.starting) {
-      this.starting = this.startPage().finally(() => {
+      this.starting = this.openPage().then((page) => (this.page = page)).finally(() => {
         this.starting = null;
       });
     }
     return this.starting;
   }
 
-  private async call<T>(method: string, b64: string, opts: unknown): Promise<T> {
+  /** .riv は Buffer のまま渡す（開くと止まるファイルをここで断る）。画像などは base64 の文字列で渡す */
+  private async call<T>(method: string, data: Buffer | string, opts: unknown): Promise<T> {
+    const b64 = typeof data === "string" ? data : assertPlayable(data).toString("base64");
     const page = await this.getPage();
+    const fresh = !this.used.has(page);
+    this.used.add(page);
+    try {
+      return await this.runOn<T>(page, method, b64, opts);
+    } catch (e) {
+      // 前に開いた壊れたファイルのせいで失敗したのかもしれない。何も開いていないページで 1 回だけ確かめる
+      if (fresh || e instanceof TimeLimitError) throw e;
+      const clean = await this.openPage();
+      this.used.add(clean);
+      const result = await this.runOn<T>(clean, method, b64, opts);
+      if (!this.page) this.page = clean;
+      else if (this.page !== clean) await clean.context().close().catch(() => {});
+      return result;
+    }
+  }
+
+  private async runOn<T>(page: Page, method: string, b64: string, opts: unknown): Promise<T> {
+    this.busy.set(page, (this.busy.get(page) ?? 0) + 1);
+    try {
+      return await this.withLimit(this.run<T>(page, method, b64, opts), LIMIT_MS[method] ?? 600_000);
+    } catch (e) {
+      // 壊れた .riv で落ちた wasm は、同じページで次に開く正常なファイルまで落とす。失敗したページは使い回さない
+      this.spoiled.add(page);
+      if (this.page === page) this.page = null;
+      throw e;
+    } finally {
+      const left = this.busy.get(page)! - 1;
+      if (left) this.busy.set(page, left);
+      else {
+        this.busy.delete(page);
+        if (this.spoiled.has(page)) await page.context().close().catch(() => {});
+      }
+    }
+  }
+
+  /** 止まったページは閉じる命令にも答えないので、ブラウザごと終わらせて次の呼び出しで起動し直す */
+  private withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+    let timer: NodeJS.Timeout;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        void this.close();
+        reject(new TimeLimitError(`The renderer did not answer within ${ms / 1000} s and was restarted. The file may contain a structure that makes the Rive runtime loop forever`));
+      }, ms);
+    });
+    work.catch(() => {});
+    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+  }
+
+  private run<T>(page: Page, method: string, b64: string, opts: unknown): Promise<T> {
     return page.evaluate(
       async ([m, data, o]) => {
         const api = (window as unknown as { riveApi: Record<string, Function> }).riveApi;
@@ -205,11 +290,11 @@ export class RiveHost {
   }
 
   inspect(rivBytes: Buffer): Promise<InspectResult> {
-    return this.call<InspectResult>("inspect", rivBytes.toString("base64"), undefined);
+    return this.call<InspectResult>("inspect", rivBytes, undefined);
   }
 
   renderFrames(rivBytes: Buffer, opts: Record<string, unknown>): Promise<RenderResult> {
-    return this.call<RenderResult>("renderFrames", rivBytes.toString("base64"), opts);
+    return this.call<RenderResult>("renderFrames", rivBytes, opts);
   }
 
   /** 指定時刻(秒)ごとのボーンのワールド変換（ランタイム評価値）。Studioのボーンオーバーレイと同じ読み取り元 */
@@ -222,7 +307,7 @@ export class RiveHost {
       bones: Record<string, { xx: number; xy: number; yx: number; yy: number; tx: number; ty: number; rotation: number; length: number } | null>;
     }>
   > {
-    return this.call("boneWorldAt", rivBytes.toString("base64"), opts);
+    return this.call("boneWorldAt", rivBytes, opts);
   }
 
   /** 実時間で再生して fps・JS時間・描画命令数を測る */
@@ -234,18 +319,18 @@ export class RiveHost {
       fps: number;
       jsMsPerFrame: number;
       perFrame: Record<string, number>;
-    }>("perf", rivBytes.toString("base64"), opts);
+    }>("perf", rivBytes, opts);
   }
 
   playStateMachine(rivBytes: Buffer, opts: Record<string, unknown>): Promise<PlayResult> {
-    return this.call<PlayResult>("playStateMachine", rivBytes.toString("base64"), opts);
+    return this.call<PlayResult>("playStateMachine", rivBytes, opts);
   }
 
   executeScenario(
     rivBytes: Buffer,
     opts: Record<string, unknown>
   ): Promise<ScenarioExecutionResult> {
-    return this.call<ScenarioExecutionResult>("executeScenario", rivBytes.toString("base64"), opts);
+    return this.call<ScenarioExecutionResult>("executeScenario", rivBytes, opts);
   }
 
   sliceImage(
@@ -297,22 +382,22 @@ export class RiveHost {
   }
 
   renderVideo(rivBytes: Buffer, opts: Record<string, unknown>): Promise<VideoResult> {
-    return this.call<VideoResult>("renderVideo", rivBytes.toString("base64"), opts);
+    return this.call<VideoResult>("renderVideo", rivBytes, opts);
   }
 
   renderSprites(rivBytes: Buffer, opts: Record<string, unknown>): Promise<SpriteSheetResult> {
-    return this.call<SpriteSheetResult>("renderSprites", rivBytes.toString("base64"), opts);
+    return this.call<SpriteSheetResult>("renderSprites", rivBytes, opts);
   }
 
-  visualDiff(rivBytesA: Buffer, rivBytesB: Buffer, opts: Record<string, unknown>): Promise<VisualDiffResult> {
-    return this.call<VisualDiffResult>("visualDiff", rivBytesA.toString("base64"), {
+  async visualDiff(rivBytesA: Buffer, rivBytesB: Buffer, opts: Record<string, unknown>): Promise<VisualDiffResult> {
+    return this.call<VisualDiffResult>("visualDiff", rivBytesA, {
       ...opts,
-      b64B: rivBytesB.toString("base64"),
+      b64B: assertPlayable(rivBytesB).toString("base64"),
     });
   }
 
-  scopeCompare(before: Buffer, after: Buffer, opts: { jobs: ScopeJob[]; region?: number[] }): Promise<ScopeJobResult[]> {
-    return this.call("scopeCompare", before.toString("base64"), { ...opts, b64B: after.toString("base64") });
+  async scopeCompare(before: Buffer, after: Buffer, opts: { jobs: ScopeJob[]; region?: number[] }): Promise<ScopeJobResult[]> {
+    return this.call("scopeCompare", before, { ...opts, b64B: assertPlayable(after).toString("base64") });
   }
 
   async close(): Promise<void> {

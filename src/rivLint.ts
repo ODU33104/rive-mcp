@@ -6,7 +6,7 @@
 import { previewGaps } from "./featureSupport.js";
 import { readRiv, isLayerStateType, type RivObject } from "./rivBinary.js";
 import { readScene, objectLabel, blendDirectLoads, propName, type SceneArtboard } from "./rivScene.js";
-import { eachLocalRef, isRefTarget, localPositions } from "./rivRefs.js";
+import { eachLocalRef, isRefTarget, localPositions, parentLoops } from "./rivRefs.js";
 
 export interface LintFinding {
   severity: "error" | "warning" | "info";
@@ -69,7 +69,13 @@ export function lintRiv(bytes: Uint8Array): LintFinding[] {
     findings.push({ severity: "error", rule: "parse-error", message: dump.error });
   }
 
+  if (dump.strayZeros) {
+    findings.push({ severity: "error", rule: "stray-bytes", message: `オブジェクトの間に意味のない 0 が ${dump.strayZeros} バイトあります（書き出しや転送の途中で壊れたファイルです）` });
+  }
+
   lintReferences(objects, findings);
+  lintIndexes(objects, findings);
+  lintNumbers(objects, findings);
   lintHugeAssets(objects, findings);
   lintStateMachinesAndKeyframes(objects, findings);
   const scene = readScene(objects);
@@ -295,43 +301,30 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
       const o = objects[owner];
       const v = raw.value as number;
       const target = objects[locals[v]];
-      if (!ref.target) return;
+      const missing = v < 0 || !target;
+      // 種類を問わない参照は範囲だけを見る。未指定は uint32 の最大値で書かれる
+      if (!ref.target && (!missing || v === UNSET || LOCAL_REF_PROPS.includes(ref.name))) return;
       const message =
-        v < 0 || !target
+        missing
           ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} がアートボードのローカルindex範囲外です`
-          : !isRefTarget(target.typeName, ref.target)
+          : ref.target && !isRefTarget(target.typeName, ref.target)
             ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} が ${ref.target} ではなく ${target.typeName} を指しています（公式ランタイムで読み込めないことがあります）`
             : null;
-      if (message) findings.push({ severity: "error", rule: v < 0 || !target ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
+      if (message) findings.push({ severity: "error", rule: missing ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
     });
     // 親が後ろに並ぶのは正常（公式エディタの書き出しがそう並べる）。壊れているのは親をたどって輪になるときだけで、
     // 公式ランタイムは輪に入ったオブジェクトを捨てるため、描かれなくなる
-    const settled = new Set<number>([0]);
-    for (let i = 1; i < localSize; i++) {
-      const path = new Set<number>();
-      let at = i;
-      while (!settled.has(at) && !path.has(at)) {
-        path.add(at);
-        const p = objects[locals[at]].properties.parentId;
-        if (typeof p !== "number" || p < 0 || p >= localSize) break;
-        at = p;
-      }
-      if (path.has(at) && !settled.has(at) && objects[locals[at]].properties.parentId !== undefined) {
-        const next = objects[locals[at]].properties.parentId as number;
-        if (path.has(next)) {
-          const o = objects[locals[at]];
-          findings.push({
-            severity: "error",
-            rule: "invalid-parent-order",
-            message:
-              next === at
-                ? `${abName}: ${o.typeName}#${o.index} の parentId が自分自身を指しています（自己参照）`
-                : `${abName}: ${o.typeName}#${o.index} の parentId をたどると自分に戻ります（親子の循環）`,
-            objectIndex: o.index,
-          });
-        }
-      }
-      for (const n of path) settled.add(n);
+    for (const at of parentLoops(objects, abStart, abEnd)) {
+      const o = objects[at];
+      findings.push({
+        severity: "error",
+        rule: "invalid-parent-order",
+        message:
+          objects[locals[o.properties.parentId as number]] === o
+            ? `${abName}: ${o.typeName}#${o.index} の parentId が自分自身を指しています（自己参照）`
+            : `${abName}: ${o.typeName}#${o.index} の parentId をたどると自分に戻ります（親子の循環）`,
+        objectIndex: o.index,
+      });
     }
     for (let gi = abStart; gi < abEnd; gi++) {
       const o = objects[gi];
@@ -343,6 +336,17 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
             severity: "error",
             rule: "broken-reference",
             message: `${abName}: ${o.typeName}#${o.index} の ${propName}=${v} がアートボードのローカルindex範囲外です`,
+            objectIndex: o.index,
+          });
+        }
+      }
+      if (o.typeName.startsWith("NestedArtboard") && typeof o.properties.artboardId === "number") {
+        const to = o.properties.artboardId;
+        if (to !== UNSET && (to < 0 || to >= abStarts.length)) {
+          findings.push({
+            severity: "error",
+            rule: "broken-reference",
+            message: `${abName}: ${o.typeName}#${o.index} の artboardId=${to} が指すアートボードがありません（${abStarts.length} 個しかありません）`,
             objectIndex: o.index,
           });
         }
@@ -360,6 +364,51 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
       }
     }
   });
+}
+
+const INPUT_TYPES = new Set(["StateMachineBool", "StateMachineNumber", "StateMachineTrigger"]);
+// 未指定（-1）は varuint では uint32 の最大値になる
+const UNSET = 0xffffffff;
+
+/** 状態やブレンドが指すアニメーションと、条件やリスナーが指す入力は、オブジェクトの番号ではなく並び順の番号で書かれる */
+function lintIndexes(objects: RivObject[], findings: LintFinding[]) {
+  let artboard = "";
+  let animations = 0;
+  let inputs = 0;
+  const countUntil = (from: number, stop: (t: string) => boolean, want: (t: string) => boolean) => {
+    let n = 0;
+    for (let i = from + 1; i < objects.length && !stop(objects[i].typeName); i++) if (want(objects[i].typeName)) n++;
+    return n;
+  };
+  for (const [i, o] of objects.entries()) {
+    if (o.typeName === "Artboard") {
+      artboard = (o.properties.name as string) ?? "";
+      animations = countUntil(i, (t) => t === "Artboard", (t) => t === "LinearAnimation");
+    } else if (o.typeName === "StateMachine") {
+      inputs = countUntil(i, (t) => t === "Artboard" || t === "StateMachine", (t) => INPUT_TYPES.has(t));
+    }
+    // Nested* の番号は、入れ子にした先のアートボードの並び順
+    if (o.typeName.startsWith("Nested")) continue;
+    for (const [prop, count, what] of [["animationId", animations, "アニメーション"], ["inputId", inputs, "入力"]] as const) {
+      const v = o.properties[prop];
+      if (typeof v !== "number" || v === UNSET || (v >= 0 && v < count)) continue;
+      findings.push({
+        severity: "error",
+        rule: "broken-reference",
+        message: `${artboard}: ${o.typeName}#${o.index} の ${prop}=${v} が指す${what}がありません（${count} 個しかありません）`,
+        objectIndex: o.index,
+      });
+    }
+  }
+}
+
+function lintNumbers(objects: RivObject[], findings: LintFinding[]) {
+  for (const o of objects) {
+    for (const [name, v] of Object.entries(o.properties)) {
+      if (typeof v !== "number" || Number.isFinite(v)) continue;
+      findings.push({ severity: "error", rule: "non-finite-value", message: `${o.typeName}#${o.index} の ${name} が数値になっていません（${v}）`, objectIndex: o.index });
+    }
+  }
 }
 
 function lintHugeAssets(objects: RivObject[], findings: LintFinding[]) {

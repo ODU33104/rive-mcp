@@ -16,7 +16,7 @@ export interface ContractViewModel { name: string; properties: ContractProperty[
 export interface ContractEnum { name: string; values: string[] }
 export interface ContractInput { name: string; type: "bool" | "number" | "trigger" }
 export interface ContractStateMachine { name: string; inputs: ContractInput[] }
-export interface ContractArtboard { name: string; stateMachines: ContractStateMachine[] }
+export interface ContractArtboard { name: string; stateMachines: ContractStateMachine[]; events?: string[] }
 export interface RivContract {
   format: "rive-mcp-contract";
   version: 1;
@@ -70,6 +70,8 @@ export function buildContract(bytes: Uint8Array, fileName: string): RivContract 
       });
     } else if (o.typeName === "StateMachineLayer") {
       declaring = false;
+    } else if (ab && name && ["Event", "OpenUrlEvent", "AudioEvent"].includes(o.typeName)) {
+      (ab.events ??= []).push(name);
     }
   }
   return { format: "rive-mcp-contract", version: 1, file: fileName, viewModels, enums, artboards };
@@ -153,6 +155,13 @@ export function diffContracts(oldC: RivContract, newC: RivContract): ContractDif
     }
     for (const ns of na.stateMachines) {
       if (!ab.stateMachines.some((s) => s.name === ns.name)) add(false, "state-machine-added", `${ab.name}/${ns.name}`, `State machine "${ab.name}/${ns.name}" was added`);
+    }
+    // 古い契約には events が無い。その場合は比べず、壊れたとは言わない
+    for (const e of ab.events ?? []) {
+      if (!na.events?.includes(e)) add(true, "event-removed", `${ab.name}.${e}`, `Event "${ab.name}.${e}" was removed`);
+    }
+    for (const e of na.events ?? []) {
+      if (ab.events && !ab.events.includes(e)) add(false, "event-added", `${ab.name}.${e}`, `Event "${ab.name}.${e}" was added`);
     }
   }
   for (const na of newC.artboards) {
