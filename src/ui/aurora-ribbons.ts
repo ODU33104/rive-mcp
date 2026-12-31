@@ -2,95 +2,100 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
-import { soft, alpha } from "./kit.js";
-import { stage, TAU, pts, pt, cv, lin, rnd, type Pt } from "./scene.js";
+import { alpha } from "./kit.js";
+import { stage, TAU, pts, pt, lin, rnd, sm } from "./scene.js";
 
-// Each curtain is a repeating wave that travels one wavelength per loop (seamless), bright along its lower hem and
-// fading upward. The curtains are the light source: snow and lake pick up their colour.
+// Aurora as hanging light curtains: a meandering lower edge that is sharp and green, with thin upright rays climbing
+// from it and dissolving into purple. Rays flicker in a travelling pattern; the ground is only a dark silhouette.
 const T = 8;
-
-/** Curtain between a wavy hem and a fading top edge, both with the same wavelength. */
-function curtain(length: number, height: number, depth: number, skew: number): { body: Pt[]; hem: Pt[] } {
-  const n = Math.ceil((112 + length) / length), half = length / 2;
-  const hem: Pt[] = [], top: Pt[] = [];
-  for (let i = -n; i <= n; i++) {
-    const x = i * length;
-    hem.push(cv(x, height, 0, half * 0.5));
-    if (i < n) hem.push(cv(x + half, -height, 0, half * 0.5));
-  }
-  for (let i = n; i >= -n; i--) {
-    const x = i * length + skew;
-    if (i < n) top.push(cv(x + half, -height - depth * 1.15, 180, half * 0.45));
-    top.push(cv(x, height - depth * 0.75, 180, half * 0.45));
-  }
-  return { body: [...hem, ...top], hem };
-}
 
 export const build: UiBuilder = (ctx) => {
   const s = stage(ctx, T);
-  const { g, sh, col, loop, ramp } = s;
+  const { g, sh, col, loop } = s;
   const s1 = (ph: number, k = 1, p = 0) => Math.sin(TAU * (k * ph + p));
 
-  sh.push({ id: "sky", type: "rect", parent: "window", x: 0, y: 0, width: 216, height: 216, fill: lin(-108, 70, col(0.15, 0.05, 80), col(0.23, 0.07, 55), col(0.4, 0.08, 10)) });
-  for (let i = 0; i < 18; i++) {
-    const id = "star" + i, r = i % 6 === 0 ? 3 : 1.7;
-    sh.push({ id, type: "ellipse", parent: "window", x: -102 + rnd(i, 1) * 204, y: -102 + rnd(i, 2) * 130, width: r, height: r, fill: { color: "#ffffff" }, opacity: 0.6 });
+  sh.push({ id: "sky", type: "rect", parent: "window", x: 0, y: 0, width: 216, height: 216, fill: lin(-108, 100, col(0.13, 0.04, 75), col(0.19, 0.055, 55), col(0.34, 0.07, 0)) });
+  for (let i = 0; i < 24; i++) {
+    const id = "star" + i, r = i % 7 === 0 ? 2.8 : 1.5;
+    sh.push({ id, type: "ellipse", parent: "window", x: -102 + rnd(i, 1) * 204, y: -102 + rnd(i, 2) * 160, width: r, height: r, fill: { color: "#ffffff" }, opacity: 0.6 });
     loop(id, "opacity", (ph) => 0.5 + 0.4 * s1(ph, 2 + (i % 3), rnd(i, 3)));
   }
-  // back to front: [y, wavelength, height, depth, hue offset, opacity, direction]
-  const layers: Array<[number, number, number, number, number, number, number]> = [
-    [-56, 150, 11, 40, 110, 0.55, -1], [-28, 112, 15, 62, 45, 0.7, 1], [-6, 168, 19, 70, -15, 0.85, -1], [22, 96, 9, 40, -55, 0.65, 1],
+
+  // Lower edge of each curtain. The near one is two overlapping folds with loose ends, so it cannot read as a hill.
+  type Fold = { edge: (x: number) => number; x0: number; x1: number; lit: (x: number) => number };
+  const bands: Array<{ folds: Fold[]; height: number; a: number; phase: number }> = [
+    // far curtain: higher, smaller, fainter
+    { height: 54, a: 0.55, phase: 0.45, folds: [{ edge: (x) => -44 + 9 * Math.sin((x + 8) / 31) + x * 0.1, x0: -116, x1: 112, lit: (x) => 0.3 + 0.7 * sm((60 - x) / 120) }] },
+    { height: 92, a: 1, phase: 0, folds: [
+      // behind: comes out of the fold and runs off to the right
+      { edge: (x) => 8 + 15 * Math.sin((x + 2) / 30), x0: -40, x1: 114, lit: (x) => sm((x + 40) / 55) },
+      // in front: enters from the left and curls up into the fold
+      { edge: (x) => 43 + 6 * Math.sin(x / 19) - 24 * sm((x + 34) / 70), x0: -116, x1: 38, lit: (x) => sm((38 - x) / 40) },
+    ] },
   ];
-  layers.forEach(([y, length, height, depth, dh, a, dir], i) => {
-    const id = "ribbon" + i, { body, hem } = curtain(length, height, depth, depth * 0.22);
-    g.push({ id, parent: "window", x: 0, y });
-    g.push({ id: id + "flow", parent: id, x: 0, y: 0 });
-    sh.push(
-      { id: id + "glow", type: "polygon", parent: id + "flow", x: 0, y: 0, points: body, opacity: a,
-        fill: lin(-height - depth, height, col(0.6, 0.15, dh + 60, 0.02), col(0.7, 0.17, dh + 25, 0.3), [col(0.83, 0.17, dh, 0.85), 0.92], col(0.9, 0.1, dh - 20, 0.5)) },
-      { id: id + "hem", type: "polygon", parent: id + "flow", x: 0, y: 0, closed: false, points: hem, stroke: { color: col(0.95, 0.09, dh - 10, a * 0.55), thickness: 1.3, cap: "round", join: "round" } },
-    );
-    // upright rays ride along with the curtain
-    const n = Math.ceil((112 + length) / length);
-    for (let k = -n; k < n; k++) for (let j = 0; j < 3; j++) {
-      const x = k * length + (length * (j + 0.3)) / 3, w = 5 + 5 * rnd(j, i), hh = depth * (0.55 + 0.35 * rnd(j + 3, i));
-      const yy = height * Math.cos((TAU * (x - k * length)) / length);
-      sh.push({ id: `${id}ray${k + n}_${j}`, type: "rect", parent: id + "flow", x, y: yy - hh / 2, width: w, height: hh, cornerRadius: w / 2, fill: lin(-hh / 2, hh / 2, col(0.85, 0.12, dh, 0), col(0.93, 0.11, dh, 0.28 * a)) });
+  /** One upright sliver of curtain: bottom follows the edge, top leans in toward the zenith. */
+  const ray = (edge: (x: number) => number, x0: number, x1: number, h: number) => {
+    const lean = -((x0 + x1) / 2) * 0.1;
+    return [pt(x0, edge(x0)), pt(x1, edge(x1)), pt(x1 + lean, edge(x1) - h), pt(x0 + lean, edge(x0) - h)];
+  };
+  const glow = (top: number, bottom: number, a: number) => lin(top, bottom, [col(0.55, 0.19, 115, 0.01), 0], [col(0.6, 0.18, 110, 0.3 * a), 0.34], [col(0.72, 0.13, 5, 0.36 * a), 0.66], [col(0.87, 0.2, -42, 0.92 * a), 1]);
+
+  bands.forEach((band, b) => {
+    const { folds, height, a, phase } = band;
+    for (const [layer, i] of [["veil", b * 2], ["rays", b * 2 + 1]] as const) {
+      const id = "ribbon" + i, flow = id + "flow";
+      g.push({ id, parent: "window", x: 0, y: 0 }, { id: flow, parent: id, x: 0, y: 0 });
+      loop(id, "y", (ph) => 2.5 * s1(ph, 1, phase));
+      loop(flow, "x", (ph) => (layer === "veil" ? 2.5 : 5) * s1(ph, 1, phase + (layer === "veil" ? 0 : 0.12)));
+      if (layer === "veil") {
+        // continuous soft body, slightly overlapping slices
+        folds.forEach(({ edge, x0, x1, lit }, f) => {
+          for (let k = 0, x = x0; x < x1; k++, x += 12) {
+            const h = height * (0.62 + 0.16 * Math.sin(x / 23 + b * 2) + 0.14 * rnd(k, b + f));
+            const y = edge(x + 6);
+            sh.push({ id: `${id}slice${f}_${k}`, type: "polygon", parent: flow, x: 0, y: 0, points: ray(edge, x, x + 12.6, h), fill: glow(y - h, y, a * lit(x + 6) * 0.6) });
+          }
+        });
+        continue;
+      }
+      const phases = 6;
+      for (let p = 0; p < phases; p++) {
+        g.push({ id: `${id}glimmer${p}`, parent: flow, x: 0, y: 0 });
+        loop(`${id}glimmer${p}`, "opacity", (ph) => 0.62 + 0.38 * s1(ph, p % 2 ? 2 : 1, -p / phases + phase), 0.03);
+      }
+      folds.forEach(({ edge, x0, x1, lit }, f) => {
+        for (let k = 0, x = x0 + 2; x < x1; k++, x += 6.2 + 3.7 * rnd(k, b + f + 5)) {
+          const w = 1.6 + 2.6 * rnd(k, b + 7), h = height * (0.5 + 0.7 * rnd(k, b + f + 9) ** 1.5), drop = 5 * rnd(k, b + 3) - 2.5; // ragged feet
+          const y = edge(x + w / 2) + drop;
+          // neighbours share a glimmer group in clumps, so brightness travels along the curtain
+          sh.push({ id: `${id}ray${f}_${k}`, type: "polygon", parent: `${id}glimmer${Math.floor(k / 2) % phases}`, x: 0, y: 0, points: ray((v) => edge(v) + drop, x, x + w, h), fill: glow(y - h, y, a * lit(x)) });
+        }
+        if (b === 0) return; // the far curtain is too faint for a crisp edge
+        // the sharp lower hem, with a soft bloom under it
+        const n = Math.ceil((x1 - x0) / 7);
+        const hem = Array.from({ length: n + 1 }, (_, k) => { const x = x0 + ((x1 - x0) * k) / n; return pt(x, edge(x), 5); });
+        const fade = (c: string, k: number) => ({ color: c, gradient: { type: "linear" as const, start: { x: x0, y: 0 }, end: { x: x1, y: 0 }, stops: [0, 0.25, 0.5, 0.75, 1].map((position) => ({ color: alpha(c, k * a * lit(x0 + (x1 - x0) * position)), position })) } });
+        sh.push(
+          { id: `${id}bloom${f}`, type: "polygon", parent: flow, x: 0, y: 0, closed: false, points: hem, stroke: { ...fade(col(0.85, 0.2, -42), 0.28), thickness: 6, cap: "round", join: "round" } },
+          { id: `${id}hem${f}`, type: "polygon", parent: flow, x: 0, y: 0, closed: false, points: hem, stroke: { ...fade(col(0.95, 0.14, -38), 0.9), thickness: 1.4, cap: "round", join: "round" } },
+        );
+      });
     }
-    ramp(id + "flow", "x", 0, dir * length);
-    loop(id, "y", (ph) => y + 5 * s1(ph, 1, i * 0.23));
-    loop(id, "scaleY", (ph) => 1 + 0.13 * s1(ph, 1, i * 0.29 + 0.1) + 0.05 * s1(ph, 2, i * 0.11));
-    loop(id + "glow", "opacity", (ph) => a * (0.85 + 0.15 * s1(ph, 2, i * 0.31)));
   });
   s.shootingStar("meteor", 88, -94, -62, 34, 0.55, 0.9);
 
-  // far snow range, lake with the glow mirrored in it, near pine shore
-  const snow = col(0.82, 0.055, 0);
+  // ground: two low ridges and conifers, all in silhouette
+  const ink = col(0.1, 0.025, 60);
   sh.push(
-    { id: "range", type: "polygon", parent: "window", x: 0, y: 0, fill: lin(28, 64, col(0.42, 0.07, 30), col(0.3, 0.06, 45)), points: [pt(-112, 52), pt(-78, 32, 4), pt(-54, 46, 3), pt(-22, 27, 4), pt(12, 52, 4), pt(46, 36, 4), pt(70, 48, 3), pt(92, 34, 4), pt(112, 46), pt(112, 66), pt(-112, 66)] },
-    { id: "snow0", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: snow }, points: pts([[-22, 28], [-9, 37], [-16, 36], [-21, 41], [-26, 35], [-35, 36]], 1.2) },
-    { id: "snow1", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: snow }, points: pts([[-78, 33], [-68, 39], [-75, 39], [-80, 43], [-88, 39]], 1.2) },
-    { id: "snow2", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: snow }, points: pts([[46, 37], [56, 43], [49, 42], [44, 46], [36, 42]], 1.2) },
-    { id: "lake", type: "rect", parent: "window", x: 0, y: 86, width: 216, height: 48, fill: lin(-24, 24, col(0.42, 0.09, -5), col(0.2, 0.06, 50)) },
+    { id: "range", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: col(0.17, 0.04, 45) }, points: [pt(-112, 72), pt(-78, 58, 8), pt(-50, 70, 6), pt(-16, 56, 9), pt(20, 74, 8), pt(54, 62, 7), pt(76, 70, 6), pt(112, 56), pt(112, 112), pt(-112, 112)] },
+    { id: "shore-left", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: ink }, points: [pt(-112, 76), pt(-68, 82, 16), pt(-22, 96, 20), pt(30, 90, 18), pt(74, 82, 16), pt(112, 72), pt(112, 112), pt(-112, 112)] },
   );
-  for (let i = 0; i < 6; i++) {
-    const id = "reflection" + i, x = -52 + rnd(i, 7) * 104, y = 68 + i * 7;
-    sh.push({ id, type: "ellipse", parent: "window", x, y, width: 62 - i * 3, height: 4.5, fill: soft(col(0.85, 0.16, i % 2 ? 40 : -20), 0.85, 31 - i * 1.5) });
-    loop(id, "x", (ph) => x + 12 * s1(ph, 1, i * 0.21));
-    loop(id, "scaleX", (ph) => 1 + 0.3 * s1(ph, 2, i * 0.33));
-  }
-  const ink = col(0.13, 0.035, 60);
-  sh.push(
-    { id: "shore-left", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: ink }, points: [pt(-112, 70), pt(-70, 76, 14), pt(-28, 112), pt(-112, 112)] },
-    { id: "shore-right", type: "polygon", parent: "window", x: 0, y: 0, fill: { color: ink }, points: [pt(112, 64), pt(78, 76, 16), pt(20, 112), pt(112, 112)] },
-    { id: "shore-light", type: "polygon", parent: "window", x: 0, y: 0, closed: false, stroke: { color: alpha(col(0.8, 0.12, -10), 0.45), thickness: 1.5, cap: "round" }, points: [pt(22, 110), pt(78, 76, 16), pt(108, 65)] },
-  );
-  const trees: Array<[number, number, number]> = [[-97, 76, 1.45], [-78, 80, 1], [-61, 86, 0.65], [96, 74, 1.6], [76, 82, 1.05], [59, 92, 0.7]];
+  const trees: Array<[number, number, number]> = [[-92, 80, 1.15], [-75, 83, 0.82], [-58, 87, 0.56], [90, 77, 1.3], [72, 83, 0.9], [46, 89, 0.5]];
   trees.forEach(([x, y, k], i) => {
     const id = "pine" + i;
     g.push({ id: id + "sway", parent: "window", x, y: y + 4 });
-    sh.push({ id, type: "polygon", parent: id + "sway", x: 0, y: -4, fill: { color: ink }, points: pts([[0, -44], [7, -29], [3.5, -30], [11, -15], [6, -16], [15, 2], [-15, 2], [-6, -16], [-11, -15], [-3.5, -30], [-7, -29]].map(([a, b]) => [a * k, b * k] as [number, number]), 0.8) });
-    loop(id + "sway", "rotation", (ph) => 1.3 * s1(ph, 1, -i * 0.13));
+    sh.push({ id, type: "polygon", parent: id + "sway", x: 0, y: -4, fill: { color: ink }, points: pts([[0, -44], [6, -29], [3, -30], [10, -15], [5, -16], [13, 4], [-13, 4], [-5, -16], [-10, -15], [-3, -30], [-6, -29]].map(([a, b]) => [a * k, b * k] as [number, number]), 0.8) });
+    loop(id + "sway", "rotation", (ph) => 1.1 * s1(ph, 1, -i * 0.13));
   });
   s.finish();
 };
