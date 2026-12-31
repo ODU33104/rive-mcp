@@ -25,6 +25,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   has extra animations for its finished state, and `shopping-cart` starts
   with a `preview` animation.
 
+### Fixed
+
+- Studio gallery: choosing "Create editable project" (or downloading again) right after a download no longer fails with HTTP 429. The request now waits for the previous validation to finish.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

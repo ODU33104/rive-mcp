@@ -44,6 +44,10 @@ try{
   for(const v of Object.values(galleryLocales)){assert.deepEqual(Object.keys(v).sort(),keys);assert.ok(Object.values(v).every(Boolean));}
   const preview=await post("/api/templates/preview",{template:"mascot-idle",color:"#3A80EF"});
   assert.equal(preview.status,200);assert.equal(preview.headers.get("X-Rive-Validation"),"structural");assert.equal(Buffer.from(await preview.arrayBuffer()).subarray(0,4).toString(),"RIVE");
+  // A second click while the previous validation browser is still closing waits its turn.
+  const queued=await Promise.all([1,2].map(()=>post("/api/templates/create",{template:"loading-spinner"})));
+  assert.deepEqual(queued.map(r=>r.status),[200,200]);
+  for(const r of queued)assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,4).toString(),"RIVE");
   browser=await chromium.launch({headless:true,executablePath:testBrowser(),args:["--no-sandbox"]});
   const editor=await browser.newPage({acceptDownloads:true});
   const errors=[];editor.on("pageerror",e=>errors.push(e.message));
