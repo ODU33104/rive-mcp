@@ -61,6 +61,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
     editor writes them, only the first was found and a duplicate track was
     added for the others.
   - In artboards that contain data binds, the wrong object could be targeted.
+- Studio gallery: choosing "Create editable project" (or downloading again) right after a download no longer fails with HTTP 429. The request now waits for the previous validation to finish.
 
 ## [0.17.1] - 2026-12-31
 

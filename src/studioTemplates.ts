@@ -23,8 +23,11 @@ const sceneFor=(template:string,custom:Parameters<typeof buildTemplate>[1])=>{
   if(isBuiltIn(template)){const b=buildTemplate(template as TemplateId,custom);return {scene:b.scene as SceneSpec,probe:b.probe,fixed:false};}
   return {scene:resolveTemplateScene(template).scene,probe:undefined,fixed:true};
 };
+const MAX_WAITING=4;
 export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,bytes:Uint8Array)=>Promise<{url:string;temporary:boolean}>){
-  let busy=false;
+  // One validation browser at a time. The previous one is still closing when its
+  // response reaches the page, so the next click has to wait, not fail.
+  let tail:Promise<void>=Promise.resolve(),waiting=0;
   const thumbnails=createThumbnailQueue();
   const handle=(req:IncomingMessage,res:ServerResponse,url:URL):boolean=>{
     const path=url.pathname;
@@ -79,9 +82,10 @@ export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,by
         return;
       }
       if(path.endsWith("/open")&&!openProject){json(403,{error:"project_open_unavailable"});return;}
-      if(busy){json(429,{error:"validation_busy"});return;}
-      busy=true;
-      void(async()=>{
+      if(waiting>=MAX_WAITING){json(429,{error:"validation_busy"});return;}
+      waiting++;
+      tail=tail.then(async()=>{
+        if(res.destroyed)return;
         const host=new RiveHost(PAGE_SCRIPT);
         try{
           const built=sceneFor(template,custom);
@@ -97,8 +101,8 @@ export function handleTemplateGallery(openProject?:(id:string,scene:SceneSpec,by
           res.setHeader("X-Rive-Lint-Warnings",String(result.quality.lintWarnings));
           send(200,"application/octet-stream",result.bytes);
         }catch{json(422,{error:"validation_failed"});}
-        finally{try{await host.close();}finally{busy=false;}}
-      })();
+        finally{await host.close();}
+      }).catch(()=>{}).finally(()=>{waiting--;});
     });
     return true;
   };
