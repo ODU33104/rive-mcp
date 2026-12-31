@@ -4,7 +4,9 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
-## [Unreleased]
+## [0.16.0] - 2026-12-31
+
+Verified Rive の第一歩です。信頼まわりの整備と、状態機械の検証 `riv_verify` をまとめて出します。
 
 ### Added
 
@@ -18,10 +20,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   silently passed. ViewModel properties are analysed statically but not yet
   driven during exploration.
 
-## [0.15.1] - Unreleased
-
-The "trust" release: same tools, fewer reasons to hesitate. See
-[docs/ROADMAP.md](./docs/ROADMAP.md) for where this is heading ("Verified Rive").
 
 ### Changed
 

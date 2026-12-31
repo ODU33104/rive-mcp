@@ -1,6 +1,6 @@
 {
   "name": "rive-mcp-server",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "mcpName": "io.github.ODU33104/rive-mcp",
   "description": "Verified Rive: editor-less MCP server that creates, edits, inspects, renders and live-previews .riv animations from Claude or any MCP client, plus a local Studio",
   "keywords": [
