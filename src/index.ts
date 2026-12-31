@@ -22,6 +22,7 @@ import { preflightRiv, preflightTargets, preflightVersions } from "./rivPrefligh
 import { repairRiv, type RepairFix } from "./rivRepair.js";
 import { createRiv, type SceneSpec } from "./rivWriter.js";
 import { editRiv, type EditOp } from "./rivEdit.js";
+import { compareScope, formatScope, type EditScope } from "./rivScope.js";
 import { summarizeOptimize, optimizeRiv } from "./rivOptimize.js";
 import { extractAssets } from "./rivAssets.js";
 import { startStudio, stopStudio, takeStudioNotes, postStudioReply, studioAuthHeaders } from "./studio.js";
@@ -1326,6 +1327,14 @@ registerTool(
   )
 );
 
+// 共有すると $ref になるため、使うたびに作る
+const scopeSchema = (effect: string) => z.object({
+  artboard: z.string().optional(),
+  animations: z.array(z.string()).optional().describe("Animations (and the states playing them)"),
+  time: z.array(z.number()).length(2).optional().describe("[from, to] seconds"),
+  region: z.array(z.number()).length(4).optional().describe("[x, y, width, height] in artboard units"),
+}).optional().describe(`Only this may change. ${effect}`);
+
 // ---- riv_edit ----------------------------------------------------------
 registerTool(
   "riv_edit",
@@ -1356,17 +1365,32 @@ registerTool(
           mode: z.enum(["replace", "add", "remove"]).optional().describe("op=setKeyframes: default replace"),
         })
       ).min(1).describe("Edit operations, applied in order"),
+      scope: scopeSchema("Everything else is rendered before/after; if any pixel differs, nothing is written and a diff image is returned"),
     },
   },
-  wrapRender(async ({ path, outPath, edits }: { path: string; outPath?: string; edits: EditOp[] }) => {
+  wrapRender(async ({ path, outPath, edits, scope }: { path: string; outPath?: string; edits: EditOp[]; scope?: EditScope }) => {
     const { bytes, abs } = loadRiv(path);
     const result = editRiv(bytes, edits);
+    let scopeText = "";
+    if (scope) {
+      const check = await compareScope(host, bytes, result.bytes, scope);
+      scopeText = `\n${formatScope(check)}`;
+      if (!check.pass) {
+        return {
+          isError: true,
+          content: [
+            { type: "text", text: `Not written.${scopeText}\nNarrow the edit, widen scope, or omit scope to accept the change.` },
+            ...(check.diffImage ? [{ type: "image" as const, data: check.diffImage, mimeType: "image/png" }] : []),
+          ],
+        };
+      }
+    }
     const out = safePath(outPath ?? abs);
     writeFileSync(out, result.bytes);
     const r = await host.renderFrames(Buffer.from(result.bytes), { frameCount: 1, format: "png" });
     return {
       content: [
-        { type: "text", text: `Edited -> ${out}\n${result.log.join("\n")}` },
+        { type: "text", text: `Edited -> ${out}\n${result.log.join("\n")}${scopeText}` },
         { type: "image", data: r.frames[0], mimeType: "image/png" },
       ],
     };
@@ -1862,6 +1886,7 @@ registerTool(
       height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
       background: z.string().optional().describe("Background CSS color (default transparent)"),
       out: z.string().optional().describe("Output diff PNG path (default alongside pathA)"),
+      scope: scopeSchema("Compares every animation and state instead of one frame, and fails if anything else differs"),
     },
   },
   wrapRender(
@@ -1877,9 +1902,19 @@ registerTool(
       height?: number;
       background?: string;
       out?: string;
+      scope?: EditScope;
     }) => {
       const { bytes: bytesA, abs: absA } = loadRiv(a.pathA);
       const { bytes: bytesB, abs: absB } = loadRiv(a.pathB);
+      if (a.scope) {
+        const check = await compareScope(host, bytesA, bytesB, a.scope);
+        const content: ToolResult["content"] = [{ type: "text", text: formatScope(check) }];
+        if (check.diffImage) {
+          if (a.out) writeFileSync(safePath(a.out), Buffer.from(check.diffImage, "base64"));
+          content.push({ type: "image", data: check.diffImage, mimeType: "image/png" });
+        }
+        return { content, isError: !check.pass };
+      }
       const result = await host.visualDiff(bytesA, bytesB, {
         artboard: a.artboard,
         animation: a.animation,

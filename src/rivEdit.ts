@@ -204,7 +204,7 @@ export function setKeyframeCurve(bytes: Uint8Array, spec: CurveEditSpec): { byte
 
     let reuseObj: RivObject | null = null;
     if (curId !== undefined && curType === 2) {
-      const candidate = objects[abStartPos + curId];
+      const candidate = objects[localPositions(objects, abStartPos, abEndPos)[curId]];
       if (candidate && candidate.typeName === "CubicEaseInterpolator") {
         let sharedByOthers = 0;
         for (let i = abStartPos; i < abEndPos; i++) {
@@ -388,145 +388,112 @@ export function editRiv(bytes: Uint8Array, edits: EditOp[]): { bytes: Uint8Array
       } else {
         throw new Error("setKeyframes needs 'index' or 'name' to locate the target object");
       }
-      const targetLocal = targetPos - abStartPos;
-
-      // このアニメーションのブロック境界（次の LinearAnimation/StateMachine の手前まで）
-      let blockEndPos = abEndPos;
-      for (let i = animPos + 1; i < abEndPos; i++) {
-        if (objects[i].typeName === "LinearAnimation" || objects[i].typeName === "StateMachine") {
-          blockEndPos = i;
-          break;
-        }
-      }
-
+      const localAt = (list: RivObject[], pos: number): number => localPositions(list, abStartPos, pos).length;
+      const targetLocal = localAt(objects, targetPos);
       const propRef = KEYFRAME_PROP_MAP[property];
-      const propKeyInfo = requireProp(propRef.type, propRef.prop);
+      const propertyKey = requireProp(propRef.type, propRef.prop).key;
       const objectIdKey = requireProp("KeyedObject", "objectId").key;
       const propertyKeyKey = requireProp("KeyedProperty", "propertyKey").key;
+      const frameKey = requireProp("KeyFrame", "frame").key;
+      const numOf = (o: RivObject, key: number): number => {
+        const v = o.raw.find((r) => r.key === key)?.value;
+        return typeof v === "number" ? v : 0;
+      };
 
-      // 既存トラック（KeyedObject(objectId=target) 直後に KeyedProperty(propertyKey=対象)) を探す
-      let groupPos = -1, kfStartPos = -1, kfEndPos = -1;
-      for (let i = animPos + 1; i < blockEndPos; i++) {
-        const o = objects[i];
-        if (o.typeName !== "KeyedObject") continue;
-        const oid = o.raw.find((r) => r.key === objectIdKey)?.value;
-        const kp = objects[i + 1];
-        if (oid !== targetLocal || !kp || kp.typeName !== "KeyedProperty") continue;
-        const pk = kp.raw.find((r) => r.key === propertyKeyKey)?.value;
-        if (pk !== propKeyInfo.key) continue;
-        groupPos = i;
-        kfStartPos = i + 2;
-        let j = kfStartPos;
-        while (j < blockEndPos && KEYFRAME_TYPES.has(objects[j].typeName)) j++;
-        kfEndPos = j;
-        break;
-      }
+      // 1 つの KeyedObject が複数の KeyedProperty を持つ形（公式エディタの書き出し）もあるので、対象の区間を順に読む。
+      // 過去の編集でキーフレームの間に補間器が挟まったファイルも同じトラックとして扱う
+      const findTrack = (list: RivObject[]): { objectPos: number; propPos: number; keys: number[]; shared: boolean } | null => {
+        let objectPos = -1;
+        for (let i = animPos + 1; i < list.length; i++) {
+          const t = list[i].typeName;
+          if (t === "LinearAnimation" || t === "StateMachine" || t === "Artboard") break;
+          if (t === "KeyedObject") objectPos = i;
+          if (t !== "KeyedProperty" || objectPos === -1) continue;
+          if (numOf(list[objectPos], objectIdKey) !== targetLocal || numOf(list[i], propertyKeyKey) !== propertyKey) continue;
+          const keys: number[] = [];
+          let j = i + 1;
+          for (; j < list.length && (KEYFRAME_TYPES.has(list[j].typeName) || list[j].typeName.endsWith("Interpolator")); j++) {
+            if (KEYFRAME_TYPES.has(list[j].typeName)) keys.push(j);
+          }
+          const shared = list[i - 1].typeName !== "KeyedObject" || list[j]?.typeName === "KeyedProperty";
+          return { objectPos, propPos: i, keys, shared };
+        }
+        return null;
+      };
+      const drop = (positions: number[]): void => {
+        objects = removeAtPositions(objects, abStartPos, abEndPos, new Set(positions));
+        abEndPos -= positions.length;
+      };
+      const insert = (pos: number, objs: RivObject[]): void => {
+        objects = insertAt(objects, abStartPos, abEndPos, pos, objs);
+        abEndPos += objs.length;
+      };
 
+      const existing = findTrack(objects);
+      const frames = new Set(kfs.map((k) => k.frame ?? 0));
       if (mode === "remove") {
-        if (groupPos === -1) {
+        if (!existing) {
           log.push(`setKeyframes: no track found for ${e.animation}/${property} (nothing to remove)`);
-        } else {
-          const frameKeyInfo = requireProp("KeyFrame", "frame");
-          const frames = new Set(kfs.map((k) => k.frame ?? 0));
-          const removeSet = new Set<number>();
-          for (let i = kfStartPos; i < kfEndPos; i++) {
-            const fRaw = objects[i].raw.find((r) => r.key === frameKeyInfo.key)?.value;
-            const f = typeof fRaw === "number" ? fRaw : 0;
-            if (frames.has(f)) removeSet.add(i);
-          }
-          const remaining = kfEndPos - kfStartPos - removeSet.size;
-          if (remaining <= 0) {
-            removeSet.add(groupPos);
-            removeSet.add(groupPos + 1);
-          }
-          objects = removeAtPositions(objects, abStartPos, abEndPos, removeSet);
-          log.push(
-            `setKeyframes remove: ${removeSet.size} object(s) removed for ${e.animation}/${property}` +
-              (remaining <= 0 ? " (track emptied and removed)" : "")
-          );
+          continue;
         }
-      } else {
-        // replace / add: 必要なイージング補間器（新規のみ）+ 新規キーフレームを1バッチで挿入
-        let removeCount: number, insertPos: number;
-        if (mode === "add") {
-          removeCount = 0;
-          insertPos = groupPos === -1 ? animPos + 1 : kfEndPos;
-        } else if (groupPos === -1) {
-          removeCount = 0;
-          insertPos = animPos + 1;
-        } else {
-          removeCount = kfEndPos - kfStartPos;
-          insertPos = kfStartPos;
-        }
-
-        const interpKeys = ["x1", "y1", "x2", "y2"].map((p) => requireProp("CubicEaseInterpolator", p).key);
-        const findInterpolator = (bez: [number, number, number, number]): number | null => {
-          for (let i = abStartPos; i < abEndPos; i++) {
-            const o = objects[i];
-            if (o.typeName !== "CubicEaseInterpolator") continue;
-            const vals = interpKeys.map((k) => o.raw.find((r) => r.key === k)?.value as number | undefined);
-            if (vals.every((v, idx) => v !== undefined && Math.abs(v - bez[idx]) < 1e-4)) return i - abStartPos;
-          }
-          return null;
-        };
-
-        // easing はプリセット名 or カスタム [x1,y1,x2,y2] のどちらも取りうる。
-        // 補間器の再利用/新規作成マップは両方をキーにできるよう文字列キーに正規化する
-        const easingKeyOf = (e: EasingName | [number, number, number, number]): string =>
-          Array.isArray(e) ? `custom:${e.join(",")}` : e;
-        const easingBezierOf = (e: EasingName | [number, number, number, number]): [number, number, number, number] | undefined =>
-          Array.isArray(e) ? e : EASING_BEZIER[e] ?? undefined;
-
-        const neededEasings = new Map<string, [number, number, number, number]>();
-        for (const k of kfs) {
-          if (!k.easing) continue;
-          const bez = easingBezierOf(k.easing);
-          if (bez) neededEasings.set(easingKeyOf(k.easing), bez);
-        }
-        const interpolatorLocal = new Map<string, number>();
-        const newInterpObjs: RivObject[] = [];
-        let cursor = insertPos - abStartPos;
-        for (const [key, bez] of neededEasings) {
-          const existing = findInterpolator(bez);
-          if (existing !== null) {
-            interpolatorLocal.set(key, existing);
-            continue;
-          }
-          const [x1, y1, x2, y2] = bez;
-          newInterpObjs.push(buildRivObj("CubicEaseInterpolator", { x1, y1, x2, y2 }));
-          interpolatorLocal.set(key, cursor);
-          cursor++;
-        }
-
-        const kfObjs = kfs.map((k) => {
-          const easing = k.easing ?? "linear";
-          const interpolationType = easing === "hold" ? 0 : easing === "linear" ? 1 : 2;
-          const props: Record<string, unknown> = { interpolationType };
-          if (k.frame) props.frame = k.frame;
-          if (interpolationType === 2) props.interpolatorId = interpolatorLocal.get(easingKeyOf(easing));
-          let v = k.value ?? 0;
-          if (property === "rotation") v = (v * Math.PI) / 180;
-          props.value = v;
-          return buildRivObj("KeyFrameDouble", props);
-        });
-
-        const insertBatch =
-          groupPos === -1
-            ? [...newInterpObjs, buildRivObj("KeyedObject", { objectId: targetLocal }), buildRivObj("KeyedProperty", { propertyKey: propKeyInfo.key }), ...kfObjs]
-            : [...newInterpObjs, ...kfObjs];
-
-        if (removeCount > 0) {
-          const removeSet = new Set<number>();
-          for (let i = insertPos; i < insertPos + removeCount; i++) removeSet.add(i);
-          objects = removeAtPositions(objects, abStartPos, abEndPos, removeSet);
-          abEndPos -= removeCount;
-        }
-        objects = insertAt(objects, abStartPos, abEndPos, insertPos, insertBatch);
+        const gone = existing.keys.filter((i) => frames.has(numOf(objects[i], frameKey)));
+        const emptied = gone.length === existing.keys.length;
+        if (emptied) gone.push(existing.propPos, ...(existing.shared ? [] : [existing.objectPos]));
+        drop(gone);
         log.push(
-          `setKeyframes ${mode}: ${kfObjs.length} keyframe(s) (+${newInterpObjs.length} interpolator(s)) for ${e.animation}/${property}` +
-            (groupPos === -1 ? " (new track)" : "")
+          `setKeyframes remove: ${gone.length} object(s) removed for ${e.animation}/${property}` +
+            (emptied ? " (track emptied and removed)" : "")
         );
+        continue;
       }
+
+      if (frames.size !== kfs.length) throw new Error(`setKeyframes: 'keyframes' has the same frame twice for ${e.animation}/${property}`);
+      // add で同じフレームを指定したら置き換える（同じフレームに 2 つあると、手前の区間が古い値のままになる）
+      if (existing) drop(existing.keys.filter((i) => mode === "replace" || frames.has(numOf(objects[i], frameKey))));
+
+      const bezierOf = (k: (typeof kfs)[number]): [number, number, number, number] | undefined =>
+        !k.easing ? undefined : Array.isArray(k.easing) ? k.easing : EASING_BEZIER[k.easing] ?? undefined;
+      const interpKeys = ["x1", "y1", "x2", "y2"].map((p) => requireProp("CubicEaseInterpolator", p).key);
+      const interpolatorAt = (bez: number[]): number => {
+        for (let i = abStartPos; i < abEndPos; i++) {
+          const o = objects[i];
+          if (o.typeName !== "CubicEaseInterpolator") continue;
+          const vals = interpKeys.map((k) => o.raw.find((r) => r.key === k)?.value as number | undefined);
+          if (vals.every((v, n) => v !== undefined && Math.abs(v - bez[n]) < 1e-4)) return i;
+        }
+        return -1;
+      };
+      // 補間器はトラックの手前に置く。キーフレームの列を途中で切らない
+      let created = 0;
+      for (const k of kfs) {
+        const bez = bezierOf(k);
+        if (!bez || interpolatorAt(bez) !== -1) continue;
+        const [x1, y1, x2, y2] = bez;
+        insert(findTrack(objects)?.objectPos ?? animPos + 1, [buildRivObj("CubicEaseInterpolator", { x1, y1, x2, y2 })]);
+        created++;
+      }
+      if (!existing) {
+        insert(animPos + 1 + created, [buildRivObj("KeyedObject", { objectId: targetLocal }), buildRivObj("KeyedProperty", { propertyKey })]);
+      }
+
+      // ランタイムはフレーム順に並んでいる前提で探すので、順序を保って 1 つずつ入れる
+      for (const k of kfs) {
+        const frame = k.frame ?? 0;
+        const bez = bezierOf(k);
+        const track = findTrack(objects)!;
+        const next = track.keys.find((i) => numOf(objects[i], frameKey) > frame);
+        const pos = next ?? (track.keys.length ? track.keys[track.keys.length - 1] : track.propPos) + 1;
+        const interpPos = bez ? interpolatorAt(bez) : -1;
+        const props: Record<string, unknown> = { interpolationType: k.easing === "hold" ? 0 : bez ? 2 : 1 };
+        if (frame) props.frame = frame;
+        if (bez) props.interpolatorId = localAt(objects, interpPos) + (interpPos >= pos ? 1 : 0);
+        props.value = property === "rotation" ? ((k.value ?? 0) * Math.PI) / 180 : k.value ?? 0;
+        insert(pos, [buildRivObj("KeyFrameDouble", props)]);
+      }
+      log.push(
+        `setKeyframes ${mode}: ${kfs.length} keyframe(s) (+${created} interpolator(s)) for ${e.animation}/${property}` +
+          (existing ? "" : " (new track)")
+      );
     } else {
       throw new Error(`Unknown op '${(e as EditOp).op}'`);
     }

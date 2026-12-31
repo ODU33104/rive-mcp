@@ -100,6 +100,25 @@ export interface VisualDiffResult {
   diffImage: string; // base64 png
 }
 
+export interface ScopeJob {
+  artboard: string;
+  animation?: string;
+  stateMachine?: string;
+  times?: number[];
+  inputs?: Array<{ name: string; value: boolean | number }>;
+  /** 変わってよいアニメーション。空なら1画素も変わってはいけない */
+  allowed: "all" | string[];
+  allowedTime?: [number, number];
+}
+
+export interface ScopeJobResult {
+  outsideFrames: number;
+  outsideChanged: number;
+  insideFrames: number;
+  insideChanged: number;
+  worst: { time: number; pixels: number; image: string | null } | null;
+}
+
 async function launchBrowser(): Promise<Browser> {
   const attempts: Array<() => Promise<Browser>> = [];
   const detected = detectBrowser();
@@ -290,6 +309,10 @@ export class RiveHost {
       ...opts,
       b64B: rivBytesB.toString("base64"),
     });
+  }
+
+  scopeCompare(before: Buffer, after: Buffer, opts: { jobs: ScopeJob[]; region?: number[] }): Promise<ScopeJobResult[]> {
+    return this.call("scopeCompare", before.toString("base64"), { ...opts, b64B: after.toString("base64") });
   }
 
   async close(): Promise<void> {

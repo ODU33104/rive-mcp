@@ -24,7 +24,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   `riv_inspect`, `riv_dump`, `riv_preflight`, `riv_perf`, `riv_lint`,
   `riv_verify`, `riv_contract`, `riv_diff` and `riv_doctor`. The text output is
   unchanged.
+- **`scope` on `riv_edit`: change one thing and nothing else.** Name the
+  animations, the time range or the area of the artboard you mean to change.
+  The file before and after the edit is rendered and compared pixel by pixel.
+  If anything outside the scope moved, nothing is written, and you get a list
+  of where it changed with a diff image. `riv_visual_diff` takes the same
+  `scope`, so files changed by other means can be checked too. Cases that were
+  not compared, such as pointer input, are listed in the result.
 - The translated READMEs list `riv_verify` and `riv_contract`.
+
+### Fixed
+
+- `riv_edit` with `op: "setKeyframes"`:
+  - `mode: "add"` appended keyframes after the last one. A keyframe in the
+    middle of a track had no effect, or broke the motion around it. Keyframes
+    now go in frame order, and adding to an existing frame replaces it.
+  - Editing a track a second time after adding an eased keyframe could leave
+    the old keyframes in place.
+  - In files where one object has several animated properties, as the Rive
+    editor writes them, only the first was found and a duplicate track was
+    added for the others.
+  - In artboards that contain data binds, the wrong object could be targeted.
 
 ## [0.17.1] - 2026-12-31
 

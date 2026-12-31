@@ -86,7 +86,9 @@
     "test:action": "node test/actionVerify.mjs",
     "test:contract": "node test/rivContract.mjs",
     "test:tool-profiles": "node test/toolProfiles.mjs",
-    "test:preview": "node test/preview.mjs"
+    "test:preview": "node test/preview.mjs",
+    "test:keyframe-edit": "node test/keyframeEdit.mjs",
+    "test:scoped-edit": "node test/scopedEdit.mjs"
   },
   "license": "FSL-1.1-MIT",
   "dependencies": {
