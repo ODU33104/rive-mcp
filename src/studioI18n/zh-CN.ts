@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: '仅显示此项', ctxCopyName: '复制名称',
   treeNothingToCollapse: '没有可折叠的内容，这里没有带子项的行',
   accData: '数据', accDataHint: '状态机输入', accAssets: '素材',
-  accAssetsHint: '把图片拖到舞台上即可替换内嵌素材', accAnimations: '动画', accAgent: 'Agent',
+  accAssetsHint: '把图片拖到舞台上即可替换内嵌素材', accAnimations: '动画', verifyTab: '验证', verifyRun: '运行验证', verifyHint: '探索所有状态并报告无法到达的状态。', verifyRunning: '验证中…', verifyStates: '已到达状态', accAgent: 'Agent',
   stStage: '舞台', stGraph: '状态机',
   dockConsole: '控制台', dockProblems: '问题', dockChanges: '变更', dockScene: 'Scene JSON',
   probNone: '未发现问题', probRun: '检查',

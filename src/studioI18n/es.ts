@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: 'Mostrar solo este', ctxCopyName: 'Copiar nombre',
   treeNothingToCollapse: 'No hay nada que contraer: ninguna fila de aquí tiene hijos',
   accData: 'Datos', accDataHint: 'Entradas de la State Machine', accAssets: 'Assets',
-  accAssetsHint: 'Suelta una imagen en el escenario para reemplazar un asset incrustado', accAnimations: 'Animaciones', accAgent: 'Agente',
+  accAssetsHint: 'Suelta una imagen en el escenario para reemplazar un asset incrustado', accAnimations: 'Animaciones', verifyTab: 'Verificar', verifyRun: 'Ejecutar verificación', verifyHint: 'Explora todos los estados e informa los inalcanzables.', verifyRunning: 'Verificando…', verifyStates: 'Estados alcanzados', accAgent: 'Agente',
   stStage: 'Escenario', stGraph: 'State Machine',
   dockConsole: 'Consola', dockProblems: 'Problemas', dockChanges: 'Cambios', dockScene: 'Scene JSON',
   probNone: 'No se encontraron problemas', probRun: 'Revisar',

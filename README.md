@@ -14,7 +14,7 @@
 | Local Studio with human ⇄ AI chat | The editor itself | — | — | **Yes** |
 | License | Rive plan | Rive plan | Paid plans | **FSL-1.1-MIT (Fair Source; each version becomes MIT after 2 years)** |
 
-Roadmap: [docs/ROADMAP.md](./docs/ROADMAP.md) — next is state-machine verification (`riv_verify`) and CI reports.
+Roadmap: [docs/ROADMAP.md](./docs/ROADMAP.md). Verify `.riv` files in CI with the [GitHub Action](./docs/github-action.md), or from the Verify tab in the local Studio.
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 

@@ -14,7 +14,7 @@
 | 人間⇄AIチャット付きStudio | エディタ自体 | — | — | **あり** |
 | ライセンス | Riveプラン | Riveプラン | 有料プラン | **FSL-1.1-MIT（Fair Source、各版2年後にMIT）** |
 
-ロードマップ: [docs/ROADMAP.md](./docs/ROADMAP.md)（次は状態機械の検証 `riv_verify` とCIレポート）
+ロードマップ: [docs/ROADMAP.md](./docs/ROADMAP.md）。[GitHub Action](./docs/github-action.md) でCI検証でき、ローカルStudioの「検証」タブからも実行できます。
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 

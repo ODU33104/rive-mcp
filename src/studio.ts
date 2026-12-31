@@ -681,6 +681,8 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
   if (scenePath) watchFile(scenePath);
 
   const guard = createStudioGuard(port);
+  let verifyHost: { close(): Promise<void> } | null = null;
+  let verifyOutDir: string | null = null;
   let closed=false;
   const children=new Set<StudioHandle>();
   const gallery=handleTemplateGallery(temporary?undefined:async (id,scene,bytes)=>{
@@ -939,6 +941,31 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
       }
       // AIへの指示: UIがPOST→積む / MCPツールがGET(consume=1)→取得して消化。
       // 同じ内容は chat にも user 発言として積まれ、Agent パネルに会話として残る。
+      // /api/verify: 開いている .riv に riv_verify を実行する。動的探索は
+      // ブラウザがある場合のみ（無ければ skipped と正直に返す）。
+      if (url.pathname === "/api/verify" && req.method === "POST") {
+        if (!existsSync(rivPath)) return send(404, "application/json; charset=utf-8", JSON.stringify({ error: "riv not found" }));
+        void (async () => {
+          try {
+            const [{ verifyRiv }, { RiveHost }, { PAGE_SCRIPT }] = await Promise.all([
+              import("./rivVerify.js"), import("./riveHost.js"), import("./pageScript.js"),
+            ]);
+            if (!verifyHost) verifyHost = new RiveHost(PAGE_SCRIPT);
+            if (!verifyOutDir) verifyOutDir = mkdtempSync(join(tmpdir(), "rive-mcp-verify-"));
+            const report = await verifyRiv(verifyHost as never, readFileSync(rivPath), rivPath, { outDir: verifyOutDir });
+            send(200, "application/json; charset=utf-8", JSON.stringify(report));
+          } catch (e) {
+            send(500, "application/json; charset=utf-8", JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+          }
+        })();
+        return;
+      }
+      if (url.pathname === "/api/verify/frame" && req.method === "GET") {
+        const name = basename(url.searchParams.get("name") ?? "");
+        const p = verifyOutDir ? join(verifyOutDir, "frames", name) : "";
+        if (!name.endsWith(".png") || !p || !existsSync(p)) return send(404, "text/plain", "frame not found");
+        return send(200, "image/png", readFileSync(p));
+      }
       if (url.pathname === "/notes") {
         if (req.method === "POST") {
           readBody((body) => {
@@ -1338,6 +1365,8 @@ function startStudioSession(opts: StudioOptions, temporary?:{dir:string;onClose:
     server.close();server.closeAllConnections?.();
     if(shareServer){shareServer.close();shareServer.closeAllConnections?.();}
     try{rmSync(snapDir,{recursive:true,force:true});}catch{/* best effort */}
+    if(verifyHost)void verifyHost.close().catch(()=>{});
+    if(verifyOutDir)try{rmSync(verifyOutDir,{recursive:true,force:true});}catch{/* best effort */}
     if(temporary){try{rmSync(temporary.dir,{recursive:true,force:true});}catch{/* best effort */}temporary.onClose();}
   }
   if(!temporary)current={server,watchers,port,notes,chat,notify,snapDir,snapshots,shareServer,close:closeSession};
@@ -1363,7 +1392,7 @@ const RO_HEAD = String.raw`<style>
 /* 読み取り専用ビュー: 編集・保存・チャット・書き出し(サーバー合成)の入口を隠す */
 body.ro #templatesBtn, body.ro #undoBtn, body.ro #redoBtn, body.ro #addRect, body.ro #addEllipse, body.ro #addText,
 body.ro #modeSeg, body.ro #helpBtn, body.ro #helpWrap, body.ro #guide,
-body.ro #accAssetsItem, body.ro #rightTabs, body.ro #agentPane, body.ro #assetPickWrap, body.ro #dropOverlay,
+body.ro #accAssetsItem, body.ro #rightTabs, body.ro #agentPane, body.ro #verifyPane, body.ro #assetPickWrap, body.ro #dropOverlay,
 body.ro #inspector, body.ro #timeline, body.ro #boneCv, body.ro #selBox, body.ro #gutterR,
 body.ro #expApng, body.ro #expGif, body.ro #boneToggle, body.ro #toolbar label,
 body.ro .sbTab[data-dock="Changes"], body.ro #sbScene, body.ro #dockChanges, body.ro #dockScene { display:none !important; }
@@ -1475,7 +1504,15 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
   .rtTab.on { color:var(--text); border-bottom-color:var(--accent); }
   #rightBody { flex:1; min-height:0; overflow-y:auto; }
   #agentPane { flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 10px 10px; overflow-y:auto; }
-  #right.tab-agent #rightBody, #right.tab-inspector #agentPane { display:none; }
+  #right.tab-agent #rightBody, #right.tab-agent #verifyPane, #right.tab-inspector #agentPane, #right.tab-inspector #verifyPane, #right.tab-verify #rightBody, #right.tab-verify #agentPane { display:none; }
+  #verifyPane { flex:1; min-height:0; overflow-y:auto; padding:8px 10px 14px; }
+  #verifyPane .vHead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  #verifyPane .vSummary { font-weight:600; }
+  #verifyPane .vPass { color:var(--ok); } #verifyPane .vFail { color:#f85149; }
+  #verifyPane .vFinding { background:var(--panel-2); border-radius:var(--radius-s); padding:5px 7px; margin:4px 0; word-break:break-word; }
+  #verifyPane .vFrames { display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:6px; margin-top:8px; }
+  #verifyPane .vFrames figure { margin:0; } #verifyPane .vFrames img { width:100%; display:block; border:1px solid var(--border); border-radius:var(--radius-s); }
+  #verifyPane .vFrames figcaption { font-size:11px; color:var(--text-dim); word-break:break-all; }
   #inspector, #graphDetails { padding:8px 10px 14px; }
   #center { flex:1; display:flex; flex-direction:column; min-width:0; }
   .gutter { width:5px; margin:0 -2px; cursor:col-resize; flex-shrink:0; z-index:5; }
@@ -1946,10 +1983,16 @@ const STUDIO_HTML = /* html */ `<!DOCTYPE html>
   <div id="rightTabs" role="tablist">
     <button class="rtTab" id="rtInspector" role="tab" data-i18n="hInspector"></button>
     <button class="rtTab on" id="rtAgent" role="tab"><span data-i18n="accAgent"></span><span class="accBadge" id="notesBadge">0</span></button>
+    <button class="rtTab" id="rtVerify" role="tab" data-i18n="verifyTab"></button>
   </div>
   <div id="rightBody">
     <div id="inspector"><div class="hint" data-i18n="noSel"></div></div>
     <div id="graphDetails" style="display:none"><div class="hint" data-i18n="graphNoSel"></div></div>
+  </div>
+  <div id="verifyPane">
+    <div class="vHead"><button id="verifyRun" data-i18n="verifyRun"></button><span class="vSummary" id="verifySummary"></span></div>
+    <div class="hint" data-i18n="verifyHint"></div>
+    <div id="verifyBody"></div>
   </div>
   <div id="agentPane">
     <div id="agentSettings">
@@ -5385,11 +5428,49 @@ function showRightTab(name) {
   const r = $('right');
   r.classList.toggle('tab-agent', name === 'agent');
   r.classList.toggle('tab-inspector', name === 'inspector');
+  r.classList.toggle('tab-verify', name === 'verify');
   $('rtAgent').classList.toggle('on', name === 'agent');
   $('rtInspector').classList.toggle('on', name === 'inspector');
+  $('rtVerify').classList.toggle('on', name === 'verify');
 }
 $('rtInspector').onclick = () => showRightTab('inspector');
 $('rtAgent').onclick = () => showRightTab('agent');
+$('rtVerify').onclick = () => showRightTab('verify');
+
+// 検証パネル: 開いている .riv に対して riv_verify を実行し、到達状態・
+// 検出結果・代表フレームを表示する。結果はその場で切り替わり、
+// 選択パネルは残らない（タブ表示のみ）。
+let verifyRunning = false;
+$('verifyRun').onclick = async () => {
+  if (verifyRunning) return;
+  verifyRunning = true;
+  const sum = $('verifySummary'), body = $('verifyBody');
+  sum.textContent = t('verifyRunning'); sum.className = 'vSummary'; body.innerHTML = '';
+  try {
+    const res = await fetch('/api/verify', { method: 'POST' });
+    const rep = await res.json();
+    if (!res.ok) throw new Error(rep.error || res.status);
+    sum.textContent = (rep.pass ? 'PASS' : 'FAIL') + ' · ' + rep.summary.errors + ' errors · ' + rep.summary.warnings + ' warnings';
+    sum.className = 'vSummary ' + (rep.pass ? 'vPass' : 'vFail');
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    let html = '<div class="hint">' + esc(t('verifyStates')) + ': ' +
+      (rep.dynamic.observedStates.length ? esc(rep.dynamic.observedStates.join(', ')) : '-') +
+      ' (' + esc(rep.dynamic.status) + ')</div>';
+    for (const f of rep.findings) {
+      html += '<div class="vFinding"><b>' + esc(f.severity) + '</b> ' + esc(f.rule) + '<br>' + esc(f.message) + '</div>';
+    }
+    const frames = rep.dynamic.results.filter((r) => r.frameFile);
+    if (frames.length) {
+      html += '<div class="vFrames">' + frames.map((r) =>
+        '<figure><img alt="" src="/api/verify/frame?name=' + encodeURIComponent(r.frameFile) + '">' +
+        '<figcaption>' + esc(r.observedStates.join(', ') || ('case ' + r.caseId)) + '</figcaption></figure>').join('') + '</div>';
+    }
+    body.innerHTML = html;
+  } catch (e) {
+    sum.textContent = 'FAIL'; sum.className = 'vSummary vFail';
+    body.innerHTML = '<div class="vFinding">' + String(e && e.message || e) + '</div>';
+  } finally { verifyRunning = false; }
+};
 
 let dockOpen = null;
 function showDock(name) {

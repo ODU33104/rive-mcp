@@ -1,0 +1,79 @@
+name: Verified Rive
+description: Verify Rive (.riv) state machines with riv_verify and report the result on the pull request.
+author: ODU33104
+
+inputs:
+  files:
+    description: Glob for the .riv files to verify (comma or newline separated).
+    required: false
+    default: "**/*.riv"
+  version:
+    description: rive-mcp-server version to run with npx.
+    required: false
+    default: "0.16.0"
+  strict:
+    description: Treat warnings as failures.
+    required: false
+    default: "false"
+  require-dynamic:
+    description: Fail when dynamic exploration cannot run (no browser).
+    required: false
+    default: "false"
+  fail-on-warning:
+    description: Fail the check when any warning is reported.
+    required: false
+    default: "false"
+  min-fps:
+    description: Performance budget, minimum fps (empty disables the check).
+    required: false
+    default: ""
+  max-js-ms:
+    description: Performance budget, max JS ms per frame (empty disables the check).
+    required: false
+    default: ""
+  comment:
+    description: Post or update a result comment on the pull request.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used for the pull request comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  pass:
+    description: "true when every verified file passed."
+    value: ${{ steps.verify.outputs.pass }}
+  report-dir:
+    description: Directory with the HTML/JSON reports, frames and badge.
+    value: ${{ steps.verify.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - id: verify
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_REQUIRE_DYNAMIC: ${{ inputs.require-dynamic }}
+        INPUT_FAIL_ON_WARNING: ${{ inputs.fail-on-warning }}
+        INPUT_MIN_FPS: ${{ inputs.min-fps }}
+        INPUT_MAX_JS_MS: ${{ inputs.max-js-ms }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "${{ github.action_path }}/scripts/action-verify.mjs"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: rive-verify-report
+        path: ${{ steps.verify.outputs.report-dir }}
+        if-no-files-found: ignore
+
+branding:
+  icon: check-circle
+  color: green
