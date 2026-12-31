@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Added
 
+- **`riv_from_gif`: hand over a GIF, get back a Rive file you can touch and
+  edit.** The GIF is traced into vector pieces with keyframes, with holes,
+  gradients and color changes. The calmest part becomes the idle loop and a
+  tap plays the original motion. `lookX`/`lookY` turn the artwork with depth,
+  `apart` pulls the pieces apart, and each color can be changed through a
+  ViewModel. Before anything is written, the result is rendered in the
+  official runtime and compared with the GIF frame by frame. Artwork it cannot
+  reproduce is refused with the reason. It suits flat, cartoon-style
+  animation, not footage; very small pixel art is often refused. Runs locally,
+  with no AI model and no upload.
 - **`riv_preview`: a player inside the chat.** Clients that support MCP Apps
   show the `.riv` with play, scrub, inputs, ViewModel values and pointer
   input. Going back in time replays what you did, so the same moment always

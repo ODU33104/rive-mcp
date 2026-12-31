@@ -50,7 +50,7 @@ console.log("PASS UI非対応クライアントは文章と静止画だけ");
 
 const mcp = await connect({ extensions: UI });
 const listed = (await mcp.listTools()).tools;
-for (const name of ["riv_preview", "riv_create", "riv_quick_create", "riv_critique"]) {
+for (const name of ["riv_preview", "riv_create", "riv_from_gif", "riv_quick_create", "riv_critique"]) {
   assert.equal(listed.find((t) => t.name === name)._meta.ui.resourceUri, "ui://rive-mcp/preview.html", name);
 }
 assert.deepEqual(listed.find((t) => t.name === "riv_preview_data")._meta.ui.visibility, ["app"]);

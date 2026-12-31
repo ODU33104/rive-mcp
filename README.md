@@ -74,7 +74,7 @@ To keep your own scene as a template, pass it to `riv_quick_create` with `scene`
 
 To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
-## Tools (41)
+## Tools (42)
 
 | Tool | What it does |
 |---|---|
@@ -100,6 +100,7 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_import_svg` | **SVG → Rive bezier shapes** (Figma/Illustrator exports, icons, illustrations): full cubic vertices, multi-contour paths, gradients, strokes, nested transforms — so the AI composes pro artwork instead of drawing with primitives. Fragments plug into riv_create via `imports` |
 | `riv_asset_search` | Search **Iconify's ~200k professionally designed icons** and import one directly as Rive shapes (needs network) |
 | `riv_lottie_import` | **Lottie/bodymovin JSON → Rive scene fragment** — pulls in LottieFiles' huge library of free professionally-animated assets art *and* choreography: keyframed transforms with exact bezier easing curves (not preset-approximated), path morphing (per-vertex keyframes), shape/null/precomp layers, gradients, trim-path draw-on, visibility windows. Unsupported bits (text layers, masks, mattes, …) are counted, not silently dropped |
+| `riv_from_gif` | **Animated GIF → editable, interactive .riv**: traces the GIF into vector pieces with keyframes, picks an idle loop, and adds a tap reaction, `lookX`/`lookY`, a pull-apart switch and recolorable ViewModel colors. Every frame is compared with the GIF in the official runtime; artwork it cannot reproduce is refused with the reason instead of returned broken. Works best on flat, cartoon-style animation |
 | `riv_decompile` | **.riv → editable scene spec**: study or remix professional files (bezier paths, gradients, solos, trim paths, animations with named easings); unsupported types are counted, not silently dropped |
 | `riv_critique` | **One-call review bundle that makes motion visible to a VLM**: a filmstrip (frames left→right), an onion-skin overlay (motion trails), a motion report (net displacement vector per animated object), objective metrics (bezier ratio, palette flags, easing distribution) + lint findings + a fixed 7-axis scoring checklist incl. spatial/directional coherence (does each mover travel toward its artwork's front? is the perspective consistent?) |
 | `riv_edit` | Lossless editing of existing `.riv` files: set properties, swap named text, delete subtrees, **add/replace/remove keyframes**. With `scope`, the edit is only written if nothing outside the animations, time range or area you name changes by a single pixel |
@@ -223,8 +224,8 @@ Tool definitions take up model context on every request. Set `RIVE_MCP_PROFILE` 
 
 | Profile | Tools | For |
 |---|---|---|
-| `full` (default) | 41 | Everything |
-| `creator` | 29 | Building artwork, importing assets, exporting, the Studio |
+| `full` (default) | 42 | Everything |
+| `creator` | 30 | Building artwork, importing assets, exporting, the Studio |
 | `ci` | 13 | Checks and diffs; nothing that rewrites a `.riv` |
 | `core` | 8 | Create, edit, render, preview, critique, lint. Under 4,000 tokens of definitions |
 

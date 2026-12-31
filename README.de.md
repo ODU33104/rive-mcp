@@ -72,7 +72,7 @@ Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register
 
 Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeben Sie `compose` an `riv_quick_create` mit 2 bis 4 Vorlagen. Jeder Eintrag kann eine eigene Anpassung und einen optionalen `name` haben; jede Vorlage wird als eigenes Artboard in derselben .riv geschrieben. Anpassungen auf oberster Ebene sind zusammen mit `compose` nicht erlaubt. In der Studio-Galerie lassen sich Favoriten und Presets nach `rive-mcp-gallery-settings.json` exportieren und wieder importieren; ungültige Werte und doppelte Schlüssel werden abgelehnt, bestehende gültige Presets bleiben erhalten und Konflikte werden gemeldet. Im Animate-Modus verschieben die Pfeiltasten Links und Rechts ausgewählte Keyframes um 1 Frame, mit Umschalt+Links bzw. Umschalt+Rechts um 10 Frames.
 
-## Tools (41)
+## Tools (42)
 
 | Tool | Funktion |
 |---|---|
@@ -98,6 +98,7 @@ Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeb
 | `riv_import_svg` | **SVG → Rive-Bézier-Formen** (Exporte aus Figma/Illustrator, Icons, Illustrationen): vollständige kubische Vertices, Pfade mit mehreren Konturen, Verläufe, Strokes, verschachtelte Transformationen. So setzt die KI professionelle Grafik zusammen, statt mit Grundformen zu zeichnen. Fragmente lassen sich über `imports` in `riv_create` einbinden |
 | `riv_asset_search` | Durchsucht **rund 200.000 professionell gestaltete Icons von Iconify** und importiert ein Icon direkt als Rive-Formen (benötigt Netzwerk) |
 | `riv_lottie_import` | **Lottie/Bodymovin-JSON → Rive-Szenenfragment**: übernimmt die große Bibliothek kostenloser, professionell animierter Assets von LottieFiles, Grafik *und* Choreografie: Transformationen mit Keyframes und exakten Bézier-Easing-Kurven (nicht durch Presets angenähert), Pfad-Morphing (Keyframes pro Vertex), Form-, Null- und Precomp-Layer, Verläufe, Trim-Pfad für den Zeichnen-Effekt, Sichtbarkeitsfenster. Nicht unterstützte Teile (Textlayer, Masken, Mattes …) werden gezählt und nicht stillschweigend verworfen |
+| `riv_from_gif` | **Animiertes GIF → bearbeitbare, interaktive .riv**: zeichnet das GIF als Vektorteile mit Keyframes nach, wählt eine Ruheschleife und ergänzt eine Tipp-Reaktion, `lookX`/`lookY`, einen Schalter zum Auseinanderziehen der Teile und umfärbbare ViewModel-Farben. Jedes Bild wird in der offiziellen Runtime mit dem GIF verglichen; nicht reproduzierbare Grafiken werden mit Begründung abgelehnt statt fehlerhaft ausgegeben. Am besten für flache Animationen im Cartoon-Stil |
 | `riv_decompile` | **.riv → bearbeitbare Szenenspezifikation**: professionelle Dateien studieren oder remixen (Bézier-Pfade, Verläufe, Solos, Trim-Pfade, Animationen mit benannten Easings). Nicht unterstützte Typen werden gezählt und nicht stillschweigend verworfen |
 | `riv_critique` | **Ein Aufruf liefert ein Review-Paket, das Bewegung für ein VLM sichtbar macht**: einen Filmstreifen (Frames von links nach rechts), ein Onion-Skin-Overlay (Bewegungsspuren), einen Bewegungsbericht (Nettoverschiebungsvektor je animiertem Objekt), objektive Kennzahlen (Bézier-Anteil, Paletten-Flags, Verteilung der Easings), Lint-Befunde und eine feste Bewertungscheckliste mit sieben Achsen, einschließlich räumlicher und richtungsbezogener Kohärenz (bewegt sich jedes bewegte Objekt auf die Vorderseite seiner Grafik zu? Ist die Perspektive einheitlich?) |
 | `riv_edit` | Verlustfreies Bearbeiten bestehender `.riv`-Dateien: Eigenschaften setzen, benannte Texte austauschen, Teilbäume löschen, **Keyframes hinzufügen, ersetzen und entfernen**. Mit `scope` wird nur gespeichert, wenn sich außerhalb der angegebenen Animationen, Zeitspanne oder Fläche kein einziges Pixel ändert |
@@ -222,8 +223,8 @@ Tool-Definitionen belegen bei jeder Anfrage Modellkontext. `RIVE_MCP_PROFILE` be
 
 | Profil | Tools | Zweck |
 |---|---|---|
-| `full` (Standard) | 41 | Alles |
-| `creator` | 29 | Gestalten, Assets importieren, exportieren, Studio |
+| `full` (Standard) | 42 | Alles |
+| `creator` | 30 | Gestalten, Assets importieren, exportieren, Studio |
 | `ci` | 13 | Prüfungen und Vergleiche; nichts, was eine `.riv` umschreibt |
 | `core` | 8 | Erstellen, bearbeiten, rendern, Vorschau, Kritik, Lint. Definitionen unter 4.000 Token |
 

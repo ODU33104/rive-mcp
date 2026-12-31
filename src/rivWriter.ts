@@ -36,14 +36,17 @@ function typeKeyOf(typeName: string): number {
 }
 
 // extends チェーンを遡ってプロパティを解決
+const resolved = new Map<string, { key: number; type: string }>();
 function resolveProp(typeName: string, propName: string): { key: number; type: string } {
+  const id = `${typeName}.${propName}`, known = resolved.get(id);
+  if (known) return known;
   const d = defs();
   let cur: string | null = typeName;
   while (cur) {
     const t: Defs["types"][string] | undefined = d.types[cur];
     if (!t) break;
     const p = t.properties[propName];
-    if (p) return p;
+    if (p) { resolved.set(id, p); return p; }
     cur = t.extends ? (fileToName!.get(t.extends.split("/").pop()!) ?? null) : null;
   }
   throw new Error(`Property ${propName} not found on ${typeName} (or ancestors)`);
@@ -52,6 +55,7 @@ function resolveProp(typeName: string, propName: string): { key: number; type: s
 // ---- バイナリライタ -------------------------------------------------------
 class BinaryWriter {
   private chunks: number[] = [];
+  private word = new DataView(new ArrayBuffer(4));
   varuint(v: number): void {
     if (v < 0 || !Number.isInteger(v)) throw new Error(`varuint expects non-negative int, got ${v}`);
     do {
@@ -62,14 +66,15 @@ class BinaryWriter {
     } while (v);
   }
   float32(v: number): void {
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setFloat32(0, v, true);
-    this.chunks.push(...new Uint8Array(buf));
+    this.word.setFloat32(0, v, true);
+    this.pushWord();
   }
   uint32(v: number): void {
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setUint32(0, v >>> 0, true);
-    this.chunks.push(...new Uint8Array(buf));
+    this.word.setUint32(0, v >>> 0, true);
+    this.pushWord();
+  }
+  private pushWord(): void {
+    for (let i = 0; i < 4; i++) this.chunks.push(this.word.getUint8(i));
   }
   string(s: string): void {
     const bytes = new TextEncoder().encode(s);
@@ -155,7 +160,8 @@ export function writeRiv(objects: WriterObject[], opts?: { major?: number; minor
 export interface GradientSpec {
   // angular: start を中心に一周し、end の向きが色の始点
   type?: "linear" | "radial" | "angular";
-  stops: Array<{ color: string; position?: number }>;
+  // bind: 段ごとの色を ViewModel の色プロパティに配線する（fill.bind と同じ書き方）
+  stops: Array<{ color: string; position?: number; bind?: DataBindSpec }>;
   start?: { x: number; y: number };
   end?: { x: number; y: number };
 }
@@ -1573,6 +1579,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
           },
         });
         g.stops.forEach((stop, i) => {
+          const converterId = stop.bind ? emitConverterIfNeeded(stop.bind) : undefined;
           push({
             type: "GradientStop",
             props: {
@@ -1581,6 +1588,7 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
               position: stop.position ?? i / Math.max(1, g.stops.length - 1),
             },
           });
+          if (stop.bind) emitDataBind({ type: "GradientStop", prop: "colorValue" }, stop.bind, converterId);
         });
       };
 
