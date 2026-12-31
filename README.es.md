@@ -2,6 +2,18 @@
 
 **Crea, edita, inspecciona, renderiza y previsualiza en vivo animaciones de Rive (`.riv`) desde Claude, sin editor de Rive y sin suscripción. El servidor se ejecuta en tu equipo; las pocas llamadas externas aparecen en [Acceso a la red](#network-access).**
 
+|  | MCP oficial de Rive | CLI oficial de Rive | Generadores de imagen a mascota | **rive-mcp** |
+|---|---|---|---|---|
+| Necesita el editor abierto | Sí (escritorio) | No | No | **No** |
+| Crea `.riv` desde cero | En el editor | Desde texto RML | Desde una imagen | **Desde una especificación de escena en JSON** |
+| Edita archivos `.riv` existentes | El archivo abierto | No | No | **Sí, sin pérdidas** |
+| Renderiza vistas previas para que la IA las revise | — | Capturas | — | **Fotogramas, GIF/APNG/vídeo, paquete de crítica** |
+| Lint / reparación / comprobación por runtime | — | Pruebas | — | **Sí** |
+| Studio local con chat entre persona e IA | El propio editor | — | — | **Sí** |
+| Licencia | Plan de Rive | Plan de Rive | Planes de pago | **FSL-1.1-MIT (Fair Source; cada versión pasa a MIT a los 2 años)** |
+
+Hoja de ruta: [docs/ROADMAP.md](./docs/ROADMAP.md). Para verificar archivos `.riv` en CI usa la [GitHub Action](./docs/github-action.md), o la pestaña Verify del Studio local.
+
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | **Español** | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
 **Sitio web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
@@ -17,8 +29,7 @@ Todo lo que se mueve allí es un archivo `.riv` hecho con rive-mcp. Puedes abrir
 Elige entre 70 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # comprueba el entorno e instala Chromium solo si no encuentra un navegador
 npx -y rive-mcp-server studio
 ```
 
@@ -198,6 +209,8 @@ Las definiciones de herramientas ocupan contexto del modelo en cada petición. `
 
 Por ejemplo: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` desactiva el reproductor en el chat y `on` lo fuerza.
 
+El mismo reproductor existe como extensión de VS Code que abre archivos `.riv` y muestra qué está roto en ellos. Se compila desde [vscode/](vscode/README.md).
+
 ## El Studio: colaboración humano ⇄ IA
 
 `riv_studio` abre una página web local en la que una persona puede inspeccionar, editar directamente y pedir cambios sobre lo que construyó la IA (incluye guía de primer uso; interfaz en inglés y japonés):
@@ -290,6 +303,10 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 
 <a id="limitations"></a>
 
+## Benchmark
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) pasa archivos y escenas rotos por rive-mcp, el runtime web oficial y la CLI oficial. Allí están los casos, los criterios, los resultados sin procesar y también la primera ejecución, que salió peor. Un solo comando lo repite todo.
+
 ## Limitaciones
 
 - Los text runs no se enumeran en la API del runtime (el acceso por nombre sí funciona)
@@ -355,7 +372,8 @@ Use, copy, modify and redistribute freely, including commercially, for any purpo
 other than a competing product or service. The `.riv` files and code it generates
 are yours without restriction. Each version becomes available under the MIT
 license two years after release. See [LICENSE](./LICENSE) for the exact terms and
-[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for
+provenance. Bundled third-party components:
 Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *Translation of this section is pending; the English README is authoritative.

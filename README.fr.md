@@ -2,6 +2,18 @@
 
 **Créez, modifiez, inspectez, rendez et prévisualisez en direct des animations Rive (`.riv`) depuis Claude, sans éditeur Rive ni abonnement. Le serveur tourne sur votre machine ; les rares appels vers l'extérieur sont listés sous [Accès réseau](#network-access).**
 
+|  | MCP officiel de Rive | CLI officielle de Rive | Générateurs image vers mascotte | **rive-mcp** |
+|---|---|---|---|---|
+| Éditeur ouvert nécessaire | Oui (bureau) | Non | Non | **Non** |
+| Crée un `.riv` à partir de zéro | Dans l’éditeur | Depuis du texte RML | Depuis une image | **Depuis une description de scène JSON** |
+| Modifie des fichiers `.riv` existants | Le fichier ouvert | Non | Non | **Oui, sans perte** |
+| Produit des aperçus que l’IA peut vérifier | — | Captures d’écran | — | **Images, GIF/APNG/vidéo, dossier de critique** |
+| Lint / réparation / contrôle par runtime | — | Tests | — | **Oui** |
+| Studio local avec discussion humain ⇄ IA | L’éditeur lui-même | — | — | **Oui** |
+| Licence | Abonnement Rive | Abonnement Rive | Abonnements payants | **FSL-1.1-MIT (Fair Source ; chaque version passe sous MIT après 2 ans)** |
+
+Feuille de route : [docs/ROADMAP.md](./docs/ROADMAP.md). Pour vérifier des fichiers `.riv` en CI, utilisez la [GitHub Action](./docs/github-action.md), ou l’onglet Verify du Studio local.
+
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | **Français** | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
 **Site web: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
@@ -17,8 +29,7 @@ Tout ce qui bouge sur la page est un fichier `.riv` créé avec rive-mcp. Vous p
 Choisissez parmi 70 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # vérifie l’environnement, installe Chromium seulement si aucun navigateur n’est trouvé
 npx -y rive-mcp-server studio
 ```
 
@@ -198,6 +209,8 @@ Les définitions d'outils occupent le contexte du modèle à chaque requête. `R
 
 Par exemple : `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` désactive le lecteur dans le chat, `on` le force.
 
+Le même lecteur existe sous forme d’extension VS Code : elle ouvre les fichiers `.riv` et indique ce qui y est cassé. Elle se compile depuis [vscode/](vscode/README.md).
+
 ## Le Studio : collaboration humain ⇄ IA
 
 `riv_studio` ouvre une page web locale où vous pouvez inspecter, modifier directement et demander des changements sur tout ce que l'IA a construit (guide de premier lancement inclus, interface en anglais ou en japonais) :
@@ -289,6 +302,10 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 `docs/riv-format.md` décrit les connaissances issues de la rétro-ingénierie du format binaire `.riv`, utilisées par le module d'écriture (typeKeys et propertyKeys résolus à partir des définitions de types officielles de `rive-runtime`, intégrées dans `vendor/rive-defs/defs.json`).
 
 <a id="limitations"></a>
+## Benchmark
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) fait passer des fichiers et des scènes cassés dans rive-mcp, le runtime web officiel et la CLI officielle. Les cas, les critères, les résultats bruts et la première exécution, moins bonne, y sont tous, et une seule commande relance l’ensemble.
+
 ## Limites
 
 - L'énumération des text runs n'est pas exposée par l'API du runtime (l'accès par nom fonctionne)
@@ -353,7 +370,8 @@ Use, copy, modify and redistribute freely, including commercially, for any purpo
 other than a competing product or service. The `.riv` files and code it generates
 are yours without restriction. Each version becomes available under the MIT
 license two years after release. See [LICENSE](./LICENSE) for the exact terms and
-[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for
+provenance. Bundled third-party components:
 Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *Translation of this section is pending; the English README is authoritative.

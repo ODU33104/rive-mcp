@@ -58,6 +58,7 @@
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
     "build": "npm run vendor && tsc -p tsconfig.json",
+    "build:vscode": "node scripts/build-vscode.mjs",
     "release": "node scripts/release.mjs",
     "license:check": "node scripts/license-policy.mjs --check",
     "license:fix": "node scripts/license-policy.mjs --fix",
@@ -85,8 +86,12 @@
     "test:verify": "node test/rivVerify.mjs",
     "test:action": "node test/actionVerify.mjs",
     "test:contract": "node test/rivContract.mjs",
+    "test:integrity": "node test/integrity.mjs",
+    "test:host-recovery": "node test/hostRecovery.mjs",
+    "benchmark": "node benchmark/run.mjs",
     "test:tool-profiles": "node test/toolProfiles.mjs",
     "test:preview": "node test/preview.mjs",
+    "test:vscode": "node test/vscodeExtension.mjs",
     "test:keyframe-edit": "node test/keyframeEdit.mjs",
     "test:scoped-edit": "node test/scopedEdit.mjs"
   },

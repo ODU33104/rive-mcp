@@ -52,7 +52,8 @@ function walk(dir, accepts) {
 // Project-owned production source and maintenance scripts. vendor/, assets/,
 // samples/, fixtures and node_modules keep their own notices.
 function sourceFiles() {
-  return [...walk("src", (p) => p.endsWith(".ts")), ...walk("scripts", (p) => p.endsWith(".mjs"))];
+  return [...walk("src", (p) => p.endsWith(".ts")), ...walk("scripts", (p) => p.endsWith(".mjs")),
+    ...walk("vscode", (p) => p.endsWith(".js") && !p.replaceAll("\\", "/").startsWith("vscode/build/"))];
 }
 
 function expectedRules() {

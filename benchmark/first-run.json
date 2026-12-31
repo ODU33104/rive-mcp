@@ -1,0 +1,39 @@
+{
+ "note": "What rive-mcp caught the first time each group of broken files was run, before anything was fixed because of it.",
+ "received": {
+  "reported": 30,
+  "of": 50,
+  "missed": [
+   "runtime_nested_inputs/truncated",
+   "runtime_nested_inputs/lost-animation",
+   "runtime_nested_inputs/lost-input",
+   "runtime_nested_inputs/nan-position",
+   "switch_event_example/truncated",
+   "switch_event_example/lost-animation",
+   "switch_event_example/lost-input",
+   "switch_event_example/nan-position",
+   "rating/zeroed-bytes",
+   "rating/lost-animation",
+   "rating/lost-input",
+   "rating/nan-position",
+   "electrified_button_nested_text/truncated",
+   "electrified_button_nested_text/zeroed-bytes",
+   "electrified_button_nested_text/lost-animation",
+   "electrified_button_nested_text/lost-input",
+   "electrified_button_nested_text/nan-position",
+   "vehicles/lost-animation",
+   "vehicles/lost-input",
+   "vehicles/nan-position"
+  ]
+ },
+ "unseen": {
+  "reported": 23,
+  "of": 27,
+  "missed": [
+   "multitouch/lost-artboard",
+   "wasm_nested_inputs/lost-artboard",
+   "hello_world_text/lost-style",
+   "launch/lost-style"
+  ]
+ }
+}

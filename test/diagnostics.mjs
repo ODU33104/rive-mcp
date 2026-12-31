@@ -174,7 +174,7 @@ await check("perf reports fps, per-frame counts, rebuilt shapes and advice", asy
   assert.equal(r.rebuiltByVertexKeys.top[0].name, "scale0");
   assert.equal(r.movedByBlendInput[0].input, "mouseX");
   assert.ok(r.advice.some((a) => a.includes("mouseX")));
-  assert.match(r.note, /目安/);
+  assert.match(r.note, /estimate/);
 });
 await check("perf leaves the page usable and unwrapped", async () => {
   const page = await host.getPage();

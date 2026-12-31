@@ -2022,7 +2022,7 @@ registerTool(
     return {
       content: [{
         type: "text",
-        text: `Studio running at ${handle.url}\n(このリンクは今回の起動専用の非公開リンクです。共有しないでください。渡した相手が編集できてしまいます。読み取り専用で見せるなら share:true を使います)\nwatching: ${resolve(path)}${scenePath ? `\nscene: ${resolve(scenePath)}` : ""}\nブラウザで開いてください。ファイルを riv_create / riv_edit で更新すると即座に反映されます。\n左パネル下部の「エージェント」はチャットです。ユーザーの発言は riv_studio_notes で取得し、作業が終わったら同ツールの reply 引数で結果を必ず返すこと（返さないとユーザー側は何が起きたか分かりません）。${shareText}`,
+        text: `Studio running at ${handle.url}\n(This link is private and only works until the studio stops. Do not share it: anyone who has it can edit. To show the work read-only, use share:true.)\nwatching: ${resolve(path)}${scenePath ? `\nscene: ${resolve(scenePath)}` : ""}\nOpen it in a browser. Changes made with riv_create / riv_edit show up immediately.\nThe Agent box at the bottom of the left panel is a chat. Read what the user wrote with riv_studio_notes, and when the work is done always answer with the reply argument of the same tool; otherwise the user cannot tell what happened.${shareText}`,
       }],
     };
   })
@@ -2745,7 +2745,15 @@ async function main() {
       strict:args.includes("--strict"),requireDynamic:args.includes("--require-dynamic"),
       perfBudget:flag("--min-fps")!==undefined||flag("--max-js-ms")!==undefined
         ?{minFps:num("--min-fps"),maxJsMsPerFrame:num("--max-js-ms")}:undefined,
+    }).catch(async(e)=>{
+      // 読めないファイルは利用者の入力の問題なので、スタックトレースではなく理由だけを出す
+      if(!(e instanceof Error&&e.message.startsWith("This file cannot be read")))throw e;
+      console.error("Error: "+e.message);
+      process.exitCode=1;
+      await host.close();
+      return null;
     });
+    if(!report)return;
     if(args.includes("--json")) console.log(JSON.stringify(report,null,2));
     else{
       console.log((report.pass?"PASS":"FAIL")+" "+abs+" (errors "+report.summary.errors+", warnings "+report.summary.warnings+", dynamic "+report.dynamic.status+")");

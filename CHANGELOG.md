@@ -31,6 +31,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   of where it changed with a diff image. `riv_visual_diff` takes the same
   `scope`, so files changed by other means can be checked too. Cases that were
   not compared, such as pointer input, are listed in the result.
+- **A benchmark you can run again** in `benchmark/`: broken files, broken
+  scenes, breaking changes and edits that leak, checked with rive-mcp, the
+  official web runtime and the official CLI. Inputs, criteria and raw results
+  are included.
+- **A VS Code extension** in `vscode/`: open a `.riv` to play it, change its
+  inputs and see what is broken in it. It reloads when the file changes. It is
+  not on the Marketplace yet; `vscode/README.md` explains how to build it.
 - The translated READMEs list `riv_verify` and `riv_contract`.
 - Seven characters: `shiba-buddy`, `chick-buddy`, `otter-buddy`,
   `koala-buddy`, `seal-buddy`, `redpanda-buddy` and `sheep-buddy`. That makes
@@ -51,11 +58,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Fixed
 
+- The GitHub Action's comment named the wrong artifact when `artifact-name`
+  was set.
+- The GitHub Action failed the check when the report could not be uploaded, for
+  example when the artifact storage quota was used up. The result now depends
+  only on the `.riv` files.
 - **`riv_create` accepted some broken scenes without a word.** An unknown
   shape type was drawn as a triangle, and an invalid colour or a non-numeric
   size was written into the file. These are errors now, with the path of the
   value. Repeated ids, states that can never be reached, keyframes after the
   end of the animation, and shapes with no fill and no stroke give a warning.
+- **The contract did not cover Rive Events.** Renaming or removing an event
+  that the app listens to passed the check. It is a breaking change now.
+  Baselines written by earlier versions keep passing; write a new baseline to
+  start tracking events.
+- **Messages from `riv_lint`, `riv_verify`, `riv_perf` and a few other tools
+  were in Japanese only.** They are in English now. Rule names are unchanged.
+- The GitHub Action's comment said FAIL without a reason when a file could not
+  be read. It now shows the reason, and errors come before warnings.
+- `riv_verify` warned about a dead end on layers with just one animation and
+  on states that Any State can leave, and warned twice when a file has no
+  state machine.
+- **`riv_verify` and `riv_lint` missed many damaged files.** They now report
+  files that were cut short, stray zero bytes, numbers that are NaN or
+  infinite, and references to an animation, input, artboard, text style or
+  other object that does not exist.
+- **One broken file could make the next, healthy file fail.** The rendering
+  page stayed in a bad state after a crash until the server was restarted. A
+  page that failed is no longer reused, and a call that fails on a page used
+  before is tried once more on a clean one.
+- **A file whose objects are each other's parent hung the server.** It is
+  refused before it is opened, and inspecting or playing a file now has a
+  60-second limit.
 - `riv_edit` with `op: "setKeyframes"`:
   - `mode: "add"` appended keyframes after the last one. A keyframe in the
     middle of a track had no effect, or broke the motion around it. Keyframes

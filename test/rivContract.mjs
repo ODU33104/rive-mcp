@@ -58,6 +58,12 @@ check("enum value removal is breaking", diffContracts(withEnum, enumRemoved).bre
 const inputRemoved = JSON.parse(JSON.stringify(withEnum));
 inputRemoved.artboards[0].stateMachines[0].inputs = [];
 check("input removal is breaking", diffContracts(withEnum, inputRemoved).breaking);
+const rating = buildContract(readFileSync("samples/ref/rating.riv"), "rating.riv");
+check("events are part of the contract", rating.artboards[0].events?.length === 1);
+const eventRenamed = JSON.parse(JSON.stringify(rating)); eventRenamed.artboards[0].events = ["other"];
+check("event rename is breaking", diffContracts(rating, eventRenamed).breaking);
+const beforeEvents = JSON.parse(JSON.stringify(rating)); delete beforeEvents.artboards[0].events;
+check("baselines written before events were tracked still pass", !diffContracts(beforeEvents, rating).breaking);
 check("enum codegen", generateContractCode(withEnum, "typescript").includes('export type State = "idle" | "done"'));
 
 // CLI 終了コード

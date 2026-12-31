@@ -73,11 +73,14 @@ runs:
         INPUT_MIN_FPS: ${{ inputs.min-fps }}
         INPUT_MAX_JS_MS: ${{ inputs.max-js-ms }}
         INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
         INPUT_CONTRACT_BASELINES: ${{ inputs.contract-baselines }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: node "${{ github.action_path }}/scripts/action-verify.mjs"
+    # 保存容量の上限などでレポートを置けなくても、検査の合否は変えない
     - uses: actions/upload-artifact@v4
       if: always()
+      continue-on-error: true
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ steps.verify.outputs.report-dir }}

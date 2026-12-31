@@ -131,3 +131,28 @@ export function eachLocalRef(
     }
   }
 }
+
+/**
+ * 親をたどって輪になる場所。輪ごとに 1 つ、輪に入っているオブジェクトの配列上の位置を返す。
+ * 公式ランタイムは輪を含むファイルを開くと戻ってこないことがある
+ */
+export function parentLoops(objects: RivObject[], start: number, end: number): number[] {
+  const locals = localPositions(objects, start, end);
+  const parentOf = (at: number) => objects[locals[at]].properties.parentId;
+  const settled = new Set<number>([0]);
+  const loops: number[] = [];
+  for (let i = 1; i < locals.length; i++) {
+    const path = new Set<number>();
+    let at = i;
+    while (!settled.has(at) && !path.has(at)) {
+      path.add(at);
+      const p = parentOf(at);
+      if (typeof p !== "number" || p < 0 || p >= locals.length) break;
+      at = p;
+    }
+    const next = parentOf(at);
+    if (path.has(at) && !settled.has(at) && typeof next === "number" && path.has(next)) loops.push(locals[at]);
+    for (const n of path) settled.add(n);
+  }
+  return loops;
+}

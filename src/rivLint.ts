@@ -6,7 +6,7 @@
 import { previewGaps } from "./featureSupport.js";
 import { readRiv, isLayerStateType, type RivObject } from "./rivBinary.js";
 import { readScene, objectLabel, blendDirectLoads, propName, type SceneArtboard } from "./rivScene.js";
-import { eachLocalRef, isRefTarget, localPositions } from "./rivRefs.js";
+import { eachLocalRef, isRefTarget, localPositions, parentLoops } from "./rivRefs.js";
 
 export interface LintFinding {
   severity: "error" | "warning" | "info";
@@ -48,7 +48,7 @@ export function groupFindings(findings: LintFinding[], maxTargets = 5): LintGrou
     .map(({ seen, ...g }) => {
       if (seen.size > 1) {
         g.targets = [...seen].slice(0, maxTargets);
-        if (seen.size > maxTargets) g.targets.push(`他${seen.size - maxTargets}件`);
+        if (seen.size > maxTargets) g.targets.push(`and ${seen.size - maxTargets} more`);
       }
       return g;
     });
@@ -69,14 +69,20 @@ export function lintRiv(bytes: Uint8Array): LintFinding[] {
     findings.push({ severity: "error", rule: "parse-error", message: dump.error });
   }
 
+  if (dump.strayZeros) {
+    findings.push({ severity: "error", rule: "stray-bytes", message: `${dump.strayZeros} meaningless zero byte(s) between objects. The file was damaged while it was exported or copied` });
+  }
+
   lintReferences(objects, findings);
+  lintIndexes(objects, findings);
+  lintNumbers(objects, findings);
   lintHugeAssets(objects, findings);
   lintStateMachinesAndKeyframes(objects, findings);
   const scene = readScene(objects);
   lintMotion(objects, findings, scene);
   lintBlendLoad(scene, findings);
   for (const gap of previewGaps(objects)) {
-    findings.push({ severity: "warning", rule: "preview-unsupported", message: `このプレビュー（Canvas 描画）では正しく描けません: ${gap}。WebGL2 などの Rive Renderer で確認してください` });
+    findings.push({ severity: "warning", rule: "preview-unsupported", message: `This preview (Canvas) cannot draw this correctly: ${gap}. Check it with the Rive Renderer, for example the WebGL2 runtime` });
   }
 
   return findings;
@@ -93,7 +99,7 @@ function lintBlendLoad(scene: SceneArtboard[], findings: LintFinding[]) {
       findings.push({
         severity: "warning",
         rule: "blend-heavy-target",
-        message: `StateMachine "${l.stateMachine}" の入力 "${l.input}"（blendDirect、animation "${l.animation}"）が ${l.vertices} 頂点を動かします: ${names}。入力が変わるたびに組み直しになるので、動かす必要のない図形は対象グループの外に出してください`,
+        message: `StateMachine "${l.stateMachine}": input "${l.input}" (blendDirect, animation "${l.animation}") moves ${l.vertices} vertices: ${names}. They are rebuilt every time the input changes, so take shapes that do not need to move out of the target group`,
         target: l.input,
       });
     }
@@ -221,7 +227,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
               target: label,
               severity: "warning",
               rule: "motion-teleport",
-              message: `animation "${a.name}": "${label}" の ${t.prop} が ${df}フレームで ${Math.round(delta)}px 移動します（速すぎて視認できません。時間を伸ばすかholdで切り替えてください）`,
+              message: `animation "${a.name}": ${t.prop} of "${label}" moves ${Math.round(delta)}px in ${df} frame(s), too fast to see. Give it more time, or switch with hold`,
             });
           }
         }
@@ -254,7 +260,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
         severity: "warning",
         rule: "motion-robotic",
         target: a.name,
-        message: `animation "${a.name}": トランスフォーム系の動き${linearMoves}区間がlinearで、速度が急に切り替わります。機械的に見えます — 入場はemphasized-decel/ease-out、退場はemphasized-accel/ease-in、往復はease-in-outを使ってください`,
+        message: `animation "${a.name}": ${linearMoves} transform segment(s) are linear, so speed changes abruptly and the motion looks mechanical. Use emphasized-decel/ease-out to enter, emphasized-accel/ease-in to leave, and ease-in-out to go back and forth`,
       });
     }
     for (const [frame, count] of opacityRises) {
@@ -263,7 +269,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
           severity: "info",
           rule: "motion-no-stagger",
           target: a.name,
-          message: `animation "${a.name}": ${count}個のオブジェクトがframe ${frame} から同時にフェードインします。1要素あたり${Math.max(2, Math.round(a.fps * 0.05))}フレーム程度ずらす(stagger)とプロらしくなります`,
+          message: `animation "${a.name}": ${count} objects fade in together at frame ${frame}. Staggering them by about ${Math.max(2, Math.round(a.fps * 0.05))} frames each looks better`,
         });
       }
     }
@@ -275,7 +281,7 @@ export function lintMotion(objects: RivObject[], findings: LintFinding[], scene:
           severity: "info",
           rule: "motion-lopsided-scale",
           target: label,
-          message: `animation "${a.name}": "${label}" は ${has} のみアニメしています。等倍ポップなら scaleX/scaleY 両方、スカッシュ&ストレッチなら逆位相で両方動かすのが定石です`,
+          message: `animation "${a.name}": only ${has} of "${label}" is animated. An even pop needs both scaleX and scaleY; squash and stretch moves both in opposite directions`,
         });
       }
     }
@@ -295,43 +301,30 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
       const o = objects[owner];
       const v = raw.value as number;
       const target = objects[locals[v]];
-      if (!ref.target) return;
+      const missing = v < 0 || !target;
+      // 種類を問わない参照は範囲だけを見る。未指定は uint32 の最大値で書かれる
+      if (!ref.target && (!missing || v === UNSET || LOCAL_REF_PROPS.includes(ref.name))) return;
       const message =
-        v < 0 || !target
-          ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} がアートボードのローカルindex範囲外です`
-          : !isRefTarget(target.typeName, ref.target)
-            ? `${abName}: ${o.typeName}#${o.index} の ${ref.name}=${v} が ${ref.target} ではなく ${target.typeName} を指しています（公式ランタイムで読み込めないことがあります）`
+        missing
+          ? `${abName}: ${ref.name}=${v} of ${o.typeName}#${o.index} is outside the local index range of the artboard`
+          : ref.target && !isRefTarget(target.typeName, ref.target)
+            ? `${abName}: ${ref.name}=${v} of ${o.typeName}#${o.index} points to a ${target.typeName}, not a ${ref.target}. The official runtime may fail to load it`
             : null;
-      if (message) findings.push({ severity: "error", rule: v < 0 || !target ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
+      if (message) findings.push({ severity: "error", rule: missing ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
     });
     // 親が後ろに並ぶのは正常（公式エディタの書き出しがそう並べる）。壊れているのは親をたどって輪になるときだけで、
     // 公式ランタイムは輪に入ったオブジェクトを捨てるため、描かれなくなる
-    const settled = new Set<number>([0]);
-    for (let i = 1; i < localSize; i++) {
-      const path = new Set<number>();
-      let at = i;
-      while (!settled.has(at) && !path.has(at)) {
-        path.add(at);
-        const p = objects[locals[at]].properties.parentId;
-        if (typeof p !== "number" || p < 0 || p >= localSize) break;
-        at = p;
-      }
-      if (path.has(at) && !settled.has(at) && objects[locals[at]].properties.parentId !== undefined) {
-        const next = objects[locals[at]].properties.parentId as number;
-        if (path.has(next)) {
-          const o = objects[locals[at]];
-          findings.push({
-            severity: "error",
-            rule: "invalid-parent-order",
-            message:
-              next === at
-                ? `${abName}: ${o.typeName}#${o.index} の parentId が自分自身を指しています（自己参照）`
-                : `${abName}: ${o.typeName}#${o.index} の parentId をたどると自分に戻ります（親子の循環）`,
-            objectIndex: o.index,
-          });
-        }
-      }
-      for (const n of path) settled.add(n);
+    for (const at of parentLoops(objects, abStart, abEnd)) {
+      const o = objects[at];
+      findings.push({
+        severity: "error",
+        rule: "invalid-parent-order",
+        message:
+          objects[locals[o.properties.parentId as number]] === o
+            ? `${abName}: parentId of ${o.typeName}#${o.index} points to itself`
+            : `${abName}: following parentId from ${o.typeName}#${o.index} leads back to itself (a parent loop)`,
+        objectIndex: o.index,
+      });
     }
     for (let gi = abStart; gi < abEnd; gi++) {
       const o = objects[gi];
@@ -342,7 +335,18 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
           findings.push({
             severity: "error",
             rule: "broken-reference",
-            message: `${abName}: ${o.typeName}#${o.index} の ${propName}=${v} がアートボードのローカルindex範囲外です`,
+            message: `${abName}: ${propName}=${v} of ${o.typeName}#${o.index} is outside the local index range of the artboard`,
+            objectIndex: o.index,
+          });
+        }
+      }
+      if (o.typeName.startsWith("NestedArtboard") && typeof o.properties.artboardId === "number") {
+        const to = o.properties.artboardId;
+        if (to !== UNSET && (to < 0 || to >= abStarts.length)) {
+          findings.push({
+            severity: "error",
+            rule: "broken-reference",
+            message: `${abName}: artboardId=${to} of ${o.typeName}#${o.index} points to an artboard that is not there (the file has ${abStarts.length})`,
             objectIndex: o.index,
           });
         }
@@ -353,13 +357,58 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
           findings.push({
             severity: "error",
             rule: "broken-reference",
-            message: `${abName}: Image#${o.index} の assetId=${aId} が存在しない画像アセットを指しています`,
+            message: `${abName}: assetId=${aId} of Image#${o.index} points to an image asset that is not there`,
             objectIndex: o.index,
           });
         }
       }
     }
   });
+}
+
+const INPUT_TYPES = new Set(["StateMachineBool", "StateMachineNumber", "StateMachineTrigger"]);
+// 未指定（-1）は varuint では uint32 の最大値になる
+const UNSET = 0xffffffff;
+
+/** 状態やブレンドが指すアニメーションと、条件やリスナーが指す入力は、オブジェクトの番号ではなく並び順の番号で書かれる */
+function lintIndexes(objects: RivObject[], findings: LintFinding[]) {
+  let artboard = "";
+  let animations = 0;
+  let inputs = 0;
+  const countUntil = (from: number, stop: (t: string) => boolean, want: (t: string) => boolean) => {
+    let n = 0;
+    for (let i = from + 1; i < objects.length && !stop(objects[i].typeName); i++) if (want(objects[i].typeName)) n++;
+    return n;
+  };
+  for (const [i, o] of objects.entries()) {
+    if (o.typeName === "Artboard") {
+      artboard = (o.properties.name as string) ?? "";
+      animations = countUntil(i, (t) => t === "Artboard", (t) => t === "LinearAnimation");
+    } else if (o.typeName === "StateMachine") {
+      inputs = countUntil(i, (t) => t === "Artboard" || t === "StateMachine", (t) => INPUT_TYPES.has(t));
+    }
+    // Nested* の番号は、入れ子にした先のアートボードの並び順
+    if (o.typeName.startsWith("Nested")) continue;
+    for (const [prop, count, what] of [["animationId", animations, "animation"], ["inputId", inputs, "input"]] as const) {
+      const v = o.properties[prop];
+      if (typeof v !== "number" || v === UNSET || (v >= 0 && v < count)) continue;
+      findings.push({
+        severity: "error",
+        rule: "broken-reference",
+        message: `${artboard}: ${prop}=${v} of ${o.typeName}#${o.index} points to an ${what} that is not there (there are ${count})`,
+        objectIndex: o.index,
+      });
+    }
+  }
+}
+
+function lintNumbers(objects: RivObject[], findings: LintFinding[]) {
+  for (const o of objects) {
+    for (const [name, v] of Object.entries(o.properties)) {
+      if (typeof v !== "number" || Number.isFinite(v)) continue;
+      findings.push({ severity: "error", rule: "non-finite-value", message: `${name} of ${o.typeName}#${o.index} is not a finite number (${v})`, objectIndex: o.index });
+    }
+  }
 }
 
 function lintHugeAssets(objects: RivObject[], findings: LintFinding[]) {
@@ -371,14 +420,14 @@ function lintHugeAssets(objects: RivObject[], findings: LintFinding[]) {
       findings.push({
         severity: "error",
         rule: "huge-asset",
-        message: `埋め込みアセット#${o.index} が ${(size / 1e6).toFixed(1)}MB あります（${ASSET_ERROR_BYTES / 1e6}MB以上）`,
+        message: `Embedded asset #${o.index} is ${(size / 1e6).toFixed(1)}MB (limit ${ASSET_ERROR_BYTES / 1e6}MB)`,
         objectIndex: o.index,
       });
     } else if (size >= ASSET_WARN_BYTES) {
       findings.push({
         severity: "warning",
         rule: "huge-asset",
-        message: `埋め込みアセット#${o.index} が ${(size / 1e3).toFixed(0)}KB あります（${ASSET_WARN_BYTES / 1e3}KB以上）`,
+        message: `Embedded asset #${o.index} is ${(size / 1e3).toFixed(0)}KB (large from ${ASSET_WARN_BYTES / 1e3}KB)`,
         objectIndex: o.index,
       });
     }
@@ -411,7 +460,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
         findings.push({
           severity: "warning",
           rule: "unreachable-state",
-          message: `StateMachine "${smName}" の state "${stateNames[idx] ?? idx}" へ遷移する経路がありません`,
+          message: `StateMachine "${smName}": no transition leads to state "${stateNames[idx] ?? idx}"`,
         });
       }
     }
@@ -420,7 +469,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
         findings.push({
           severity: "warning",
           rule: "infinite-loop-risk",
-          message: `StateMachine "${smName}" の state "${stateNames[t.source] ?? t.source}" に条件・exitTimeの無い自己遷移があります（無限ループの恐れ）`,
+          message: `StateMachine "${smName}": state "${stateNames[t.source] ?? t.source}" goes back to itself with no condition or exit time and may loop forever`,
         });
       }
     }
@@ -443,7 +492,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
             severity: "info",
             rule: "unused-input",
             target: name,
-            message: `StateMachine "${smName}" の input "${name}" は遷移条件・ブレンド・リスナーのどれからも参照されていません`,
+            message: `StateMachine "${smName}": input "${name}" is not used by any transition condition, blend or listener`,
           });
         }
       });
@@ -464,7 +513,7 @@ function lintStateMachinesAndKeyframes(objects: RivObject[], findings: LintFindi
         findings.push({
           severity: "info",
           rule: "dead-easing",
-          message: `${last.typeName}#${last.index}（frame ${last.properties.frame}）はトラック最終キーフレームのため、設定されたeasingは適用されません`,
+          message: `${last.typeName}#${last.index} (frame ${last.properties.frame}) is the last keyframe of its track, so its easing has no effect`,
           objectIndex: last.index,
         });
       }

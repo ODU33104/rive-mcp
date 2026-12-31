@@ -2,6 +2,18 @@
 
 **Crie, edite, inspecione, renderize e pré-visualize ao vivo animações Rive (`.riv`) a partir do Claude, sem editor Rive e sem assinatura. O servidor roda na sua máquina; as poucas chamadas externas estão listadas em [Acesso à rede](#network-access).**
 
+|  | MCP oficial da Rive | CLI oficial da Rive | Geradores de imagem para mascote | **rive-mcp** |
+|---|---|---|---|---|
+| Precisa do editor aberto | Sim (desktop) | Não | Não | **Não** |
+| Cria `.riv` do zero | No editor | A partir de texto RML | A partir de uma imagem | **A partir de uma especificação de cena em JSON** |
+| Edita arquivos `.riv` existentes | O arquivo aberto | Não | Não | **Sim, sem perdas** |
+| Renderiza prévias para a IA conferir | — | Capturas de tela | — | **Quadros, GIF/APNG/vídeo, pacote de crítica** |
+| Lint / reparo / checagem por runtime | — | Testes | — | **Sim** |
+| Studio local com chat entre pessoa e IA | O próprio editor | — | — | **Sim** |
+| Licença | Plano da Rive | Plano da Rive | Planos pagos | **FSL-1.1-MIT (Fair Source; cada versão vira MIT após 2 anos)** |
+
+Roteiro: [docs/ROADMAP.md](./docs/ROADMAP.md). Para verificar arquivos `.riv` na CI, use a [GitHub Action](./docs/github-action.md) ou a aba Verify do Studio local.
+
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | **Português (Brasil)**
 
 **Site: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
@@ -17,8 +29,7 @@ Tudo o que se move na página é um arquivo `.riv` feito com rive-mcp. Dá para 
 Escolha entre 70 modelos vetoriais editáveis, ajuste cor, tema, velocidade e tamanho, teste entradas de estado e baixe um .riv validado. Studio local dispensa cliente MCP. Os comandos usam o pacote publicado no npm.
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # verifica o ambiente e instala o Chromium só se nenhum navegador for encontrado
 npx -y rive-mcp-server studio
 ```
 
@@ -198,6 +209,8 @@ As definições de ferramentas ocupam contexto do modelo em cada requisição. `
 
 Por exemplo: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` desliga o player no chat e `on` o força.
 
+O mesmo player existe como extensão do VS Code, que abre arquivos `.riv` e lista o que está quebrado neles. Compile a partir de [vscode/](vscode/README.md).
+
 ## O Studio: colaboração entre humano e IA
 
 `riv_studio` abre uma página web local onde uma pessoa pode inspecionar, editar diretamente e pedir alterações no que a IA criou (inclui guia de primeiro uso; interface em inglês e japonês):
@@ -289,6 +302,10 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 `docs/riv-format.md` documenta o conhecimento obtido por engenharia reversa sobre o formato binário `.riv` usado pelo writer (typeKeys/propertyKeys resolvidos a partir das definições de tipo do `rive-runtime` oficial, incluídas em `vendor/rive-defs/defs.json`).
 
 <a id="limitations"></a>
+## Benchmark
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) passa arquivos e cenas quebrados pelo rive-mcp, pelo runtime web oficial e pela CLI oficial. Os casos, os critérios, os resultados brutos e também a primeira execução, que foi pior, estão todos lá, e um único comando repete tudo.
+
 ## Limitações
 
 - A enumeração de text runs não é exposta pela API do runtime (o acesso pelo nome funciona)
@@ -353,7 +370,8 @@ Use, copy, modify and redistribute freely, including commercially, for any purpo
 other than a competing product or service. The `.riv` files and code it generates
 are yours without restriction. Each version becomes available under the MIT
 license two years after release. See [LICENSE](./LICENSE) for the exact terms and
-[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for
+provenance. Bundled third-party components:
 Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *Translation of this section is pending; the English README is authoritative.

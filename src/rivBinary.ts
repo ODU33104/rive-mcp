@@ -185,12 +185,20 @@ export class BinaryReader {
       shift += 7;
     }
   }
+  /** 途中で切れたファイルの末尾では 0 を返し、pos がファイルの外に出たことで切れを知らせる */
+  private cut(): boolean {
+    if (this.pos + 4 <= this.bytes.length) return false;
+    this.pos += 4;
+    return true;
+  }
   float32(): number {
+    if (this.cut()) return 0;
     const v = this.view.getFloat32(this.pos, true);
     this.pos += 4;
     return v;
   }
   uint32(): number {
+    if (this.cut()) return 0;
     const v = this.view.getUint32(this.pos, true);
     this.pos += 4;
     return v;
@@ -213,7 +221,7 @@ const FIELD_STRING = 1;
 const FIELD_DOUBLE = 2;
 const FIELD_COLOR = 3;
 
-export function readRiv(bytes: Uint8Array, opts?: { tolerant?: boolean }): RivDump & { error?: string } {
+export function readRiv(bytes: Uint8Array, opts?: { tolerant?: boolean }): RivDump & { error?: string; strayZeros: number } {
   const r = new BinaryReader(bytes);
   const magic = new TextDecoder().decode(r.bytes_(4));
   if (magic !== "RIVE") throw new Error("Not a RIVE file");
@@ -245,13 +253,19 @@ export function readRiv(bytes: Uint8Array, opts?: { tolerant?: boolean }): RivDu
     name: propInfo(k)?.name ?? `prop#${k}`,
   }));
 
+  if (r.pos > bytes.length) throw new Error("The file ends inside its header: it is cut short");
+
   // オブジェクトストリーム
   const objects: RivObject[] = [];
   let index = 0;
   let error: string | undefined;
+  let strayZeros = 0;
   objectLoop: while (!r.eof) {
     const typeKey = r.varuint();
-    if (typeKey === 0) continue; // 念のため
+    if (typeKey === 0) {
+      strayZeros++;
+      continue;
+    }
     const obj: RivObject = {
       index: index++,
       typeKey,
@@ -310,9 +324,14 @@ export function readRiv(bytes: Uint8Array, opts?: { tolerant?: boolean }): RivDu
       if (info) obj.properties[info.name] = value;
       else obj.unknownProps.push({ key: propKey, value });
     }
+    // どのオブジェクトも終端の 0 で終わる。終端がファイルの外にあれば、途中で切れたファイル
+    if (r.pos > bytes.length) {
+      error = `The file ends inside object #${obj.index} ${obj.typeName}: it is cut short`;
+      if (!opts?.tolerant) throw new Error(error);
+    }
     objects.push(obj);
   }
-  return { major, minor, fileId, toc, objects, error };
+  return { major, minor, fileId, toc, objects, error, strayZeros };
 }
 
 // ---- 無損失ライトバック（roundtrip / 編集用） -----------------------------

@@ -78,7 +78,7 @@ export function badgeSvg(pass) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + vw}" height="20" role="img" aria-label="${label}: ${value}"><rect width="${lw}" height="20" fill="#24292e"/><rect x="${lw}" width="${vw}" height="20" fill="${color}"/><text x="${lw / 2}" y="14" fill="#fff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">${label}</text><text x="${lw + vw / 2}" y="14" fill="#fff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">${value}</text></svg>\n`;
 }
 
-export function commentMarkdown(results, sum) {
+export function commentMarkdown(results, sum, artifactName = env.INPUT_ARTIFACT_NAME || "rive-verify-report") {
   const lines = [
     "<!-- rive-mcp-verify -->",
     `## ${sum.pass ? "✅" : "❌"} Verified Rive — riv_verify`,
@@ -92,16 +92,29 @@ export function commentMarkdown(results, sum) {
     const rep = r.report;
     lines.push(`| \`${r.file}\` | ${rep?.pass ? "✅ PASS" : "❌ FAIL"} | ${rep?.dynamic.observedStates.length ?? "-"} | ${rep?.summary.errors ?? "-"} | ${rep?.summary.warnings ?? "-"} | ${rep?.dynamic.status ?? "-"} |`);
   }
-  const findings = results.flatMap((r) =>
-    (r.report?.findings ?? []).filter((f) => f.severity !== "info").map((f) => `- \`${r.file}\` **${f.severity}** \`${f.rule}\`: ${f.message}`));
+  const failed = results.filter((r) => !r.report).map((r) => `- \`${r.file}\` **error** ${r.runError ?? "riv_verify returned no report"}`);
+  const found = results.flatMap((r) => (r.report?.findings ?? []).filter((f) => f.severity !== "info").map((f) => ({ ...f, file: r.file })));
+  const listed = (severity) => found.filter((f) => f.severity === severity).map((f) => `- \`${f.file}\` **${severity}** \`${f.rule}\`: ${f.message}`);
+  // 先に直すべきものを上に。長いコメントで error が埋もれないようにする
+  const findings = [...failed, ...listed("error"), ...listed("warning")];
   if (findings.length) lines.push("", "### Findings", "", ...findings.slice(0, 50));
+  if (findings.length > 50) lines.push("", `${findings.length - 50} more in the report.`);
   const contractErrors = results.filter((r) => r.contractError).map((r) => `- \`${r.file}\` contract check did not run: ${r.contractError}`);
   if (contractErrors.length) lines.push("", "### Contract check errors", "", ...contractErrors);
   const contractChanges = results.flatMap((r) =>
     (r.contractDiff?.changes ?? []).map((c) => `- \`${r.file}\` ${c.breaking ? "**BREAKING**" : "ok"} \`${c.kind}\`: ${c.message}`));
   if (contractChanges.length) lines.push("", "### Contract changes (riv_contract)", "", ...contractChanges.slice(0, 50));
-  lines.push("", "Full HTML/JSON reports, representative frames and the badge are in the `rive-verify-report` artifact of this run.");
+  lines.push("", `Full HTML/JSON reports, representative frames and the badge are in the \`${artifactName}\` artifact of this run.`);
   return lines.join("\n") + "\n";
+}
+
+/** レポートが出なかったとき、コメントに載せる 1 行。スタックトレースや npm の警告は落とす */
+export function failureReason(stderr, error) {
+  const lines = String(stderr ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const fatal = lines.find((l) => l.startsWith("[rive-mcp] fatal:"));
+  const reason = fatal?.replace("[rive-mcp] fatal:", "").replace(/^\s*Error:\s*/, "").trim()
+    || lines.find((l) => /error/i.test(l))?.replace(/^Error:\s*/, "") || error?.message || lines.at(-1) || "riv_verify returned no report";
+  return reason.slice(0, 300);
 }
 
 async function upsertComment(body) {
@@ -152,6 +165,7 @@ async function main() {
     const run = spawnSync(cmd[0], cmd.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     let report = null;
     try { report = JSON.parse(run.stdout); } catch { console.log(run.stdout ?? ""); console.error(run.stderr || run.error?.message || "riv_verify returned no report"); }
+    const runError = report ? null : failureReason(run.stderr, run.error);
     let contractDiff = null;
     let contractError = null;
     const baselineDir = env.INPUT_CONTRACT_BASELINES;
@@ -170,7 +184,7 @@ async function main() {
         if (contractDiff?.breaking) console.log(`BREAKING contract changes in ${file}`);
       }
     }
-    results.push({ file, report, exitCode: run.status, contractDiff, contractError });
+    results.push({ file, report, runError, exitCode: run.status, contractDiff, contractError });
     console.log(`${report?.pass && !contractDiff?.breaking && !contractError ? "PASS" : "FAIL"} ${file}`);
   }
 
