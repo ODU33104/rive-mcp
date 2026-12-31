@@ -51,6 +51,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Fixed
 
+- **`riv_create` accepted some broken scenes without a word.** An unknown
+  shape type was drawn as a triangle, and an invalid colour or a non-numeric
+  size was written into the file. These are errors now, with the path of the
+  value. Repeated ids, states that can never be reached, keyframes after the
+  end of the animation, and shapes with no fill and no stroke give a warning.
 - `riv_edit` with `op: "setKeyframes"`:
   - `mode: "add"` appended keyframes after the last one. A keyframe in the
     middle of a track had no effect, or broke the motion around it. Keyframes

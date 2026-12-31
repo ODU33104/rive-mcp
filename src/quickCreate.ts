@@ -15,13 +15,15 @@ import { assertSceneLimits } from "./sceneLimits.js";
 import { CUSTOM_ID_RE, CUSTOM_ID_MAX, assertPortableScene, assertRegistrable, loadCustomTemplate, registerCustomTemplate } from "./customTemplates.js";
 export { assertSceneLimits };
 
+// 一覧は template の 1 か所だけに載せる（3 回載せると道具の定義が約 1,000 トークン増える）
+const builtInId=z.string().refine((id):id is TemplateId=>(templateIds as readonly string[]).includes(id),{error:"unknown template ID (see the list in template)"});
 export const quickCreateSchema=customizationSchema.extend({
   template:z.union([z.enum(templateIds),z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX)]).optional().describe("Template ID or custom my-* ID (not with scene)"),
   scene:z.object({}).passthrough().optional().describe("Scene spec as in riv_create (not with template)"),
-  compose:z.array(customizationSchema.extend({template:z.enum(templateIds),name:z.string().min(1).max(64).optional()}).strict()).min(2).max(4).optional().describe("2-4 templates as separate artboards (not with template/scene)"),
+  compose:z.array(customizationSchema.extend({template:builtInId,name:z.string().min(1).max(64).optional()}).strict()).min(2).max(4).optional().describe("2-4 templates as separate artboards (not with template/scene)"),
   register:z.object({id:z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX),label:z.string().min(1).max(80).optional(),overwrite:z.boolean().default(false)}).strict().optional().describe("With scene: save as custom my-* template after validation"),
   outPath:z.string().min(1).optional(),
-  batch:z.array(z.enum(templateIds)).min(1).max(16).optional().describe("Build several templates into outDir; returns contact sheet"),
+  batch:z.array(builtInId).min(1).max(16).optional().describe("Build several template IDs into outDir; returns contact sheet"),
   outDir:z.string().min(1).optional().describe("With batch: output folder"),
   overwrite:z.boolean().default(false),
   previewOnly:z.boolean().default(false),
