@@ -14,7 +14,7 @@ Todo lo que se mueve allí es un archivo `.riv` hecho con rive-mcp. Puedes abrir
 
 ## Empieza a crear con v0.15
 
-Elige entre 61 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
+Elige entre 70 plantillas vectoriales editables, ajusta color, tema, velocidad y tamaño, prueba entradas de estado y descarga un .riv validado. Studio local no necesita cliente MCP. Los comandos usan el paquete publicado en npm.
 
 ```bash
 npx playwright-core install chromium
