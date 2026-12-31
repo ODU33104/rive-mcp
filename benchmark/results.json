@@ -1,0 +1,2015 @@
+{
+ "versions": {
+  "rive-mcp": "0.17.1",
+  "@rive-app/canvas": "2.61.0",
+  "official Rive CLI": "rive 1.16.0"
+ },
+ "summary": {
+  "received": {
+   "webRuntime": {
+    "healthyAccepted": "19/19",
+    "problemsReported": "25/50"
+   },
+   "officialCli": "unsupported",
+   "riveMcp": {
+    "healthyAccepted": "19/19",
+    "problemsReported": "50/50"
+   }
+  },
+  "unseen": {
+   "webRuntime": {
+    "healthyAccepted": "0/0",
+    "problemsReported": "7/27"
+   },
+   "officialCli": "unsupported",
+   "riveMcp": {
+    "healthyAccepted": "0/0",
+    "problemsReported": "27/27"
+   }
+  },
+  "authoring": {
+   "officialCli": {
+    "healthyAccepted": "2/2",
+    "problemsReported": "9/12"
+   },
+   "riveMcp": {
+    "healthyAccepted": "2/2",
+    "problemsReported": "12/12"
+   }
+  },
+  "contract": {
+   "riveMcp": {
+    "healthyAccepted": "4/4",
+    "problemsReported": "7/7"
+   }
+  },
+  "scope": {
+   "riveMcp": {
+    "healthyAccepted": "3/3",
+    "problemsReported": "3/3"
+   }
+  }
+ },
+ "tracks": {
+  "received": [
+   {
+    "id": "docs/media/ui-prototype-demo.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/docs/media/ui-prototype-demo.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "samples/cosmic-journey/cosmic.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/cosmic-journey/cosmic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/launch-success/launch.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/launch-success/launch.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/night-delivery/delivery.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/night-delivery/delivery.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/showcase-orbit/orbit.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/showcase-orbit/orbit.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/showcase-titlecard/titlecard.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/showcase-titlecard/titlecard.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/showcase.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/showcase.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/vehicles.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/vehicles.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/weather-widget/weather.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/weather-widget/weather.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/ref/constrained.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/constrained.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/ref/electrified_button_nested_text.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/electrified_button_nested_text.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/ref/hello_world_text.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/hello_world_text.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/ref/multitouch.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/multitouch.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "samples/ref/rating.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/rating.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/ref/runtime_nested_inputs.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/runtime_nested_inputs.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "samples/ref/switch_event_example.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/switch_event_example.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "samples/ref/two_bone_ik.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/two_bone_ik.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "samples/ref/url_event_button.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/url_event_button.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "samples/ref/wasm_nested_inputs.riv",
+    "what": "healthy",
+    "expect": "accepted",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/samples/ref/wasm_nested_inputs.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/truncated",
+    "what": "the last third of the file is missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-truncated.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/bad-magic",
+    "what": "the first byte of the header is wrong",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-bad-magic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Not a .riv file (missing RIVE fingerprint): /benchmark/out/runtime_nested_inputs-bad-magic.riv. This is not a Rive binary; export a .riv from the Rive editor or generate one with riv_create."
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/future-major",
+    "what": "the header says major version 99",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-future-major.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/zeroed-bytes",
+    "what": "16 bytes in the middle are zero",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-zeroed-bytes.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; error lint:stray-bytes; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/lost-key-target",
+    "what": "an animation moves an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-lost-key-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/lost-state",
+    "what": "a transition leads to a state that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-lost-state.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error broken-transition-target; error runtime-error; error unreachable-state; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/lost-animation",
+    "what": "a state plays an animation that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-lost-animation.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/lost-input",
+    "what": "a transition condition reads an input that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-lost-input.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/parent-loop",
+    "what": "two objects are each other's parent",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-parent-loop.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "runtime_nested_inputs/nan-position",
+    "what": "the x of a shape is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/runtime_nested_inputs-nan-position.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "switch_event_example/truncated",
+    "what": "the last third of the file is missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-truncated.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "switch_event_example/bad-magic",
+    "what": "the first byte of the header is wrong",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-bad-magic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Not a .riv file (missing RIVE fingerprint): /benchmark/out/switch_event_example-bad-magic.riv. This is not a Rive binary; export a .riv from the Rive editor or generate one with riv_create."
+    }
+   },
+   {
+    "id": "switch_event_example/future-major",
+    "what": "the header says major version 99",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-future-major.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error runtime-error"
+    }
+   },
+   {
+    "id": "switch_event_example/zeroed-bytes",
+    "what": "16 bytes in the middle are zero",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-zeroed-bytes.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; error lint:parse-error; error lint:stray-bytes; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "switch_event_example/lost-key-target",
+    "what": "an animation moves an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-lost-key-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "switch_event_example/lost-state",
+    "what": "a transition leads to a state that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-lost-state.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error broken-transition-target; error runtime-error"
+    }
+   },
+   {
+    "id": "switch_event_example/lost-animation",
+    "what": "a state plays an animation that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-lost-animation.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "switch_event_example/lost-input",
+    "what": "a transition condition reads an input that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-lost-input.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "switch_event_example/parent-loop",
+    "what": "two objects are each other's parent",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "the page stopped answering"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-parent-loop.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:invalid-parent-order; error runtime-error"
+    }
+   },
+   {
+    "id": "switch_event_example/nan-position",
+    "what": "the x of a shape is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/switch_event_example-nan-position.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value"
+    }
+   },
+   {
+    "id": "rating/truncated",
+    "what": "the last third of the file is missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-truncated.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "rating/bad-magic",
+    "what": "the first byte of the header is wrong",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-bad-magic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Not a .riv file (missing RIVE fingerprint): /benchmark/out/rating-bad-magic.riv. This is not a Rive binary; export a .riv from the Rive editor or generate one with riv_create."
+    }
+   },
+   {
+    "id": "rating/future-major",
+    "what": "the header says major version 99",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-future-major.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/zeroed-bytes",
+    "what": "16 bytes in the middle are zero",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-zeroed-bytes.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:stray-bytes; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/lost-key-target",
+    "what": "an animation moves an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-lost-key-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/lost-state",
+    "what": "a transition leads to a state that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-lost-state.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error broken-transition-target; error runtime-error; error unreachable-state; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/lost-animation",
+    "what": "a state plays an animation that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-lost-animation.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/lost-input",
+    "what": "a transition condition reads an input that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-lost-input.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/parent-loop",
+    "what": "two objects are each other's parent",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "the page stopped answering"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-parent-loop.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "rating/nan-position",
+    "what": "the x of a shape is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/rating-nan-position.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/truncated",
+    "what": "the last third of the file is missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-truncated.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/bad-magic",
+    "what": "the first byte of the header is wrong",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-bad-magic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Not a .riv file (missing RIVE fingerprint): /benchmark/out/electrified_button_nested_text-bad-magic.riv. This is not a Rive binary; export a .riv from the Rive editor or generate one with riv_create."
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/future-major",
+    "what": "the header says major version 99",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-future-major.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/zeroed-bytes",
+    "what": "16 bytes in the middle are zero",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-zeroed-bytes.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:stray-bytes; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/lost-key-target",
+    "what": "an animation moves an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-lost-key-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/lost-state",
+    "what": "a transition leads to a state that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-lost-state.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error broken-transition-target; error runtime-error; error unreachable-state; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/lost-animation",
+    "what": "a state plays an animation that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-lost-animation.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/lost-input",
+    "what": "a transition condition reads an input that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-lost-input.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/parent-loop",
+    "what": "two objects are each other's parent",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "the page stopped answering"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-parent-loop.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "electrified_button_nested_text/nan-position",
+    "what": "the x of a shape is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/electrified_button_nested_text-nan-position.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/truncated",
+    "what": "the last third of the file is missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-truncated.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; error lint:parse-error; error parse-error; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/bad-magic",
+    "what": "the first byte of the header is wrong",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-bad-magic.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Not a .riv file (missing RIVE fingerprint): /benchmark/out/vehicles-bad-magic.riv. This is not a Rive binary; export a .riv from the Rive editor or generate one with riv_create."
+    }
+   },
+   {
+    "id": "vehicles/future-major",
+    "what": "the header says major version 99",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-future-major.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/zeroed-bytes",
+    "what": "16 bytes in the middle are zero",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-zeroed-bytes.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:stray-bytes; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/lost-key-target",
+    "what": "an animation moves an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-lost-key-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/lost-state",
+    "what": "a transition leads to a state that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-lost-state.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error broken-transition-target; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/lost-animation",
+    "what": "a state plays an animation that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-lost-animation.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/lost-input",
+    "what": "a transition condition reads an input that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-lost-input.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/parent-loop",
+    "what": "two objects are each other's parent",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "the page stopped answering"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-parent-loop.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "vehicles/nan-position",
+    "what": "the x of a shape is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/vehicles-nan-position.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   }
+  ],
+  "unseen": [
+   {
+    "id": "two_bone_ik/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/two_bone_ik-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "two_bone_ik/infinite-scale",
+    "what": "the horizontal scale of an object is infinite",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/two_bone_ik-infinite-scale.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "two_bone_ik/nan-key",
+    "what": "a key of an animation is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/two_bone_ik-nan-key.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "two_bone_ik/lost-constraint-target",
+    "what": "a constraint follows an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/two_bone_ik-lost-constraint-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "constrained/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/constrained-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "constrained/nan-key",
+    "what": "a key of an animation is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/constrained-nan-key.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "constrained/lost-constraint-target",
+    "what": "a constraint follows an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/constrained-lost-constraint-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dynamic-skipped; warning no-state-machine"
+    }
+   },
+   {
+    "id": "url_event_button/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/url_event_button-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; error runtime-error; error unreachable-state; warning dead-end-state"
+    }
+   },
+   {
+    "id": "url_event_button/infinite-scale",
+    "what": "the horizontal scale of an object is infinite",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/url_event_button-infinite-scale.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value"
+    }
+   },
+   {
+    "id": "url_event_button/nan-key",
+    "what": "a key of an animation is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/url_event_button-nan-key.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value"
+    }
+   },
+   {
+    "id": "url_event_button/lost-listener-target",
+    "what": "a listener listens on an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/url_event_button-lost-listener-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "url_event_button/lost-easing",
+    "what": "a key uses an easing curve that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/url_event_button-lost-easing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "multitouch/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/multitouch-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; error runtime-error"
+    }
+   },
+   {
+    "id": "multitouch/lost-artboard",
+    "what": "a nested artboard shows an artboard that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/multitouch-lost-artboard.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "multitouch/lost-listener-target",
+    "what": "a listener listens on an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/multitouch-lost-listener-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference"
+    }
+   },
+   {
+    "id": "wasm_nested_inputs/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/wasm_nested_inputs-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; error runtime-error; warning dead-end-state"
+    }
+   },
+   {
+    "id": "wasm_nested_inputs/lost-artboard",
+    "what": "a nested artboard shows an artboard that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/wasm_nested_inputs-lost-artboard.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "wasm_nested_inputs/lost-listener-target",
+    "what": "a listener listens on an object that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/wasm_nested_inputs-lost-listener-target.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "hello_world_text/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/hello_world_text-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; error runtime-error"
+    }
+   },
+   {
+    "id": "hello_world_text/nan-key",
+    "what": "a key of an animation is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/hello_world_text-nan-key.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "hello_world_text/lost-easing",
+    "what": "a key uses an easing curve that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/hello_world_text-lost-easing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "hello_world_text/lost-style",
+    "what": "a piece of text uses a style that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/hello_world_text-lost-style.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "launch/tail-missing",
+    "what": "the last 40 bytes are missing",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "reported",
+     "output": "The file failed to load"
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/launch-tail-missing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:parse-error; error parse-error; error runtime-error"
+    }
+   },
+   {
+    "id": "launch/infinite-scale",
+    "what": "the horizontal scale of an object is infinite",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/launch-infinite-scale.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "launch/nan-key",
+    "what": "a key of an animation is NaN",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/launch-nan-key.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:non-finite-value; warning dead-end-state"
+    }
+   },
+   {
+    "id": "launch/lost-easing",
+    "what": "a key uses an easing curve that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/launch-lost-easing.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   },
+   {
+    "id": "launch/lost-style",
+    "what": "a piece of text uses a style that does not exist",
+    "expect": "reported",
+    "webRuntime": {
+     "verdict": "accepted",
+     "output": ""
+    },
+    "officialCli": {
+     "verdict": "unsupported",
+     "output": "/benchmark/out/launch-lost-style.riv is a built .riv; rive previews projects, not .riv files\r\n\r\n  rive <project-dir>  preview the project that built it"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "error lint:broken-reference; warning dead-end-state"
+    }
+   }
+  ],
+  "authoring": [
+   {
+    "id": "healthy",
+    "what": "No mistake",
+    "expect": "accepted",
+    "officialCli": {
+     "verdict": "accepted",
+     "output": "[01:18:44.145] rive  verified (0 bytes, 22ms, 0 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "healthy-second-shape",
+    "what": "No mistake; one more shape",
+    "expect": "accepted",
+    "officialCli": {
+     "verdict": "accepted",
+     "output": "[01:18:44.495] rive  verified (0 bytes, 27ms, 0 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "misspelled-property",
+    "what": "`width` is written `widht`",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:44.758] error   scene.rml:7:1  [rml] Rectangle has no property \"widht\"; did you mean \"width\"?\r\n[01:18:44.760] rive  build failed (0 bytes, 23ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Warnings: shapes[0].widht is not a known key and was ignored. Did you mean 'width'?"
+    }
+   },
+   {
+    "id": "unknown-shape",
+    "what": "A shape type that does not exist",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:45.035] error   scene.rml:7:1  [rml] unknown element <Rectangel>; did you mean <Rectangle>?\r\n[01:18:45.038] rive  build failed (0 bytes, 24ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: shape 'box': type 'rectangel' is unknown (use rect, ellipse, triangle, polygon)"
+    }
+   },
+   {
+    "id": "bad-color",
+    "what": "A colour that is not a colour",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:45.245] error   scene.rml:9:1  [rml] SolidColor expects attribute colorValue to be ARGB hex: 8 digits like FF282828, or 6 for opaque, no # or 0x.\r\n[01:18:45.247] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Invalid color: #57A5GG (use #RGB/#RRGGBB/#AARRGGBB)"
+    }
+   },
+   {
+    "id": "bad-number",
+    "what": "Text where a number belongs",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:45.456] error   scene.rml:7:1  [rml] ParametricPath expects attribute height to be a float value.\r\n[01:18:45.458] rive  build failed (0 bytes, 10ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: shapes[0].height ('box') must be a number, got \"tall\""
+    }
+   },
+   {
+    "id": "duplicate-id",
+    "what": "Two shapes with the same id",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:45.722] error   scene.rml:12:1  [rml] duplicate id \"0:14\", first used on line 6; every authored id must be unique\r\n[01:18:45.725] rive  build failed (0 bytes, 21ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Warnings: id 'box' is used more than once — tracks, parents and listeners can only find one of them"
+    }
+   },
+   {
+    "id": "missing-animation-target",
+    "what": "An animation moves an object that does not exist",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:45.971] error   scene.rml:33:1  [rml] objectId=\"0:99\" matches no id in this file\r\n[01:18:45.973] rive  build failed (0 bytes, 25ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Track target 'bix' not found. Available: box"
+    }
+   },
+   {
+    "id": "missing-state-animation",
+    "what": "A state plays an animation that does not exist",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:46.241] error   scene.rml:25:1  [rml] animationId=\"0:99\" matches no id in this file\r\n[01:18:46.244] rive  build failed (0 bytes, 17ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: State 'spin' references unknown animation 'spinn'"
+    }
+   },
+   {
+    "id": "missing-transition-target",
+    "what": "A transition goes to a state that does not exist",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:46.491] error   scene.rml:21:1  [rml] stateToId=\"0:99\" matches no id in this file\r\n[01:18:46.493] rive  build failed (0 bytes, 23ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Transition target 'spinn' not found in layer"
+    }
+   },
+   {
+    "id": "missing-input",
+    "what": "A condition reads an input that does not exist",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "reported",
+     "output": "[01:18:46.744] error   scene.rml:22:1  [rml] inputId=\"0:99\" matches no id in this file\r\n[01:18:46.747] rive  build failed (0 bytes, 17ms, 1 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Error: Condition input 'activ' not found"
+    }
+   },
+   {
+    "id": "unreachable-state",
+    "what": "No transition leads to a state",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "accepted",
+     "output": "[01:18:47.016] rive  verified (0 bytes, 27ms, 0 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Warnings: state machine 'State': state 'spin' can never be reached — no transition leads to it from entry"
+    }
+   },
+   {
+    "id": "key-after-end",
+    "what": "The last keyframe is after the end of the animation",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "accepted",
+     "output": "[01:18:47.311] rive  verified (0 bytes, 12ms, 0 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Warnings: animation 'spin': box.rotation has a keyframe at frame 600, after the end (duration 60)"
+    }
+   },
+   {
+    "id": "no-paint",
+    "what": "A shape with no fill and no stroke, so nothing is drawn",
+    "expect": "reported",
+    "officialCli": {
+     "verdict": "accepted",
+     "output": "[01:18:47.605] rive  verified (0 bytes, 22ms, 0 errors, 0 warnings)"
+    },
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Warnings: shape 'box' has no fill and no stroke, so nothing is drawn"
+    }
+   }
+  ],
+  "contract": [
+   {
+    "id": "rename-trigger",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Input \"Main Artboard/Main State Machine.Click\" was removed; Input \"Main Artboard/Main State Machine.Click2\" was added"
+    }
+   },
+   {
+    "id": "rename-bool",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Input \"Main Artboard/Main State Machine.Hover\" was removed; Input \"Main Artboard/Main State Machine.Hover2\" was added"
+    }
+   },
+   {
+    "id": "rename-number",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Input \"New Artboard/State Machine 1.rating\" was removed; Input \"New Artboard/State Machine 1.rating2\" was added"
+    }
+   },
+   {
+    "id": "bool-becomes-trigger",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Input \"Main Artboard/Main State Machine.Hover\" changed type bool -> trigger"
+    }
+   },
+   {
+    "id": "rename-state-machine",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "State machine \"Main Artboard/Main State Machine\" was removed; State machine \"Main Artboard/Main State Machine2\" was added"
+    }
+   },
+   {
+    "id": "rename-artboard",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Artboard \"Main Artboard\" was removed; Artboard \"Main Artboard2\" was added"
+    }
+   },
+   {
+    "id": "rename-event",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "Event \"New Artboard.Star\" was removed; Event \"New Artboard.Star2\" was added"
+    }
+   },
+   {
+    "id": "recolor",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "move-shape",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "rename-shape",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   },
+   {
+    "id": "retime-key",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": ""
+    }
+   }
+  ],
+  "scope": [
+   {
+    "id": "key-in-happy",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "Scope kept: 122 frames outside the scope are pixel-identical."
+    }
+   },
+   {
+    "id": "badge-in-region",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "Scope kept: 183 frames outside the scope are pixel-identical."
+    }
+   },
+   {
+    "id": "key-late-in-happy",
+    "expect": "accepted",
+    "riveMcp": {
+     "verdict": "accepted",
+     "output": "Scope kept: 122 frames outside the scope are pixel-identical."
+    }
+   },
+   {
+    "id": "key-in-sad",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "WARNING: the drawing changed outside the scope (59 of 122 frames)."
+    }
+   },
+   {
+    "id": "badge-moves-in-every-animation",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "WARNING: the drawing changed outside the scope (122 of 122 frames)."
+    }
+   },
+   {
+    "id": "badge-leaves-region",
+    "expect": "reported",
+    "riveMcp": {
+     "verdict": "reported",
+     "output": "WARNING: the drawing changed outside the scope (183 of 183 frames)."
+    }
+   }
+  ]
+ }
+}
