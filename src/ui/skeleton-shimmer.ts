@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
-import { look, surface, panel } from "./kit.js";
+import { alpha, look, panel } from "./kit.js";
 import { type Curve, periodic, map, bakeTrack, durationFrames } from "../motion.js";
 
 // A slanted light band sweeps across the card (clipped to the card), pauses, and repeats. The band's x is a quintic
@@ -23,7 +23,7 @@ const bump = (t: number, c: number, w: number) => { const u = (t - (c - w / 2)) 
 
 export const build: UiBuilder = (ctx) => {
   const { scene, palette, speed, theme } = ctx;
-  const k = look(palette, theme), s = surface(k, theme);
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const g = scene.groups!, sh = scene.shapes!;
   g.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.3, scaleY: 1.3 });
@@ -37,12 +37,12 @@ export const build: UiBuilder = (ctx) => {
   const curves: Curve[] = [];
   const tracks = [] as ReturnType<typeof bakeTrack>[];
   for (const [i, [name, x, y, w, h, r]] of slots.entries()) {
-    sh.push({ id: name, parent: "stage", type: "rect", x, y, width: w, height: h, cornerRadius: r, fill: { color: s.line } });
+    sh.push({ id: name, parent: "stage", type: "rect", x, y, width: w, height: h, cornerRadius: r, fill: { color: alpha(k.main, theme === "dark" ? 0.42 : 0.26) } });
     sh.push({ id: name + "Glow", parent: "stage", type: "rect", x, y, width: w, height: h, cornerRadius: r, opacity: 0,
-      fill: { gradient: { type: "linear", start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: k.hi, position: 0 }, { color: k.main, position: 1 }] } } });
+      fill: { gradient: { type: "linear", start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: k.sky, position: 0 }, { color: k.hi, position: 0.5 }, { color: k.pink, position: 1 }] } } });
     // row brightens as the band passes its centre, each row 0.05s later than the last
     const c = crossAt(x) + 0.05 * i;
-    const op = periodic(T, (ph) => 0.5 * bump(ph * T, c, 0.4));
+    const op = periodic(T, (ph) => 0.9 * bump(ph * T, c, 0.46));
     curves.push(op);
     tracks.push(bakeTrack(name + "Glow", "opacity", op, o));
   }
@@ -51,7 +51,7 @@ export const build: UiBuilder = (ctx) => {
     // One soft band: transparent -> faint white -> transparent, so no edge is visible while it travels.
     { id: "band-core", parent: "band-tilt", type: "rect", x: 0, y: 0, width: 72, height: 220, opacity: 0,
       fill: { gradient: { type: "linear", start: { x: -36, y: 0 }, end: { x: 36, y: 0 }, stops: [
-        { color: "#00FFFFFF", position: 0 }, { color: theme === "dark" ? "#30FFFFFF" : "#B0FFFFFF", position: 0.5 }, { color: "#00FFFFFF", position: 1 }] } } },
+        { color: "#00FFFFFF", position: 0 }, { color: theme === "dark" ? "#66FFFFFF" : "#C8FFFFFF", position: 0.5 }, { color: "#00FFFFFF", position: 1 }] } } },
   );
   const x = periodic(T, (ph) => bandX(ph * T));
   const vis = periodic(T, (ph) => { const t = ph * T; return t < SWEEP ? sm(t / 0.06) * (1 - sm((t - (SWEEP - 0.06)) / 0.06)) : 0; });
