@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RiveHost } from "../dist/riveHost.js";
@@ -10,11 +10,12 @@ import { doctor } from "../dist/doctor.js";
 import { createRiv } from "../dist/rivWriter.js";
 import { readRiv } from "../dist/rivBinary.js";
 const host=new RiveHost(PAGE_SCRIPT);
-const dir=mkdtempSync(join(tmpdir(),"rive-first-"));
+// Windows の短い名前や macOS の /var リンクを解いた実体のパスで比べる
+const dir=mkdtempSync(join(realpathSync.native(tmpdir()),"rive-first-"));
 process.env.RIVE_MCP_ROOTS=dir; // output goes to a temp folder, which the path guard refuses by default
 try {
-  assert.equal(templateIds.length,61);
-  assert.equal(new Set(templateIds).size,61);
+  assert.ok(templateIds.length>=61,"a built-in template disappeared");
+  assert.equal(new Set(templateIds).size,templateIds.length);
   const configs=[{}, {theme:"light"}, {color:"#6A5ACD"}, {speed:.25}, {speed:3}, {scale:.5}, {scale:2}, {width:64,height:64}, {width:2048,height:2048}, {color:"#F97316",theme:"light",speed:3,scale:.5,width:320,height:160}];
   const selected=process.env.RIVE_TEST_MATRIX==="smoke"?[configs[0],configs[3],configs[9]]:configs;
   // RIVE_TEST_SHARD="1/4" runs every 4th case (template x options) so the matrix can be split across processes; the checks after the matrix run in shard 1 only.

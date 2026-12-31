@@ -145,7 +145,7 @@ try {
     const withRoles = scene.elements.map((e) => ({ ...e, role: e.roleHint ?? "panel" }));
     const built = buildPrototypeScene({
       elements: withRoles,
-      source: { width: scene.width, height: scene.height },
+      source: { width: scene.width, height: scene.height, kind: "svg" },
       interactions: true,
       motion: { entranceMs: 800, ambient: true },
       fonts: scene.fonts,

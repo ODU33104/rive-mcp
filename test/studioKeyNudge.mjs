@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { testBrowser } from "./browserPath.mjs";
 import { startStudio, stopStudio } from "../dist/studio.js";
 import { createRiv } from "../dist/rivWriter.js";
 
@@ -13,7 +14,7 @@ const scene = {
   animations: [{ name: "move", duration: 60, loop: "loop", tracks: [{ target: "orb", property: "x", keyframes: [
     { frame: 0, value: 50 }, { frame: 20, value: 100 }, { frame: 60, value: 150 }] }] }],
 };
-const exe = process.env.RIVE_MCP_CHROME || undefined;
+const exe = testBrowser();
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
 const errors = [];
 async function open(opts) {

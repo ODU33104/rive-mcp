@@ -39,7 +39,8 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes
+        # 説明文つきの Release を先に作ってあるときは、それを残す
+        run: gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes
       # mcp-publisher は版を固定する（最新リリースに配布ファイルが無い日があり、失敗しても緑に見える）
       # MCP Registry（io.github.ODU33104/rive-mcp）。npm 公開が済んだ後なので、失敗しても公開は取り消さない
       # npm のレジストリに新版が見えるまで数分かかることがあるので、見えるまで待つ

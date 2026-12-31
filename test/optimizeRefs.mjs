@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { availableParallelism } from "node:os";
 import { chromium } from "playwright-core";
+import { testBrowser } from "./browserPath.mjs";
 import { templateIds } from "../dist/templates.js";
 import { readRiv, writeRawRiv } from "../dist/rivBinary.js";
 import { lintRiv } from "../dist/rivLint.js";
@@ -49,7 +50,7 @@ for (const bad of [9999, 0]) {
 }
 
 // 公式の高レベルランタイムで、状態機械を指定して読み込めること
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: testBrowser() });
 try {
   const context = await browser.newContext();
   const page = await context.newPage();

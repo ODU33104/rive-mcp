@@ -291,7 +291,6 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
     const abName = (objects[abStart].properties.name as string) ?? `artboard#${i}`;
     const locals = localPositions(objects, abStart, abEnd);
     const localSize = locals.length;
-    const localOf = new Map(locals.map((pos, id) => [pos, id]));
     eachLocalRef(objects, abStart, abEnd, (owner, raw, ref) => {
       const o = objects[owner];
       const v = raw.value as number;
@@ -305,9 +304,37 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
             : null;
       if (message) findings.push({ severity: "error", rule: v < 0 || !target ? "broken-reference" : "wrong-reference-type", message, objectIndex: o.index });
     });
+    // 親が後ろに並ぶのは正常（公式エディタの書き出しがそう並べる）。壊れているのは親をたどって輪になるときだけで、
+    // 公式ランタイムは輪に入ったオブジェクトを捨てるため、描かれなくなる
+    const settled = new Set<number>([0]);
+    for (let i = 1; i < localSize; i++) {
+      const path = new Set<number>();
+      let at = i;
+      while (!settled.has(at) && !path.has(at)) {
+        path.add(at);
+        const p = objects[locals[at]].properties.parentId;
+        if (typeof p !== "number" || p < 0 || p >= localSize) break;
+        at = p;
+      }
+      if (path.has(at) && !settled.has(at) && objects[locals[at]].properties.parentId !== undefined) {
+        const next = objects[locals[at]].properties.parentId as number;
+        if (path.has(next)) {
+          const o = objects[locals[at]];
+          findings.push({
+            severity: "error",
+            rule: "invalid-parent-order",
+            message:
+              next === at
+                ? `${abName}: ${o.typeName}#${o.index} の parentId が自分自身を指しています（自己参照）`
+                : `${abName}: ${o.typeName}#${o.index} の parentId をたどると自分に戻ります（親子の循環）`,
+            objectIndex: o.index,
+          });
+        }
+      }
+      for (const n of path) settled.add(n);
+    }
     for (let gi = abStart; gi < abEnd; gi++) {
       const o = objects[gi];
-      const ownLocalIndex = localOf.get(gi) ?? localSize;
       for (const propName of LOCAL_REF_PROPS) {
         const v = o.properties[propName];
         if (typeof v !== "number") continue;
@@ -316,23 +343,6 @@ function lintReferences(objects: RivObject[], findings: LintFinding[]) {
             severity: "error",
             rule: "broken-reference",
             message: `${abName}: ${o.typeName}#${o.index} の ${propName}=${v} がアートボードのローカルindex範囲外です`,
-            objectIndex: o.index,
-          });
-        } else if (propName === "parentId" && v >= ownLocalIndex) {
-          // parentId は「自分より前に出現した（=既にimport済みの）オブジェクト」を指さなければならない
-          // （rive-runtimeのストリーミングimportは、参照先が先に存在することを前提にする）。
-          // v===ownLocalIndex は自分自身を親にする不正な自己参照、v>ownLocalIndexはまだ存在しない
-          // 前方参照。範囲内(v<localSize)でも構造的に壊れている——rive-mcp自身が2026-09-15に
-          // 出力バグで作ってしまった実例（DataBind系オブジェクトがローカルindexを消費しない仕様を
-          // 見落とし、後続オブジェクトのparentIdが1つズレた）があり、この壊れ方は公式ランタイムで
-          // 「何も描画されない」または「読み込みが無限ループでハングする」という重大な症状を引き起こす
-          findings.push({
-            severity: "error",
-            rule: "invalid-parent-order",
-            message:
-              v === ownLocalIndex
-                ? `${abName}: ${o.typeName}#${o.index} の parentId が自分自身を指しています（自己参照）`
-                : `${abName}: ${o.typeName}#${o.index} の parentId=${v} がまだ出現していないオブジェクト（前方参照）を指しています`,
             objectIndex: o.index,
           });
         }

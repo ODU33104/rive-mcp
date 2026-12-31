@@ -10,7 +10,7 @@
   },
   "riveRuntime": {
     "package": "@rive-app/canvas-advanced",
-    "version": "2.38.5"
+    "version": "2.61.0"
   },
   "fixtures": [
     {
