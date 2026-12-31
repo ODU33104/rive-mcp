@@ -26,28 +26,28 @@ export const build: UiBuilder = (ctx) => {
   panel(scene, { id: "page", parent: "stage", width: 180, height: 160, cornerRadius: 22, look: k, theme });
   const page = { parent: "stage" };
   scene.shapes!.push(
-    rect("backline1", -34, -58, 80, 12, 6, { ...page, fill: { color: sf.line } }),
+    rect("backline1", -34, -67, 80, 12, 6, { ...page, fill: { color: sf.line } }),
     rect("page-card1", -40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
     rect("page-card2", 40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
     rect("backline2", 0, 20, 148, 10, 5, { ...page, fill: { color: sf.line } }),
-    rect("page-button", 0, 53, 92, 26, 13, { ...page, fill: vgrad(k.hi, k.lo, 26) }),
-    rect("backdrop", 0, 0, 180, 160, 22, { ...page, fill: { color: "#141826" }, opacity: 0 }),
+    rect("page-button", 0, 67, 92, 18, 9, { ...page, fill: vgrad(k.hi, k.lo, 18) }),
+    rect("backdrop", 0, 0, 180, 160, 22, { ...page, fill: { color: "#3A4366" }, opacity: 0 }),
   );
-  panel(scene, { id: "dialog-panel", parent: "dialog", width: 148, height: 124, cornerRadius: 22, look: k, theme });
+  panel(scene, { id: "dialog-panel", parent: "dialog", width: 124, height: 112, cornerRadius: 20, look: k, theme });
   scene.shapes!.push(
-    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: 0, y: -35, width: 36, height: 36, fill: vgrad(k.hi, k.lo, 36) },
+    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: 0, y: -32, width: 34, height: 34, fill: vgrad(k.hi, k.lo, 34) },
     {
-      type: "polygon" as const, id: "tick", parent: "dialog-text", x: 0, y: -35, closed: false,
+      type: "polygon" as const, id: "tick", parent: "dialog-text", x: 0, y: -32, closed: false,
       points: [{ x: -8, y: 0 }, { x: -2, y: 6 }, { x: 9, y: -6 }],
       stroke: { color: "#FFFFFF", thickness: 4.5, cap: "round" as const, join: "round" as const },
     },
-    rect("heading", 0, -5, 82, 11, 5.5, { parent: "dialog-text", fill: { color: sf.ink } }),
-    rect("line1", 0, 13, 108, 7, 3.5, { parent: "dialog-text", fill: { color: sf.line } }),
-    rect("cancel", -34, 40, 56, 24, 12, { parent: "dialog-buttons", fill: { color: sf.line } }),
-    rect("ok", 32, 40, 60, 24, 12, { parent: "dialog-buttons", fill: vgrad(k.hi, k.lo, 24) }),
+    rect("heading", 0, -4, 74, 11, 5.5, { parent: "dialog-text", fill: { color: sf.ink } }),
+    rect("line1", 0, 12, 92, 7, 3.5, { parent: "dialog-text", fill: { color: sf.line } }),
+    rect("cancel", -27, 36, 46, 22, 11, { parent: "dialog-buttons", fill: { color: sf.line } }),
+    rect("ok", 26, 36, 50, 22, 11, { parent: "dialog-buttons", fill: vgrad(k.hi, k.lo, 22) }),
   );
 
-  const BACKDROP = 0.45;
+  const BACKDROP = 0.2; // light enough that the screen behind stays readable
   // First in the list so galleries show the open dialog; the state machine never uses it.
   pose(scene, "preview", [["backdrop", "opacity", BACKDROP], ["dialog", "scaleX", 1], ["dialog", "scaleY", 1], ["dialog", "y", 0], ["dialog", "opacity", 1], ["dialog-text", "y", 0], ["dialog-text", "opacity", 1], ["dialog-buttons", "y", 0], ["dialog-buttons", "opacity", 1]]);
   pose(scene, "backdrop_on", [["backdrop", "opacity", BACKDROP]]);

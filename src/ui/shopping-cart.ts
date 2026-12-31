@@ -28,7 +28,7 @@ export const build: UiBuilder = (ctx) => {
     ({ id, parent: "cart", type: "polygon" as const, x, y, points, closed: false, stroke: { color, thickness, cap: "round" as const, join: "round" as const } });
 
   // --- shapes ---
-  scene.groups!.push({ id: "stage", parent: "root", x: -2, y: 28, scaleX: 1.6, scaleY: 1.6 });
+  scene.groups!.push({ id: "stage", parent: "root", x: -4, y: 10, scaleX: 1.5, scaleY: 1.5 });
   scene.shapes!.push({ id: "floor", parent: "stage", type: "ellipse", x: 8, y: 36, width: 104, height: 12, fill: soft(k.lo, 0.35, 52) });
   scene.groups!.push({ id: "cart", parent: "stage", x: 0, y: 0 }, { id: "parcel", parent: "stage", x: 0, y: Y0, opacity: 0 }, { id: "badge", parent: "stage", x: 46, y: -36, opacity: 0, scaleX: 0.4, scaleY: 0.4 });
   scene.shapes!.push(
@@ -89,7 +89,10 @@ export const build: UiBuilder = (ctx) => {
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
   const idle: TrackSpec[] = [hold("parcel", "y", Y0), hold("parcel", "opacity", 0), hold("parcel", "scaleX", 1), hold("parcel", "scaleY", 1), hold("cart", "y", 0), hold("cart", "rotation", 0), hold("badge", "scaleX", 0.4), hold("badge", "scaleY", 0.4), hold("badge", "opacity", 0)];
   const dur = durationFrames(curves, o);
+  // First in the list so galleries show the finished "added" picture; the state machine never uses it.
+  const preview: TrackSpec[] = [hold("parcel", "y", Y1 - 6), hold("parcel", "opacity", 1), hold("parcel", "scaleX", 1), hold("parcel", "scaleY", 1), hold("cart", "y", 0), hold("cart", "rotation", 0), hold("badge", "scaleX", 1), hold("badge", "scaleY", 1), hold("badge", "opacity", 1)];
   scene.animations!.push(
+    { name: "preview", fps: 60, duration: 1, loop: "oneShot", tracks: preview },
     { name: "add", fps: 60, duration: dur, loop: "oneShot", tracks },
     { name: "add2", fps: 60, duration: dur, loop: "oneShot", tracks },
     { name: "idle", fps: 60, duration: 1, loop: "oneShot", tracks: idle },
