@@ -78,7 +78,7 @@ export function badgeSvg(pass) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + vw}" height="20" role="img" aria-label="${label}: ${value}"><rect width="${lw}" height="20" fill="#24292e"/><rect x="${lw}" width="${vw}" height="20" fill="${color}"/><text x="${lw / 2}" y="14" fill="#fff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">${label}</text><text x="${lw + vw / 2}" y="14" fill="#fff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">${value}</text></svg>\n`;
 }
 
-export function commentMarkdown(results, sum) {
+export function commentMarkdown(results, sum, artifactName = env.INPUT_ARTIFACT_NAME || "rive-verify-report") {
   const lines = [
     "<!-- rive-mcp-verify -->",
     `## ${sum.pass ? "✅" : "❌"} Verified Rive — riv_verify`,
@@ -100,7 +100,7 @@ export function commentMarkdown(results, sum) {
   const contractChanges = results.flatMap((r) =>
     (r.contractDiff?.changes ?? []).map((c) => `- \`${r.file}\` ${c.breaking ? "**BREAKING**" : "ok"} \`${c.kind}\`: ${c.message}`));
   if (contractChanges.length) lines.push("", "### Contract changes (riv_contract)", "", ...contractChanges.slice(0, 50));
-  lines.push("", "Full HTML/JSON reports, representative frames and the badge are in the `rive-verify-report` artifact of this run.");
+  lines.push("", `Full HTML/JSON reports, representative frames and the badge are in the \`${artifactName}\` artifact of this run.`);
   return lines.join("\n") + "\n";
 }
 

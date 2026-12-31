@@ -22,6 +22,7 @@ check("glob assets/*.riv", globToRegExp("assets/*.riv").test("assets/x.riv") && 
 const action = readFileSync("action.yml", "utf8");
 for (const k of ["files:", "strict:", "require-dynamic:", "fail-on-warning:", "min-fps:", "max-js-ms:", "using: composite", "upload-artifact"])
   check(`action.yml has ${k}`, action.includes(k));
+check("a failed upload does not fail the check", /upload-artifact@v4\s+if: always\(\)\s+continue-on-error: true/.test(action));
 
 // 集計・コメント・バッジ
 const results = [
@@ -31,6 +32,7 @@ const results = [
 const sum = summarize(results);
 check("summarize", sum.pass === false && sum.errors === 2 && sum.warnings === 1 && sum.states === 2);
 const md = commentMarkdown(results, sum);
+check("comment names the artifact", md.includes("`rive-verify-report` artifact") && commentMarkdown(results, sum, "my-report").includes("`my-report` artifact"));
 check("comment markdown", md.includes("<!-- rive-mcp-verify -->") && md.includes("a.riv") && md.includes("unreachable-state"));
 check("badge svg", badgeSvg(true).includes("passing") && badgeSvg(false).includes("failing"));
 

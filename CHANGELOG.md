@@ -58,6 +58,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Fixed
 
+- The GitHub Action's comment named the wrong artifact when `artifact-name`
+  was set.
+- The GitHub Action failed the check when the report could not be uploaded, for
+  example when the artifact storage quota was used up. The result now depends
+  only on the `.riv` files.
 - **`riv_create` accepted some broken scenes without a word.** An unknown
   shape type was drawn as a triangle, and an invalid colour or a non-numeric
   size was written into the file. These are errors now, with the path of the
