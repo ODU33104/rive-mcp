@@ -29,7 +29,8 @@ export const build: UiBuilder = (ctx) => {
   }
   s.shootingStar("comet", -96, -40, 92, -52, 0.62, 1.2);
 
-  const R = [42, 68, 93];
+  // outer radius leaves room for the ring and moonlet inside the frame
+  const R = [36, 54, 70];
   for (const [i, r] of R.entries()) sh.push({ id: "orbit" + i, type: "ellipse", parent: "window", x: 0, y: 0, width: r * 2, height: r * 2 * TILT, stroke: { color: col(0.82, 0.07, 0, 0.3 - i * 0.04), thickness: 1.2 } });
 
   // sun
@@ -88,8 +89,8 @@ export const build: UiBuilder = (ctx) => {
     if (i === 2) {
       g.push({ id: "moonlet", parent: planet, x: 0, y: 0 });
       sh.push({ id: "moonlet-dot", type: "ellipse", parent: "moonlet", x: 0, y: 0, width: 6, height: 6, fill: { color: "#E8ECFF" }, z: 113 });
-      loop("moonlet", "x", (ph) => 27 * Math.cos(TAU * 4 * ph));
-      loop("moonlet", "y", (ph) => -17 * Math.sin(TAU * 4 * ph));
+      loop("moonlet", "x", (ph) => 23 * Math.cos(TAU * 4 * ph));
+      loop("moonlet", "y", (ph) => -16 * Math.sin(TAU * 4 * ph));
       loop("moonlet", "opacity", (ph) => (wrap1(4 * ph) < 0.5 ? 0.75 : 1));
     }
   });
