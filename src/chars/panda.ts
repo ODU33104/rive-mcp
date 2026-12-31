@@ -36,7 +36,7 @@ export function buildChar(scene: SceneSpec, pal: Record<string, string>, speed: 
   const face = k.group("face", head, 0, -38);
   k.animate(face, "x", m.pose([[136, 0], [150, -4], [176, 6], [214, 6], [238, 0]]));
   for (const [side, s] of [["L", -1], ["R", 1]] as const) k.mark(`patch${side}`, face, bun(41, 48, { low: 0.2 }), dark, { x: s * 38, y: 0, rotation: s * 24 });
-  k.eyes(face, { dx: 35, y: -2, w: 19, h: 23, color: "#2C2430", blinks: [66, 128, 312], happy: [[242, 296]] });
+  k.eyes(face, { dx: 35, y: -2, w: 19, h: 23, color: "#2C2430", lid: true, blinks: [66, 128, 312], happy: [[242, 296]] });
   k.muzzle(face, { y: 6, cheekDx: 58, cheekY: 20, w: 6, nose: "#5A4A55", noseW: 9.5, open: m.sum(m.scale(m.sum(m.window(8, 60, 8), m.window(76, 122, 8)), 0.3), m.scale(munch, 0.22), m.pose([[160, 0], [172, 0.8, "out"], [222, 0.8], [240, 1], [290, 1], [300, 0]])) });
 
   for (const [side, s] of [["L", -1], ["R", 1]] as const) {

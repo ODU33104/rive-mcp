@@ -33,6 +33,8 @@ export interface EyeOptions {
   dx: number; y: number; w?: number; h?: number; color?: string;
   blinks?: number[]; // frames at which the eyes are fully closed
   happy?: Array<[number, number]>; // closed upward-arc eyes from..to
+  lid?: boolean; // curve the eye into its lash while it closes (a plain flattened eye can read as a glare)
+  hosts?: { ids: [string, string]; x: number; y: number }; // existing left/right groups, at (-x, y) and (x, y) of `parent`, that carry the open eyes
 }
 
 export const GROUND = 91;
@@ -228,11 +230,11 @@ export class Kit {
 
   /** The family eye: tall dark bean, warm lower glow, two catchlights on the same side; closes to a drawn lash line. */
   eyes(parent: string, o: EyeOptions): void {
-    const { dx, y, w = 17, h = 21, color = EYE, blinks = [], happy = [] } = o;
+    const { dx, y, w = 17, h = 21, color = EYE, blinks = [], happy = [], lid = false, hosts } = o;
     const warm = oklch(0.52, 0.07, hexToOklch(color).h);
     const shut: Array<[number, number, "Rest" | "Joy"]> = [...blinks.map((f): [number, number, "Rest"] => [f - 2, f + 3, "Rest"]), ...happy.map(([a, b]): [number, number, "Joy"] => [a, b, "Joy"])].sort((a, b) => a[0] - b[0]);
     for (const [side, s] of [["L", -1], ["R", 1]] as const) {
-      const g = this.group(`eye${side}`, parent, s * dx, y);
+      const g = hosts ? this.group(`eye${side}`, hosts.ids[s < 0 ? 0 : 1], s * (dx - hosts.x), y - hosts.y) : this.group(`eye${side}`, parent, s * dx, y);
       this.mark(`eyeBall${side}`, g, bun(w, h, { top: 0.6, bottom: 0.6 }), { gradient: { type: "linear", start: { x: 0, y: -h / 2 }, end: { x: 0, y: h / 2 }, stops: [{ color, position: 0 }, { color, position: 0.5 }, { color: warm, position: 1 }] } });
       this.mark(`eyeLight${side}`, g, bun(w * 0.42, w * 0.46), "#FFFFFF", { x: -w * 0.14, y: -h * 0.2 });
       this.mark(`eyeSpark${side}`, g, bun(w * 0.2, w * 0.2), "#FFFFFF", { x: w * 0.17, y: h * 0.2, opacity: 0.9 });
@@ -240,12 +242,34 @@ export class Kit {
       if (blinks.length) this.stroke(`eyeRest${side}`, parent, [[-a, -1], [0, 2.8], [a, -1]], color, 2.7, { x: s * dx, y: y + 2, opacity: 0 });
       if (happy.length) this.stroke(`eyeJoy${side}`, parent, [[-a, 2.5], [0, -3.8], [a, 2.5]], color, 3, { x: s * dx, y, opacity: 0 });
       if (!shut.length) continue;
+      if (lid) { this.lids(side, g, h, blinks, happy); continue; }
       // The eye flattens almost to a line, overlaps the drawn lash for two frames, then the lash curls up into the smile.
       this.animate(g, "scaleY", this.m.pose(shut.flatMap(([f, t, q]): Array<[number, number, Ease?]> => (q === "Joy" ? [[f - 5, 0], [f + 1, -0.84, "in"], [t - 1, -0.84], [t + 6, 0, "out"]] : [[f - 4, 0], [f + 1, -0.8, "in"], [t - 1, -0.8], [t + 5, 0, "out"]]))));
       this.toggle(g, 1, shut.map(([f, t]) => [f + 1, t - 1]));
       for (const kind of ["Rest", "Joy"] as const) { const on = shut.filter((q) => q[2] === kind).map((q): [number, number] => [q[0], q[1]]); if (on.length) this.toggle(`eye${kind}${side}`, 0, on); }
       if (happy.length) this.animate(`eyeJoy${side}`, "scaleY", this.m.pose(happy.flatMap(([f, t]): Array<[number, number, Ease?]> => [[f, -0.6], [f + 5, 0, "out"], [t - 5, 0], [t, -0.6, "in"]])));
     }
+  }
+  /** Closing by eyelid: the upper edge comes down as a curve that already has the shape of the lash (or of the smile) it turns into. */
+  private lids(side: "L" | "R", g: string, h: number, blinks: number[], happy: Array<[number, number]>): void {
+    const m = this.m, ball = `eyeBall${side}`, none = m.make(() => 0);
+    const rest = blinks.length ? m.pose(blinks.flatMap((f): Array<[number, number, Ease?]> => [[f - 4, 0], [f, 1, "in"], [f + 3, 1], [f + 7, 0, "out"]])) : none;
+    const joy = happy.length ? m.pose(happy.flatMap(([a, b]): Array<[number, number, Ease?]> => [[a - 4, 0], [a, 1, "in"], [b, 1], [b + 5, 0, "out"]])) : none;
+    const both = m.sum(rest, joy);
+    this.animate(g, "scaleY", m.scale(both, -0.7));
+    this.animate(g, "y", m.scale(rest, 2));
+    for (const i of [1, 3]) this.bend(ball, i, "y", m.sum(m.scale(rest, -h * 0.42), m.scale(joy, h * 0.42)));
+    if (blinks.length) this.bend(ball, 0, "y", m.scale(rest, h * 0.34));
+    if (happy.length) this.bend(ball, 2, "y", m.scale(joy, -h * 0.34));
+    const dim = runs(both, 0.45);
+    this.toggle(`eyeLight${side}`, 1, dim);
+    this.toggle(`eyeSpark${side}`, 1, dim);
+    // The drawn lash takes over early: a lower lid leaves a flat-topped eye that reads as a glare.
+    this.toggle(g, 1, runs(both, 0.2));
+    if (blinks.length) this.toggle(`eyeRest${side}`, 0, runs(rest, 0.2));
+    if (!happy.length) return;
+    this.toggle(`eyeJoy${side}`, 0, runs(joy, 0.2));
+    this.animate(`eyeJoy${side}`, "scaleY", m.pose(happy.flatMap(([a, b]): Array<[number, number, Ease?]> => [[a, -0.5], [a + 5, 0, "out"], [b - 5, 0], [b, -0.5, "in"]])));
   }
   /** Blush, nose and a small cat-lip mouth kept close to the eyes. `open` (0..1 samples) drops a little smiling jaw. */
   muzzle(parent: string, o: { y: number; cheekDx: number; cheekY: number; nose?: string; noseW?: number; lip?: string; blush?: string; blushW?: number; w?: number; open?: Samples }): string {
@@ -296,6 +320,15 @@ export class Kit {
     const g = [...this.groups, ...this.over].find((q) => q.id === target);
     if (g) g.opacity = rest;
     this.push(target, "opacity", keys);
+  }
+  /** Whole turns between two frames, then an instant reset that nobody can see. */
+  turn(target: string, from: number, to: number, turns = 1): void {
+    this.push(target, "rotation", [{ frame: 0, value: 0 }, { frame: from, value: 0, easing: "hold" }, { frame: to, value: 360 * turns, easing: [0.4, 0, 0.35, 1] }, { frame: to + 2, value: 0, easing: "hold" }, { frame: this.m.n, value: 0, easing: "hold" }]);
+  }
+  /** Hands over the drawing only, for templates that bring their own timelines. */
+  still(): void {
+    this.scene.groups!.push(...this.groups);
+    this.scene.shapes!.push(...this.under, ...this.over);
   }
   private push(target: string, property: TrackSpec["property"], keys: KeyframeSpec[]): void {
     const out: KeyframeSpec[] = [];

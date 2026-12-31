@@ -43,7 +43,7 @@ export function buildChar(scene: SceneSpec, pal: Record<string, string>, speed: 
   k.animate(face, "x", m.sum(m.scale(blast, -4), m.pose([[126, 0], [140, -2], [186, -2], [196, 0]])));
   k.mark("snout", face, bun(96, 46, { low: 0.15 }), pale, { y: 17 });
   for (const [side, s] of [["L", -1], ["R", 1]] as const) k.mark(`nostril${side}`, face, bun(4.6, 6), k.coat("#6FA873", 0.8), { x: s * 8, y: 5, rotation: s * 14 });
-  k.eyes(face, { dx: 40, y: -5, w: 20, h: 25, blinks: [26, 82, 236, 248, 316], happy: [[172, 206]] });
+  k.eyes(face, { dx: 40, y: -5, w: 20, h: 25, lid: true, blinks: [26, 82, 236, 248, 316], happy: [[172, 206]] });
   for (const [side, s] of [["L", -1], ["R", 1]] as const) k.haze(`cheek${side}`, face, s * 56, 14, 26, 17, "#FF8FA0", 0.6);
   const smile = k.group("smile", face, 0, 19);
   k.mark("tooth", smile, petal(7, 7.5, { belly: 0.4, tip: 0.4, base: 1 }), "#FFFFFF", { x: 9, y: 2.5, rotation: 180, edge: "#7A4A50" });

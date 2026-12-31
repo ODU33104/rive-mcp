@@ -52,7 +52,7 @@ export function buildChar(scene: SceneSpec, pal: Record<string, string>, speed: 
   k.animate(orb, "scaleX", m.sum(grow, wobble)); k.animate(orb, "scaleY", m.sum(grow, m.scale(wobble, -1)));
   k.animate(orb, "x", m.pose([[122, -38], [150, -58], [186, 0], [255, 0]]));
   k.animate(orb, "y", m.pose([[122, 13], [150, 18], [186, 0], [255, 0]]));
-  k.mark("orbSkin", orb, bun(200, 200, { bottom: 0.56 }), "#38BDE6FF", { edge: water });
+  k.mark("orbSkin", orb, bun(200, 200, { bottom: 0.56 }), "#14BDE6FF", { edge: water });
   k.stroke("orbShine", orb, [[-80, -30], [-66, -56], [-42, -74]], "#FFFFFF", 7, { opacity: 0.9 });
   k.mark("orbDot", orb, bun(9, 9), "#FFFFFF", { x: -84, y: -10, opacity: 0.9 });
   k.toggle(orb, 0, [[122, 255]]);
