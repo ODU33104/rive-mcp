@@ -33,6 +33,8 @@ export interface EyeOptions {
   dx: number; y: number; w?: number; h?: number; color?: string;
   blinks?: number[]; // frames at which the eyes are fully closed
   happy?: Array<[number, number]>; // closed upward-arc eyes from..to
+  sleep?: Array<[number, number]>; // resting lash held from..to, for dozing
+  quick?: boolean; // swap to the lash while the eye is still round, so no in-between frame looks like a glare
 }
 
 export const GROUND = 91;
@@ -228,23 +230,23 @@ export class Kit {
 
   /** The family eye: tall dark bean, warm lower glow, two catchlights on the same side; closes to a drawn lash line. */
   eyes(parent: string, o: EyeOptions): void {
-    const { dx, y, w = 17, h = 21, color = EYE, blinks = [], happy = [] } = o;
+    const { dx, y, w = 17, h = 21, color = EYE, blinks = [], happy = [], sleep = [], quick = false } = o;
     const warm = oklch(0.52, 0.07, hexToOklch(color).h);
-    const shut: Array<[number, number, "Rest" | "Joy"]> = [...blinks.map((f): [number, number, "Rest"] => [f - 2, f + 3, "Rest"]), ...happy.map(([a, b]): [number, number, "Joy"] => [a, b, "Joy"])].sort((a, b) => a[0] - b[0]);
+    const shut: Array<[number, number, "Rest" | "Joy"]> = [...blinks.map((f): [number, number, "Rest"] => [f - 2, f + 3, "Rest"]), ...sleep.map(([a, b]): [number, number, "Rest"] => [a, b, "Rest"]), ...happy.map(([a, b]): [number, number, "Joy"] => [a, b, "Joy"])].sort((a, b) => a[0] - b[0]);
     for (const [side, s] of [["L", -1], ["R", 1]] as const) {
       const g = this.group(`eye${side}`, parent, s * dx, y);
       this.mark(`eyeBall${side}`, g, bun(w, h, { top: 0.6, bottom: 0.6 }), { gradient: { type: "linear", start: { x: 0, y: -h / 2 }, end: { x: 0, y: h / 2 }, stops: [{ color, position: 0 }, { color, position: 0.5 }, { color: warm, position: 1 }] } });
       this.mark(`eyeLight${side}`, g, bun(w * 0.42, w * 0.46), "#FFFFFF", { x: -w * 0.14, y: -h * 0.2 });
       this.mark(`eyeSpark${side}`, g, bun(w * 0.2, w * 0.2), "#FFFFFF", { x: w * 0.17, y: h * 0.2, opacity: 0.9 });
       const a = w * 0.56;
-      if (blinks.length) this.stroke(`eyeRest${side}`, parent, [[-a, -1], [0, 2.8], [a, -1]], color, 2.7, { x: s * dx, y: y + 2, opacity: 0 });
+      if (blinks.length || sleep.length) this.stroke(`eyeRest${side}`, parent, [[-a, -1], [0, 2.8], [a, -1]], color, 2.7, { x: s * dx, y: y + 2, opacity: 0 });
       if (happy.length) this.stroke(`eyeJoy${side}`, parent, [[-a, 2.5], [0, -3.8], [a, 2.5]], color, 3, { x: s * dx, y, opacity: 0 });
       if (!shut.length) continue;
       // The eye flattens almost to a line, overlaps the drawn lash for two frames, then the lash curls up into the smile.
-      this.animate(g, "scaleY", this.m.pose(shut.flatMap(([f, t, q]): Array<[number, number, Ease?]> => (q === "Joy" ? [[f - 5, 0], [f + 1, -0.84, "in"], [t - 1, -0.84], [t + 6, 0, "out"]] : [[f - 4, 0], [f + 1, -0.8, "in"], [t - 1, -0.8], [t + 5, 0, "out"]]))));
-      this.toggle(g, 1, shut.map(([f, t]) => [f + 1, t - 1]));
+      this.animate(g, "scaleY", this.m.pose(shut.flatMap(([f, t, q]): Array<[number, number, Ease?]> => (quick ? [[f - 3, 0], [f, -0.2, "in"], [t, -0.2], [t + 3, 0, "out"]] : q === "Joy" ? [[f - 5, 0], [f + 1, -0.84, "in"], [t - 1, -0.84], [t + 6, 0, "out"]] : [[f - 4, 0], [f + 1, -0.8, "in"], [t - 1, -0.8], [t + 5, 0, "out"]]))));
+      this.toggle(g, 1, shut.map(([f, t]) => (quick ? [f, t] : [f + 1, t - 1])));
       for (const kind of ["Rest", "Joy"] as const) { const on = shut.filter((q) => q[2] === kind).map((q): [number, number] => [q[0], q[1]]); if (on.length) this.toggle(`eye${kind}${side}`, 0, on); }
-      if (happy.length) this.animate(`eyeJoy${side}`, "scaleY", this.m.pose(happy.flatMap(([f, t]): Array<[number, number, Ease?]> => [[f, -0.6], [f + 5, 0, "out"], [t - 5, 0], [t, -0.6, "in"]])));
+      if (happy.length) this.animate(`eyeJoy${side}`, "scaleY", this.m.pose(happy.flatMap(([f, t]): Array<[number, number, Ease?]> => [[f, quick ? -0.25 : -0.6], [f + 5, 0, "out"], [t - 5, 0], [t, quick ? -0.25 : -0.6, "in"]])));
     }
   }
   /** Blush, nose and a small cat-lip mouth kept close to the eyes. `open` (0..1 samples) drops a little smiling jaw. */
