@@ -128,6 +128,7 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 | `riv_doctor` | Node・ブラウザ・WASM・ポート・実際の描画を診断。 |
 | `riv_list` | ディレクトリ配下の `.riv` を再帰検索（サイズ・フォーマット版） |
 | `riv_inspect` | アートボード / アニメーション（duration・fps・loop）/ State Machine と入力（型・初期値）の全メタデータ抽出。ViewModel/データバインディングを使うファイルでは、定義・インスタンス（解決済み値付き）・enum・converter・バインド先（対象オブジェクト/プロパティ/flags）を `dataBinding` フィールドとして併せて返す |
+| `riv_verify` | 状態機械の検証: 入力の組み合わせを上限付き・seed決定的に探索し、到達状態と代表フレーム、HTML/JSONレポートを保存。到達不能・行き止まり・無条件自己遷移・非有限値・ちらつき・性能予算超過を検出。CLI `rive-mcp verify <file.riv>` はCI用に終了コード0/1を返す |
 | `riv_lint` | 静的診断: 壊れた参照、巨大な埋め込みアセット、到達不能な state、条件無しの自己遷移（無限ループの恐れ）、未使用input、トラック最終キーフレームで無効化されるeasing、**モーション品質ルール**（全区間linearの機械的な動き・瞬間移動・同時出現のstagger不足・片側だけのscale）を検出 |
 | `riv_perf` | ファイルをヘッドレスブラウザで再生し、fps・1 フレームあたりの JavaScript の時間・曲線数・描画回数と、毎フレーム作り直されている図形を報告。数値は手元のマシンでの目安 |
 | `riv_render_frame` | 任意時刻の1フレームを PNG レンダリング（インライン画像 + ファイル保存） |
