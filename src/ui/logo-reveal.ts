@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, shadow, vgrad, sparks, alpha } from "./kit.js";
 import { springFor, simulate, map, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { Curve } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
@@ -24,7 +25,8 @@ const mul = (a: Curve, b: Curve): Curve => {
 };
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), sf = surface(k, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
@@ -33,18 +35,18 @@ export const build: UiBuilder = (ctx) => {
     for (const p of props) tracks.push(bakeTrack(target, p, c, o));
   };
   const both: TrackSpec["property"][] = ["scaleX", "scaleY"];
-  const { primary, primaryStrong: strong, primarySoft: soft, outline } = palette;
   const pt = (x: number, y: number, radius = 0) => ({ x, y, ...(radius ? { radius } : {}) });
 
-  // --- shapes (figures kept from the old template) ---
-  scene.groups!.push({ id: "symbol", parent: "root", x: 0, y: 0 });
+  // --- shapes ---
+  const hex = [pt(0, -49, 11), pt(44, -24, 12), pt(44, 24, 12), pt(0, 49, 11), pt(-44, 24, 12), pt(-44, -24, 12)];
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: -16, scaleX: 1.3, scaleY: 1.3 }, { id: "symbol", parent: "stage", x: 0, y: 0 });
   scene.shapes!.push(
-    { id: "mark", parent: "symbol", type: "polygon", x: 0, y: 0, points: [pt(0, -49, 10), pt(44, -24, 11), pt(44, 24, 11), pt(0, 49, 10), pt(-44, 24, 11), pt(-44, -24, 11)],
-      fill: { gradient: { type: "linear", start: { x: -44, y: -49 }, end: { x: 44, y: 49 }, stops: [{ color: primary, position: 0 }, { color: strong, position: 1 }] } } },
-    { id: "ribbonA", parent: "symbol", type: "polygon", x: 0, y: 0, points: [pt(-22, 12, 4), pt(-4, -24, 5), pt(15, -24, 4), pt(-5, 12, 4)], fill: { color: "#FFFFFF" } },
-    { id: "ribbonB", parent: "symbol", type: "polygon", x: 0, y: 0, points: [pt(-5, 12, 4), pt(15, -24, 4), pt(25, -5, 4), pt(5, 30, 4)], fill: { color: soft } },
-    { id: "wordmark", parent: "root", type: "rect", x: -8, y: 65, width: 70, height: 5, cornerRadius: 2.5, fill: { color: strong } },
-    { id: "tagline", parent: "root", type: "rect", x: 0, y: 77, width: 43, height: 3, cornerRadius: 1.5, fill: { color: outline } },
+    shadow({ id: "mark-shadow", parent: "symbol", color: k.lo, width: 0, height: 0, y: 8, points: hex, blur: 16 }),
+    { id: "mark", parent: "symbol", type: "polygon", x: 0, y: 0, points: hex, fill: vgrad(k.hi, k.lo, 98) },
+    { id: "ribbonA", parent: "symbol", type: "polygon", x: 0, y: 0, points: [pt(-24, 14, 4), pt(-4, -27, 5), pt(15, -27, 4), pt(-6, 14, 4)], fill: { color: "#FFFFFF" } },
+    { id: "ribbonB", parent: "symbol", type: "polygon", x: 0, y: 0, points: [pt(-6, 14, 4), pt(15, -27, 4), pt(27, -5, 4), pt(5, 31, 4)], fill: { color: alpha("#FFFFFF", 0.65) } },
+    { id: "wordmark", parent: "stage", type: "rect", x: 0, y: 69, width: 96, height: 11, cornerRadius: 5.5, fill: { color: sf.ink } },
+    { id: "tagline", parent: "stage", type: "rect", x: 0, y: 87, width: 60, height: 7, cornerRadius: 3.5, fill: { color: sf.line } },
   );
 
   // --- reveal ---
@@ -58,12 +60,16 @@ export const build: UiBuilder = (ctx) => {
   add("symbol", ["y"], simulate({ from: 10, steps: [{ at: tPop - 0.03, to: 0 }], spring: LIFT }));
 
   // Followers: each part starts a beat later than the previous one (scale, fade, lift).
-  const parts: Array<[string, number, number, number]> = [["ribbonA", 0, 0.06, 6], ["ribbonB", 0, 0.11, 6], ["wordmark", 65, 0.16, 8], ["tagline", 77, 0.21, 8]];
+  const parts: Array<[string, number, number, number]> = [["ribbonA", 0, 0.06, 6], ["ribbonB", 0, 0.11, 6], ["wordmark", 69, 0.16, 8], ["tagline", 87, 0.21, 8]];
   for (const [id, y0, t, lift] of parts) {
     add(id, both, simulate({ from: START, steps: [{ at: t, to: 1 }], spring: POP }));
     add(id, ["opacity"], simulate({ from: 0, steps: [{ at: t, to: 1 }], spring: FAST }));
     add(id, ["y"], simulate({ from: y0 + lift, steps: [{ at: t, to: y0 }], spring: LIFT }));
   }
+
+  // A short glint burst as the mark lands.
+  const fx = sparks(scene, { prefix: "sp", parent: "stage", n: 6, from: 48, to: 82, size: 10, colors: [k.gold, k.pink, k.sky], at: 0.2, speed, phase: 0 });
+  tracks.push(...fx.tracks); curves.push(...fx.curves);
 
   // --- idle: everything hidden and small; every animated property is keyed ---
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
@@ -71,6 +77,7 @@ export const build: UiBuilder = (ctx) => {
     ...both.map((p) => hold("symbol", p, START)), hold("symbol", "opacity", 0), hold("symbol", "y", 10),
   ];
   for (const [id, y0, , lift] of parts) idle.push(...both.map((p) => hold(id, p, START)), hold(id, "opacity", 0), hold(id, "y", y0 + lift));
+  idle.push(...fx.rest);
   const dur = durationFrames(curves, o);
   scene.animations!.push(
     { name: "reveal", fps: 60, duration: dur, loop: "oneShot", tracks },

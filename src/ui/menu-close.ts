@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, panel } from "./kit.js";
 import { SPRING, simulate, bakeTrack, durationFrames } from "../motion.js";
 import { pose, toggleSM } from "./sm.js";
 
@@ -13,21 +14,20 @@ const BOT_EASE: Bz = [0.5, 0, 0.3, 1.45], BOT_BACK: Bz = [0.45, 0, 0.3, 1.12];
 const MID_EASE: Bz = [0.2, 0.15, 0.5, 1], MID_BACK: Bz = [0.6, 0, 0.3, 1]; // back: lazy start so the middle bar reappears last
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), s = surface(k, theme);
   const ms = (n: number) => Math.round(n / speed);
-  const strong = palette.primaryStrong;
 
   scene.groups!.push(
-    { id: "squeeze", parent: "root", x: 0, y: 0 },
+    { id: "stage", parent: "root", x: 0, y: -4, scaleX: 1.5, scaleY: 1.5 },
+    { id: "squeeze", parent: "stage", x: 0, y: 0 },
     { id: "top", parent: "squeeze", x: 0, y: -D },
     { id: "bottom", parent: "squeeze", x: 0, y: D },
   );
   const bar = (id: string, parent: string, color: string) =>
-    ({ id, type: "rect" as const, parent, x: 0, y: 0, width: 64, height: 7, cornerRadius: 3.5, fill: { color } });
-  scene.shapes!.push(
-    { id: "face", type: "rect", parent: "squeeze", x: 0, y: 0, width: 110, height: 110, cornerRadius: 26, fill: { color: palette.bg }, stroke: { color: palette.outline, thickness: 2 } },
-    bar("upper", "top", strong), bar("middle", "squeeze", palette.primary), bar("lower", "bottom", strong),
-  );
+    ({ id, type: "rect" as const, parent, x: 0, y: 0, width: 64, height: 10, cornerRadius: 5, fill: { color } });
+  panel(scene, { id: "face", parent: "squeeze", width: 118, height: 118, cornerRadius: 30, look: k, theme });
+  scene.shapes!.push(bar("upper", "top", s.ink), bar("middle", "squeeze", k.main), bar("lower", "bottom", s.ink));
 
   pose(scene, "top_off", [["top", "y", -D], ["top", "rotation", 0]]);
   pose(scene, "top_on", [["top", "y", 0], ["top", "rotation", 45]]);

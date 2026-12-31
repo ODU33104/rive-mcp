@@ -2,51 +2,62 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, panel, vgrad } from "./kit.js";
 import { pose, toggleSM } from "./sm.js";
 
 const S0 = 0.86, Y0 = 10;
 type Bezier = [number, number, number, number];
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), sf = surface(k, theme);
   const ms = (n: number) => Math.round(n / speed);
   const rect = (id: string, x: number, y: number, width: number, height: number, cornerRadius: number, extra: Record<string, unknown> = {}) =>
     ({ type: "rect" as const, id, parent: "root", x, y, width, height, cornerRadius, ...extra });
 
   // Text and buttons are separate groups so they can arrive one after the other, after the panel.
   scene.groups!.push(
-    { id: "dialog", parent: "root", x: 0, y: Y0, scaleX: S0, scaleY: S0, opacity: 0 },
+    { id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.3, scaleY: 1.3 },
+    { id: "dialog", parent: "stage", x: 0, y: Y0, scaleX: S0, scaleY: S0, opacity: 0 },
     { id: "dialog-text", parent: "dialog", x: 0, y: 6, opacity: 0 },
     { id: "dialog-buttons", parent: "dialog", x: 0, y: 6, opacity: 0 },
   );
+  // A small app screen underneath, so the closed state still shows what the dialog opens over.
+  panel(scene, { id: "page", parent: "stage", width: 180, height: 160, cornerRadius: 22, look: k, theme });
+  const page = { parent: "stage" };
   scene.shapes!.push(
-    rect("backdrop", 0, 0, 180, 150, 18, { fill: { color: palette.outline }, opacity: 0 }),
-    rect("backline1", -27, -45, 94, 8, 4, { fill: { color: palette.primarySoft }, opacity: 0.4 }),
-    rect("backline2", 22, 47, 92, 8, 4, { fill: { color: palette.primarySoft }, opacity: 0.4 }),
-    rect("dialog-shadow", 0, 8, 146, 108, 18, { parent: "dialog", fill: { color: palette.outline }, opacity: 0.8 }),
-    rect("dialog-panel", 0, 0, 146, 108, 18, { parent: "dialog", fill: { color: palette.bg }, stroke: { color: palette.outline, thickness: 2 } }),
-    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: -45, y: -28, width: 24, height: 24, fill: { color: palette.primary } },
+    rect("backline1", -34, -58, 80, 12, 6, { ...page, fill: { color: sf.line } }),
+    rect("page-card1", -40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
+    rect("page-card2", 40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
+    rect("backline2", 0, 20, 148, 10, 5, { ...page, fill: { color: sf.line } }),
+    rect("page-button", 0, 53, 92, 26, 13, { ...page, fill: vgrad(k.hi, k.lo, 26) }),
+    rect("backdrop", 0, 0, 180, 160, 22, { ...page, fill: { color: "#141826" }, opacity: 0 }),
+  );
+  panel(scene, { id: "dialog-panel", parent: "dialog", width: 148, height: 124, cornerRadius: 22, look: k, theme });
+  scene.shapes!.push(
+    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: 0, y: -35, width: 36, height: 36, fill: vgrad(k.hi, k.lo, 36) },
     {
-      type: "polygon" as const, id: "tick", parent: "dialog-text", x: -45, y: -28, closed: false,
-      points: [{ x: -5, y: 0 }, { x: -1, y: 4 }, { x: 6, y: -5 }],
-      stroke: { color: "#FFFFFF", thickness: 2.7, cap: "round" as const, join: "round" as const },
+      type: "polygon" as const, id: "tick", parent: "dialog-text", x: 0, y: -35, closed: false,
+      points: [{ x: -8, y: 0 }, { x: -2, y: 6 }, { x: 9, y: -6 }],
+      stroke: { color: "#FFFFFF", thickness: 4.5, cap: "round" as const, join: "round" as const },
     },
-    rect("heading", 14, -29, 65, 8, 4, { parent: "dialog-text", fill: { color: palette.primaryStrong } }),
-    rect("line1", 0, -3, 109, 5, 2.5, { parent: "dialog-text", fill: { color: palette.outline } }),
-    rect("line2", -13, 10, 83, 5, 2.5, { parent: "dialog-text", fill: { color: palette.outline } }),
-    rect("cancel", -31, 33, 49, 18, 7, { parent: "dialog-buttons", fill: { color: palette.outline } }),
-    rect("ok", 30, 33, 50, 18, 7, { parent: "dialog-buttons", fill: { color: palette.primary } }),
+    rect("heading", 0, -5, 82, 11, 5.5, { parent: "dialog-text", fill: { color: sf.ink } }),
+    rect("line1", 0, 13, 108, 7, 3.5, { parent: "dialog-text", fill: { color: sf.line } }),
+    rect("cancel", -34, 40, 56, 24, 12, { parent: "dialog-buttons", fill: { color: sf.line } }),
+    rect("ok", 32, 40, 60, 24, 12, { parent: "dialog-buttons", fill: vgrad(k.hi, k.lo, 24) }),
   );
 
-  const BACKDROP = 0.52;
-  pose(scene, "backdrop_off", [["backdrop", "opacity", 0]]);
+  const BACKDROP = 0.45;
+  // First in the list so galleries show the open dialog; the state machine never uses it.
+  pose(scene, "preview", [["backdrop", "opacity", BACKDROP], ["dialog", "scaleX", 1], ["dialog", "scaleY", 1], ["dialog", "y", 0], ["dialog", "opacity", 1], ["dialog-text", "y", 0], ["dialog-text", "opacity", 1], ["dialog-buttons", "y", 0], ["dialog-buttons", "opacity", 1]]);
   pose(scene, "backdrop_on", [["backdrop", "opacity", BACKDROP]]);
-  pose(scene, "panel_off", [["dialog", "scaleX", S0], ["dialog", "scaleY", S0], ["dialog", "y", Y0], ["dialog", "opacity", 0]]);
   pose(scene, "panel_on", [["dialog", "scaleX", 1], ["dialog", "scaleY", 1], ["dialog", "y", 0], ["dialog", "opacity", 1]]);
-  pose(scene, "text_off", [["dialog-text", "y", 6], ["dialog-text", "opacity", 0]]);
   pose(scene, "text_on", [["dialog-text", "y", 0], ["dialog-text", "opacity", 1]]);
-  pose(scene, "buttons_off", [["dialog-buttons", "y", 6], ["dialog-buttons", "opacity", 0]]);
   pose(scene, "buttons_on", [["dialog-buttons", "y", 0], ["dialog-buttons", "opacity", 1]]);
+  pose(scene, "backdrop_off", [["backdrop", "opacity", 0]]);
+  pose(scene, "panel_off", [["dialog", "scaleX", S0], ["dialog", "scaleY", S0], ["dialog", "y", Y0], ["dialog", "opacity", 0]]);
+  pose(scene, "text_off", [["dialog-text", "y", 6], ["dialog-text", "opacity", 0]]);
+  pose(scene, "buttons_off", [["dialog-buttons", "y", 6], ["dialog-buttons", "opacity", 0]]);
 
   const OUT: Bezier = [0.4, 0, 0.6, 1]; // shrinking exit, no overshoot
   scene.stateMachine = toggleSM({

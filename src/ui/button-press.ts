@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, shadow, vgrad, sparks } from "./kit.js";
 import { springFor, simulate, follow, map, bakeTrack, durationFrames, type Curve } from "../motion.js";
 import type { TrackSpec } from "../rivWriter.js";
 import { pose, toggleSM } from "./sm.js";
@@ -10,27 +11,25 @@ import { pose, toggleSM } from "./sm.js";
 const PRESS_EASE: [number, number, number, number] = [0.2, 0.9, 0.3, 1.25];
 const PRESS_MS = 220;
 const DOWN = 0.95, DOWN_Y = 2;
-const SHADOW_Y = 7, SHADOW_A = 0.7;
+const SHADOW_Y = 11, SHADOW_A = 0.9;
 const R0 = 0.3, R1 = 1.05; // ripple scale; rest = R0
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const ms = (n: number) => Math.round(n / speed);
   const o = { fps: 60, speed };
-  const { primary, primaryStrong: strong, outline } = palette;
-  const pt = (x: number, y: number) => ({ x, y });
+    const pt = (x: number, y: number) => ({ x, y });
 
-  scene.groups!.push({ id: "button", parent: "root", x: 0, y: 0 });
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.3, scaleY: 1.3 }, { id: "button", parent: "stage", x: 0, y: 0 });
   scene.shapes!.push(
-    { id: "shadow", type: "rect", parent: "root", x: 0, y: SHADOW_Y, width: 144, height: 60, cornerRadius: 20, fill: { color: outline }, opacity: SHADOW_A },
-    { id: "face", type: "rect", parent: "button", x: 0, y: 0, width: 144, height: 58, cornerRadius: 20,
-      fill: { gradient: { type: "linear", start: { x: -72, y: -29 }, end: { x: 72, y: 29 }, stops: [{ color: primary, position: 0 }, { color: strong, position: 1 }] } } },
-    { id: "ripple", type: "ellipse", parent: "button", x: 0, y: 0, width: 144, height: 58, fill: { color: "#FFFFFF" }, opacity: 0, scaleX: R0, scaleY: R0 },
-    { id: "shine", type: "rect", parent: "button", x: 0, y: -20, width: 106, height: 3, cornerRadius: 1.5, fill: { color: "#FFFFFF" }, opacity: 0.26 },
-    { id: "arrow", type: "polygon", parent: "button", x: 35, y: 0, closed: false, points: [pt(-7, -9), pt(2, 0), pt(-7, 9)], stroke: { color: "#FFFFFF", thickness: 4, cap: "round", join: "round" } },
-    { id: "label-long", type: "rect", parent: "button", x: -16, y: -5, width: 53, height: 5, cornerRadius: 2.5, fill: { color: "#FFFFFF" }, opacity: 0.9 },
-    { id: "label-short", type: "rect", parent: "button", x: -26, y: 7, width: 33, height: 4, cornerRadius: 2, fill: { color: "#FFFFFF" }, opacity: 0.6 },
+    shadow({ id: "shadow", parent: "stage", color: k.lo, width: 132, height: 52, y: SHADOW_Y, cornerRadius: 26, opacity: SHADOW_A, blur: 16 }),
+    { id: "face", type: "rect", parent: "button", x: 0, y: 0, width: 144, height: 62, cornerRadius: 31, fill: vgrad(k.hi, k.lo, 62) },
+    { id: "ripple", type: "ellipse", parent: "button", x: 0, y: 0, width: 132, height: 54, fill: { color: "#FFFFFF" }, opacity: 0, scaleX: R0, scaleY: R0 },
+    { id: "arrow", type: "polygon", parent: "button", x: 34, y: 0, closed: false, points: [pt(-6, -11), pt(5, 0), pt(-6, 11)], stroke: { color: k.on, thickness: 6.5, cap: "round", join: "round" } },
+    { id: "label-long", type: "rect", parent: "button", x: -14, y: 0, width: 58, height: 12, cornerRadius: 6, fill: { color: k.on } },
   );
+  const fx = sparks(scene, { prefix: "sp", parent: "stage", n: 6, from: 50, to: 90, size: 9, colors: [k.gold, k.main], at: 0.04, speed, phase: 0 });
 
   pose(scene, "press_off", [["button", "scaleX", 1], ["button", "scaleY", 1], ["button", "y", 0]]);
   pose(scene, "press_on", [["button", "scaleX", DOWN], ["button", "scaleY", DOWN], ["button", "y", DOWN_Y]]);
@@ -43,11 +42,11 @@ export const build: UiBuilder = (ctx) => {
   const alpha = simulate({ from: 0, steps: [{ at: 0, to: 0.3 }, { at: 0.08, to: 0 }], spring: FAST });
   // Returns to R0 after the opacity is 0 so the pop ends on the rest value without a visible jump.
   const grow = simulate({ from: R0, steps: [{ at: 0, to: R1 }, { at: 0.32, to: R0 }], spring: springFor({ settle: 0.36 }) });
-  const rippleCurves: Curve[] = [alpha, grow];
-  const rippleTracks: TrackSpec[] = [bakeTrack("ripple", "opacity", alpha, o), bakeTrack("ripple", "scaleX", grow, o), bakeTrack("ripple", "scaleY", grow, o)];
+  const rippleCurves: Curve[] = [alpha, grow, ...fx.curves];
+  const rippleTracks: TrackSpec[] = [bakeTrack("ripple", "opacity", alpha, o), bakeTrack("ripple", "scaleX", grow, o), bakeTrack("ripple", "scaleY", grow, o), ...fx.tracks];
   const rippleDur = durationFrames(rippleCurves, o);
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value }] });
-  const rippleRest: TrackSpec[] = [hold("ripple", "opacity", 0), hold("ripple", "scaleX", R0), hold("ripple", "scaleY", R0)];
+  const rippleRest: TrackSpec[] = [hold("ripple", "opacity", 0), hold("ripple", "scaleX", R0), hold("ripple", "scaleY", R0), ...fx.rest];
   scene.animations!.push(
     { name: "ripple_rest", fps: 60, duration: 1, loop: "oneShot", tracks: rippleRest },
     { name: "ripple_on", fps: 60, duration: rippleDur, loop: "oneShot", tracks: rippleTracks },

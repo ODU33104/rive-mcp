@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, panel } from "./kit.js";
 import { type Curve, periodic, map, bakeTrack, durationFrames } from "../motion.js";
 
 // A slanted light band sweeps across the card (clipped to the card), pauses, and repeats. The band's x is a quintic
@@ -21,36 +22,36 @@ const crossAt = (x: number) => { let lo = 0, hi = SWEEP; for (let i = 0; i < 40;
 const bump = (t: number, c: number, w: number) => { const u = (t - (c - w / 2)) / w; return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2; };
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), s = surface(k, theme);
   const o = { fps: 60, speed };
-  const { primary, primarySoft: soft, outline, bg } = palette;
   const g = scene.groups!, sh = scene.shapes!;
-  sh.push(
-    { id: "card", parent: "root", type: "rect", x: 0, y: 0, width: 172, height: 126, cornerRadius: 18, fill: { color: bg }, stroke: { color: outline, thickness: 2 } },
-    // invisible clip source: keeps the band inside the card outline
-    { id: "card-mask", parent: "root", type: "rect", x: 0, y: 0, width: 172, height: 126, cornerRadius: 18 },
-  );
+  g.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.3, scaleY: 1.3 });
+  panel(scene, { id: "card", parent: "stage", width: 174, height: 156, cornerRadius: 20, look: k, theme });
+  // invisible clip source: keeps the band inside the card outline
+  sh.push({ id: "card-mask", parent: "stage", type: "rect", x: 0, y: 0, width: 174, height: 156, cornerRadius: 20 });
   const slots: Array<[string, number, number, number, number, number]> = [
-    ["avatar", -57, -29, 32, 32, 16], ["heading", 19, -39, 88, 12, 6], ["sub", 7, -18, 63, 9, 4], ["line1", 0, 12, 133, 10, 5], ["line2", -16, 33, 101, 10, 5],
+    ["avatar", -56, -48, 38, 38, 19], ["heading", 14, -56, 82, 13, 6.5], ["sub", 3, -38, 60, 9, 4.5],
+    ["media", 0, 7, 150, 54, 12], ["line1", 0, 47, 150, 10, 5], ["line2", -24, 64, 102, 10, 5],
   ];
   const curves: Curve[] = [];
   const tracks = [] as ReturnType<typeof bakeTrack>[];
   for (const [i, [name, x, y, w, h, r]] of slots.entries()) {
-    sh.push({ id: name, parent: "root", type: "rect", x, y, width: w, height: h, cornerRadius: r, fill: { color: outline } });
-    sh.push({ id: name + "Glow", parent: "root", type: "rect", x, y, width: w, height: h, cornerRadius: r, opacity: 0,
-      fill: { gradient: { type: "linear", start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: soft, position: 0 }, { color: primary, position: 1 }] } } });
+    sh.push({ id: name, parent: "stage", type: "rect", x, y, width: w, height: h, cornerRadius: r, fill: { color: s.line } });
+    sh.push({ id: name + "Glow", parent: "stage", type: "rect", x, y, width: w, height: h, cornerRadius: r, opacity: 0,
+      fill: { gradient: { type: "linear", start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: k.hi, position: 0 }, { color: k.main, position: 1 }] } } });
     // row brightens as the band passes its centre, each row 0.05s later than the last
     const c = crossAt(x) + 0.05 * i;
     const op = periodic(T, (ph) => 0.5 * bump(ph * T, c, 0.4));
     curves.push(op);
     tracks.push(bakeTrack(name + "Glow", "opacity", op, o));
   }
-  g.push({ id: "shimmer", parent: "root", x: 0, y: 0, clipBy: "card-mask" }, { id: "band", parent: "shimmer", x: X0, y: 0 }, { id: "band-tilt", parent: "band", x: 0, y: 0, rotation: 18 });
+  g.push({ id: "shimmer", parent: "stage", x: 0, y: 0, clipBy: "card-mask" }, { id: "band", parent: "shimmer", x: X0, y: 0 }, { id: "band-tilt", parent: "band", x: 0, y: 0, rotation: 18 });
   sh.push(
     // One soft band: transparent -> faint white -> transparent, so no edge is visible while it travels.
     { id: "band-core", parent: "band-tilt", type: "rect", x: 0, y: 0, width: 72, height: 220, opacity: 0,
       fill: { gradient: { type: "linear", start: { x: -36, y: 0 }, end: { x: 36, y: 0 }, stops: [
-        { color: "#00FFFFFF", position: 0 }, { color: "#30FFFFFF", position: 0.5 }, { color: "#00FFFFFF", position: 1 }] } } },
+        { color: "#00FFFFFF", position: 0 }, { color: theme === "dark" ? "#30FFFFFF" : "#B0FFFFFF", position: 0.5 }, { color: "#00FFFFFF", position: 1 }] } } },
   );
   const x = periodic(T, (ph) => bandX(ph * T));
   const vis = periodic(T, (ph) => { const t = ph * T; return t < SWEEP ? sm(t / 0.06) * (1 - sm((t - (SWEEP - 0.06)) / 0.06)) : 0; });

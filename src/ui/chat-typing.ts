@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, shadow, vgrad } from "./kit.js";
 import { type Curve, springFor, periodic, followLoop, map, bakeTrack, durationFrames } from "../motion.js";
 
 // "Someone is typing": the first dot hops (fast up, slow back, then rests) and the others trail it on soft springs,
@@ -18,15 +19,14 @@ const bell = (ph: number) => {
 };
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const c = look(palette, theme);
   const o = { fps: 60, speed };
-  const { primary, primaryStrong: strong, outline } = palette;
-  scene.groups!.push({ id: "body", parent: "root", x: 0, y: 0 });
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: -4, scaleX: 1.35, scaleY: 1.35 }, { id: "body", parent: "stage", x: 0, y: 0 });
   scene.shapes!.push(
-    { id: "bubble-shadow", parent: "body", type: "rect", x: 0, y: 7, width: 154, height: 83, cornerRadius: 29, fill: { color: outline }, opacity: 0.5 },
-    { id: "tail", parent: "body", type: "polygon", x: -45, y: 30, points: [{ x: -16, y: 0, radius: 3 }, { x: -23, y: 20, radius: 3 }, { x: 15, y: 8, radius: 7 }], fill: { color: strong } },
-    { id: "bubble", parent: "body", type: "rect", x: 0, y: 0, width: 154, height: 83, cornerRadius: 29,
-      fill: { gradient: { type: "linear", start: { x: -77, y: -41.5 }, end: { x: 77, y: 41.5 }, stops: [{ color: primary, position: 0 }, { color: strong, position: 1 }] } } },
+    shadow({ id: "bubble-shadow", parent: "body", color: c.lo, width: 154, height: 83, y: 9, cornerRadius: 34, blur: 18 }),
+    { id: "tail", parent: "body", type: "polygon", x: -45, y: 30, points: [{ x: -16, y: 0, radius: 3 }, { x: -23, y: 22, radius: 4 }, { x: 15, y: 8, radius: 7 }], fill: { color: c.lo } },
+    { id: "bubble", parent: "body", type: "rect", x: 0, y: 0, width: 154, height: 83, cornerRadius: 34, fill: vgrad(c.hi, c.lo, 83) },
   );
 
   const lead = periodic(T, (ph) => -PEAK * bell(ph));
@@ -40,7 +40,7 @@ export const build: UiBuilder = (ctx) => {
   const tracks = [] as ReturnType<typeof bakeTrack>[];
   ys.forEach((y, i) => {
     const id = "dot" + i;
-    scene.shapes!.push({ id, parent: "body", type: "ellipse", x: -32 + i * 32, y: 0, width: 14, height: 14, fill: { color: "#FFFFFF" }, opacity: 0.55 });
+    scene.shapes!.push({ id, parent: "body", type: "ellipse", x: -36 + i * 36, y: 0, width: 19, height: 19, fill: { color: "#FFFFFF" }, opacity: 0.55 });
     const amp = PEAK * (1 - 0.08 * i);
     const k = (v: number) => Math.min(1, Math.max(0, -v / amp));
     const s = map(y, (v) => 1 + 0.15 * k(v));

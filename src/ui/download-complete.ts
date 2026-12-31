@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, orb, sparks, ripple } from "./kit.js";
 import { SPRING, springFor, simulate, map, squash, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { Curve } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
@@ -25,7 +26,8 @@ const mul = (a: Curve, b: Curve): Curve => {
 };
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
@@ -34,24 +36,26 @@ export const build: UiBuilder = (ctx) => {
     for (const p of props) tracks.push(bakeTrack(target, p, c, o));
   };
   const both: TrackSpec["property"][] = ["scaleX", "scaleY"];
-  const { primary, primaryStrong: strong } = palette;
-  const grad = (a: string, b: string, w: number, h: number) => ({ gradient: { type: "linear" as const, start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
   const pt = (x: number, y: number, radius = 0) => ({ x, y, ...(radius ? { radius } : {}) });
 
   // --- shapes (figures kept from the old template; the arrow now scales about its tip) ---
   scene.groups!.push(
-    { id: "tray", parent: "root", x: 0, y: TRAY_Y },
-    { id: "arrow", parent: "root", x: 0, y: ARROW_TOP },
+    { id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.45, scaleY: 1.45 },
+    { id: "tray", parent: "stage", x: 0, y: TRAY_Y },
+    { id: "arrow", parent: "stage", x: 0, y: ARROW_TOP },
     { id: "arrow-body", parent: "arrow", x: 0, y: TIP },
-    { id: "badge", parent: "root", x: 0, y: -12, scaleX: 0.05, scaleY: 0.05, opacity: 0 },
+    { id: "badge", parent: "stage", x: 0, y: 0, scaleX: 0.05, scaleY: 0.05, opacity: 0 },
   );
+  scene.shapes!.push({ id: "plate", parent: "stage", type: "ellipse", x: 0, y: -3, width: 128, height: 128, fill: { color: k.tint } });
+  // Keyed after the arrow lands (below); pushed here so it sits behind the badge.
+  const wave = { d: 104, color: k.main, grow: 1.38, thickness: 4 };
   scene.shapes!.push(
-    { id: "tray-line", parent: "tray", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-52, -12), pt(-52, 10, 9), pt(52, 10, 9), pt(52, -12)], stroke: { color: strong, thickness: 8, cap: "round", join: "round" } },
-    { id: "stem", parent: "arrow-body", type: "polygon", x: 0, y: 0, closed: false, points: [pt(0, -30 - TIP), pt(0, 24 - TIP)], stroke: { color: primary, thickness: 9, cap: "round", join: "round" } },
-    { id: "arrowhead", parent: "arrow-body", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-21, 7 - TIP), pt(0, 28 - TIP), pt(21, 7 - TIP)], stroke: { color: primary, thickness: 9, cap: "round", join: "round" } },
-    { id: "disc", parent: "badge", type: "ellipse", x: 0, y: 0, width: 56, height: 56, fill: grad(primary, strong, 56, 56) },
-    { id: "check", parent: "badge", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-12, 0), pt(-3, 9), pt(14, -11)], stroke: { color: "#FFFFFF", thickness: 5.5, cap: "round", join: "round", trim: { start: 0, end: 1 } } },
+    { id: "tray-line", parent: "tray", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-52, -12), pt(-52, 10, 9), pt(52, 10, 9), pt(52, -12)], stroke: { color: k.lo, thickness: 11, cap: "round", join: "round" } },
+    { id: "stem", parent: "arrow-body", type: "polygon", x: 0, y: 0, closed: false, points: [pt(0, -30 - TIP), pt(0, 24 - TIP)], stroke: { color: k.main, thickness: 14, cap: "round", join: "round" } },
+    { id: "arrowhead", parent: "arrow-body", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-21, 7 - TIP), pt(0, 28 - TIP), pt(21, 7 - TIP)], stroke: { color: k.main, thickness: 14, cap: "round", join: "round" } },
   );
+  orb(scene, { id: "disc", parent: "badge", d: 104, look: k });
+  scene.shapes!.push({ id: "check", parent: "badge", type: "polygon", x: 0, y: 0, closed: false, points: [pt(-24, 1), pt(-7, 18), pt(25, -18)], stroke: { color: k.on, thickness: 12, cap: "round", join: "round", trim: { start: 0, end: 1 } } });
 
   // --- wind-up (lift), heavy fall past the tray floor, settle ---
   const y = simulate({ from: ARROW_TOP, steps: [{ at: 0, to: ARROW_TOP - 5 }, { at: 0.08, to: ARROW_LAND }], spring: FALL });
@@ -77,12 +81,18 @@ export const build: UiBuilder = (ctx) => {
   add("badge", ["opacity"], simulate({ from: 0, steps: [{ at: t1, to: 1 }], spring: FAST }));
   add("check", ["trimEnd"], simulate({ from: 0, steps: [{ at: t1 + 0.06, to: 1 }], spring: DRAW }));
 
+  add("tray", ["opacity"], simulate({ from: 1, steps: [{ at: t1, to: 0 }], spring: FAST }));
+  const ring = ripple(scene, { id: "done-ripple", parent: "stage", at: t1 + 0.04, speed, ...wave });
+  const fx = sparks(scene, { prefix: "sp", parent: "stage", n: 8, from: 46, to: 78, size: 9, colors: [k.gold, k.main, k.pink, k.gold], at: t1 + 0.06, speed });
+  tracks.push(...ring.tracks, ...fx.tracks); curves.push(...ring.curves, ...fx.curves);
+
   // --- idle: arrow raised, nothing else shown ---
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
   const idle: TrackSpec[] = [
     hold("arrow", "y", ARROW_TOP), hold("arrow", "opacity", 1),
     ...both.map((p) => hold("arrow-body", p, 1)),
-    hold("tray", "y", TRAY_Y),
+    hold("tray", "y", TRAY_Y), hold("tray", "opacity", 1),
+    ...ring.rest, ...fx.rest,
     ...both.map((p) => hold("badge", p, 0.05)), hold("badge", "opacity", 0),
     hold("check", "trimEnd", 0),
   ];

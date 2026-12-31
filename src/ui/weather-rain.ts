@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { hexToOklch, oklch } from "../designTokens.js";
+import { look, soft } from "./kit.js";
 import { type Curve, periodic, bakeTrack, durationFrames } from "../motion.js";
 
 // Each drop cycles appear -> accelerate down (y grows with t^3 so acceleration starts at 0) -> vanish. The rewind to the
@@ -33,18 +35,23 @@ const fallY = (u: number) => {
 const wrap1 = (x: number) => ((x % 1) + 1) % 1;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
+  const { h } = hexToOklch(palette.primary);
+  const hi = oklch(0.88, 0.05, h), lo = oklch(0.62, 0.13, h);
   const o = { fps: 60, speed };
-  const { primary, primarySoft: soft, accent } = palette;
   const g = scene.groups!, sh = scene.shapes!;
-  const grad = (a: string, b: string, w: number, h: number) => ({ gradient: { type: "linear" as const, start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
+  // One gradient in cloud coordinates, shared by all four parts so no seams show between them.
+  const skin = (y: number) => ({ gradient: { type: "linear" as const, start: { x: 0, y: -50 - y }, end: { x: 0, y: 28 - y }, stops: [{ color: hi, position: 0 }, { color: lo, position: 1 }] } });
 
-  g.push({ id: "cloud", parent: "root", x: 0, y: -24 });
+  g.push({ id: "stage", parent: "root", x: 0, y: -2, scaleX: 1.4, scaleY: 1.4 }, { id: "cloud", parent: "stage", x: 0, y: -24 });
+  sh.push({ id: "cloud-glow", parent: "stage", type: "ellipse", x: 0, y: -26, width: 164, height: 116, fill: soft(k.hi, 0.28, 80) });
   sh.push(
-    { id: "cloud-left", parent: "cloud", type: "ellipse", x: -37, y: 0, width: 56, height: 47, fill: { color: soft } },
-    { id: "cloud-crown", parent: "cloud", type: "ellipse", x: -9, y: -17, width: 70, height: 70, fill: { color: soft } },
-    { id: "cloud-right", parent: "cloud", type: "ellipse", x: 34, y: -3, width: 65, height: 52, fill: grad(soft, primary, 65, 52) },
-    { id: "cloud-base", parent: "cloud", type: "rect", x: 0, y: 12, width: 128, height: 28, cornerRadius: 14, fill: grad(soft, primary, 128, 28) },
+    { id: "cloud-left", parent: "cloud", type: "ellipse", x: -37, y: 0, width: 56, height: 47, fill: skin(0) },
+    { id: "cloud-crown", parent: "cloud", type: "ellipse", x: -9, y: -17, width: 70, height: 70, fill: skin(-17) },
+    { id: "cloud-right", parent: "cloud", type: "ellipse", x: 34, y: -3, width: 65, height: 52, fill: skin(-3) },
+    { id: "cloud-base", parent: "cloud", type: "rect", x: 0, y: 12, width: 128, height: 28, cornerRadius: 14, fill: skin(12) },
+    { id: "cloud-shine", parent: "cloud", type: "ellipse", x: -22, y: -35, width: 26, height: 14, rotation: -32, opacity: 0.55, fill: { color: "#FFFFFF" } },
   );
   const curves: Curve[] = [];
   const tracks = [] as ReturnType<typeof bakeTrack>[];
@@ -60,12 +67,17 @@ export const build: UiBuilder = (ctx) => {
 
   for (let i = 0; i < 5; i++) {
     const id = "drop" + i, x = -48 + i * 24;
-    sh.push({ id, parent: "root", type: "rect", x, y: Y0, width: 5, height: 18, cornerRadius: 2.5, rotation: 18, opacity: 0, fill: { color: i % 2 ? accent : primary } });
+    sh.push({ id, parent: "stage", type: "polygon", x, y: Y0, rotation: 18, opacity: 0, fill: { color: i % 2 ? k.sky : k.main }, points: [{ x: 0, y: -13, radius: 0 }, { x: 5.5, y: 3, radius: 5 }, { x: 0, y: 10, radius: 6 }, { x: -5.5, y: 3, radius: 5 }] });
+    sh.push({ id: "splash" + i, parent: "stage", type: "ellipse", x: x - 3, y: Y0 + fallY(A) + 7, width: 22, height: 8, opacity: 0, stroke: { color: k.main, thickness: 2 } });
     const phi = wrap1(i * GOLD);
     const u = (ph: number) => wrap1(CYC * ph - phi);
     add(periodic(T, (ph) => Y0 + fallY(u(ph))), id, "y");
     // visible only while falling: fade in at the cloud, fade out before the rewind starts
     add(periodic(T, (ph) => { const v = u(ph); return v >= A ? 0 : 0.9 * sm(v / 0.1) * (1 - sm((v - (A - 0.12)) / 0.12)); }), id, "opacity");
+    // a ring spreads where the drop lands; it is invisible again before its scale rewinds
+    const after = (ph: number) => Math.min(1, Math.max(0, (wrap1(u(ph) - (A - 0.06))) / 0.28));
+    add(periodic(T, (ph) => 0.85 * sm(after(ph) / 0.2) * (1 - sm(after(ph)))), "splash" + i, "opacity");
+    add(periodic(T, (ph) => 0.3 + 0.9 * sm(after(ph))), "splash" + i, "scaleX");
     // stretches with speed; the bump peaks at touchdown and relaxes during the invisible rewind
     add(periodic(T, (ph) => {
       const v = u(ph);

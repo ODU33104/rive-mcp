@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { hexToOklch, oklch } from "../designTokens.js";
+import { soft, vgrad } from "./kit.js";
 import { type Curve, periodic, bakeTrack, durationFrames } from "../motion.js";
 
 // A calm sun: the ray ring turns a full circle per loop
@@ -13,20 +15,22 @@ const TAU = Math.PI * 2;
 
 export const build: UiBuilder = (ctx) => {
   const { scene, palette, speed } = ctx;
+  // Warm tones are derived from the colour setting's hue: the default amber gives a yellow-to-orange sun.
+  const { h } = hexToOklch(palette.primary);
+  const light = oklch(0.92, 0.15, h + 24), mid = oklch(0.83, 0.16, h + 8), deep = oklch(0.74, 0.17, h - 14);
   const o = { fps: 60, speed };
-  const { primary, primarySoft: soft, primaryStrong: strong } = palette;
   const g = scene.groups!, sh = scene.shapes!;
-  const grad = (a: string, b: string, w: number, h: number) => ({ gradient: { type: "linear" as const, start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
 
-  g.push({ id: "rays", parent: "root", x: 0, y: 0 }, { id: "sun-body", parent: "root", x: 0, y: 0 });
-  sh.push({ id: "glow", parent: "root", type: "ellipse", x: 0, y: 0, width: 150, height: 150, fill: { color: soft }, opacity: 0.45 });
+  g.push({ id: "stage", parent: "root", x: 0, y: 0, scaleX: 1.5, scaleY: 1.5 }, { id: "rays", parent: "stage", x: 0, y: 0 }, { id: "sun-body", parent: "stage", x: 0, y: 0 });
+  sh.push({ id: "glow", parent: "stage", type: "ellipse", x: 0, y: 0, width: 150, height: 150, fill: soft(mid, 0.75, 75), opacity: 0.45 });
   for (let i = 0; i < N; i++) {
     const a = (i * Math.PI) / 6;
-    sh.push({ id: "ray" + i, parent: "rays", type: "rect", x: Math.cos(a) * 62, y: Math.sin(a) * 62, width: 17, height: 6, cornerRadius: 3, rotation: i * 30, fill: { color: primary } });
+    sh.push({ id: "ray" + i, parent: "rays", type: "rect", x: Math.cos(a) * 62, y: Math.sin(a) * 62, width: i % 2 ? 12 : 20, height: i % 2 ? 7 : 9, cornerRadius: i % 2 ? 3.5 : 4.5, rotation: i * 30, fill: { color: i % 2 ? mid : deep } });
   }
   sh.push(
-    { id: "sun-disc", parent: "sun-body", type: "ellipse", x: 0, y: 0, width: 90, height: 90, fill: grad("#FFE2A0", strong, 90, 90) },
-    { id: "sun-glint", parent: "sun-body", type: "ellipse", x: -14, y: -18, width: 40, height: 22, rotation: -32, opacity: 0.29, fill: { color: "#FFFFFF" } },
+    { id: "sun-disc", parent: "sun-body", type: "ellipse", x: 0, y: 0, width: 90, height: 90, fill: vgrad(light, deep, 90) },
+    { id: "sun-core", parent: "sun-body", type: "ellipse", x: -8, y: -10, width: 66, height: 62, fill: soft(oklch(0.97, 0.08, h + 30), 0.9, 33) },
+    { id: "sun-glint", parent: "sun-body", type: "ellipse", x: -14, y: -18, width: 40, height: 22, rotation: -32, opacity: 0.55, fill: { color: "#FFFFFF" } },
   );
 
   // Constant-speed turn is not periodic (360 != 0), so fill the ramp by hand. A tight tolerance stops bake() from
@@ -46,7 +50,7 @@ export const build: UiBuilder = (ctx) => {
   }
   const bodyS = periodic(T, (ph) => 1.02 - 0.02 * breath(ph, 0));
   const haloS = periodic(T, (ph) => 1 + 0.07 * breath(ph, 0.25));
-  const haloO = periodic(T, (ph) => 0.45 + 0.07 * breath(ph, 0.25));
+  const haloO = periodic(T, (ph) => 0.8 + 0.14 * breath(ph, 0.25));
   curves.push(bodyS, haloS, haloO);
   tracks.push(bakeTrack("sun-body", "scaleX", bodyS, o), bakeTrack("sun-body", "scaleY", bodyS, o),
     bakeTrack("glow", "scaleX", haloS, o), bakeTrack("glow", "scaleY", haloS, o), bakeTrack("glow", "opacity", haloO, o));
