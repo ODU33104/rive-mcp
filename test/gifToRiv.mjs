@@ -19,7 +19,7 @@ rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 
 /** 体・腹・目 2 つの絵。前半は小さく揺れ、後半で大きく跳ねる。隅の点は形が続かない絵にするためのもの */
-function makeGif(frames, noise = false) {
+function makeGif(frames, noise = false, swap = false) {
   const gif = gifenc.GIFEncoder();
   let seed = 7;
   const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
@@ -27,7 +27,7 @@ function makeGif(frames, noise = false) {
     const px = new Uint8Array(SIZE * SIZE), calm = t < frames / 2, dy = calm ? Math.sin((t / frames) * 4 * Math.PI) * 1.5 : -26 * Math.sin(((t - frames / 2) / (frames / 2)) * Math.PI);
     const disc = (cx, cy, r, color) => { for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 < r * r) px[y * SIZE + x] = color; };
     if (noise) for (let i = 0; i < 260; i++) disc(random() * SIZE, random() * SIZE, 2 + random() * 5, 1 + Math.floor(random() * 4));
-    else { disc(60, 78 + dy, 32, 1); disc(60, 90 + dy, 15, 2); disc(48, 68 + dy, 5, 3); disc(72, 68 + dy, 5, 3); }
+    else { disc(60, 78 + dy, 32, 1); disc(60, 90 + dy, 15, 2); disc(48, 68 + dy, 5, 3); disc(72, 68 + dy, 5, 3); if (swap && t > 14 && t < 21) disc(60, 38 + dy, 14, 4); }
     gif.writeFrame(px, SIZE, SIZE, { palette: PALETTE, delay: 50 });
   }
   gif.finish();
@@ -37,6 +37,7 @@ function makeGif(frames, noise = false) {
 const good = makeGif(24);
 writeFileSync(`${dir}/good.gif`, good);
 writeFileSync(`${dir}/noise.gif`, makeGif(8, true));
+writeFileSync(`${dir}/swap.gif`, makeGif(24, false, true));
 writeFileSync(`${dir}/still.gif`, makeGif(1));
 writeFileSync(`${dir}/movie.gif`, Buffer.from("RIFF0000WEBP"));
 
@@ -71,6 +72,24 @@ try {
   const moved = { lookX: differs(rest, look), lookY: differs(rest, lookUp), apart: differs(rest, apart), tap: differs(rest, tapped) };
   for (const [name, d] of Object.entries(moved)) assert.ok(d > 0.3, `${name} で絵が変わらない（${d}%）`);
   console.log(`PASS 操作（${Object.entries(moved).map(([k, v]) => `${k} ${v.toFixed(1)}%`).join("、")}）`);
+
+  // 部品が入れ替わる瞬間は、大きく動く部品も止まって待ち、同時に切り替わる。待機と反応は混ぜない（半透明の二重写しになる）
+  const swapped = await fromGif("swap", { outSpec: `${dir}/swap.json` });
+  assert.ok(!swapped.error, swapped.text);
+  const cut = JSON.parse(readFileSync(`${dir}/swap.json`, "utf8"));
+  const between = cut.stateMachine.layers.find((l) => l.name === "clip").transitions.filter((t) => t.from !== "entry");
+  assert.ok(between.length === 2 && between.every((t) => !t.durationMs), "待機と反応を混ぜている");
+  const valueAt = (keys, t) => { const n = keys.findIndex((k) => k.frame > t); if (n < 0) return keys.at(-1).value; if (!n) return keys[0].value; const [a, b] = [keys[n - 1], keys[n]]; return b.easing === "hold" ? a.value : a.value + ((b.value - a.value) * (t - a.frame)) / (b.frame - a.frame); };
+  let checked = 0;
+  for (const a of cut.animations.filter((x) => x.name === "idle" || x.name === "react")) {
+    const moving = a.tracks.filter((t) => t.property !== "opacity" && typeof t.keyframes[0].value === "number");
+    for (const T of new Set(a.tracks.filter((t) => t.property === "opacity").flatMap((t) => t.keyframes.slice(1).map((k) => k.frame)))) if (T % 3 === 2) for (const t of moving) {
+      const drift = Math.abs(valueAt(t.keyframes, T - 0.01) - valueAt(t.keyframes, T - 2));
+      assert.ok(drift < 0.4, `${a.name} ${t.target}.${t.property}: 切り替えの手前で ${drift} 動く`); checked++;
+    }
+  }
+  assert.ok(checked > 0, "部品の入れ替わりが試されていない");
+  console.log(`PASS 部品の入れ替わり（${checked} 件）`);
 
   // ViewModel の色を変えると、その色の面が変わる
   const scene = JSON.parse(readFileSync(`${dir}/good.json`, "utf8"));

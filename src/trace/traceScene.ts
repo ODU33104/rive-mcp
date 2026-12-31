@@ -100,25 +100,28 @@ export function buildTraceScene(tr: Trace, name: string, window?: { from: number
 
   const count = new Map<number, number>();
   const alive = (p: TracedPart, f: number): boolean => f >= p.start && f <= p.end;
+  // 部品が入れ替わるコマ。その 1 コマ手前からは全部品を止め、同じ瞬間に次の姿へ切り替える。
+  // 動かし続けると、形の違う部品どうしの境目がコマの間でずれ、隙間が見える
+  const swap = Array.from({ length: N }, (_, f) => tr.parts.some((p) => alive(p, f) !== alive(p, (f + N - 1) % N)));
   for (const p of tr.parts) {
     const seg = count.get(p.track) ?? 0, id = `part${p.track}${seg ? `_${seg}` : ""}`, len = p.end - p.start;
     count.set(p.track, seg + 1); sets.get(p.track)!.shapes.push(id);
     const here = (c: Curve, f: number): number => at(c, Math.max(0, Math.min(len, f - p.start)));
-    // 現れる直前と消えた直後は、動きの勢いのまま 1 コマ分のばす（切り替えの瞬間に取り残されない）
-    const near = (c: Curve, f: number): number => {
-      const e = f - p.start;
-      if (len && f >= 0 && f < N && c.length > 1 && (e === -1 || e === len + 1)) { const v = at(c, e < 0 ? 0 : len); return 2 * v - at(c, e < 0 ? 1 : len - 1); }
-      return here(c, f);
-    };
     const add = (target: string, property: string, c: Curve, off = 0, k = 100): void => {
       if (c.length < 2) return;
       // 回り続ける部品は、つなぎ目で逆回りしないよう角度を足す
       const turn = /otation/.test(property) && !p.start && p.end === N - 1 ? 360 * Math.round((at(c, N - 1) - at(c, 0)) / 360) : 0;
-      const tidy = (keys: Key[]): Key[] => keys.filter((q, n) => n === 0 || n === keys.length - 1 || q.value !== keys[n - 1].value || q.value !== keys[n + 1].value);
+      // ごくわずかしか動かない部品は、止めなくても隙間にならない（キーを増やさない）
+      const jumps = (f: number): boolean => Math.abs(here(c, f) - here(c, (f + N - 1) % N)) > (k > 100 ? 0.002 : /otation/.test(property) ? 0.1 : 0.4);
+      const tidy = (keys: Key[]): Key[] => keys.filter((q, n) => n === 0 || n === keys.length - 1 || q.value !== keys[n - 1].value || (q.value !== keys[n + 1].value && keys[n + 1].easing !== "hold"));
       const keys = (from: number, span: number): Key[] => {
-        const own = c.map(([f]) => f + p.start), marks = [p.start - 1, p.start, p.end, p.end + 1, 0, N - 1];
+        const own = c.map(([f]) => f + p.start), marks = [p.start, p.end, 0, N - 1, ...swap.flatMap((v, f) => (v && jumps(f) ? [f, (f + N - 1) % N] : []))];
         const fs = [...new Set([0, span, ...[...own, ...marks].flatMap((f) => [f - from, f - from + N])])].filter((f) => f >= 0 && f <= span).sort((a, b) => a - b);
-        return tidy(fs.map((f) => ({ frame: f * TICKS, value: rd(near(c, (f + from) % N) + (f + from >= N ? turn : 0) + off, k), easing: "linear" as const })));
+        return tidy(fs.flatMap((f): Key[] => {
+          const value = rd(here(c, (f + from) % N) + (f + from >= N ? turn : 0) + off, k), end = f === span && idle.whole;
+          if (!f || !swap[(f + from) % N] || !jumps((f + from) % N)) return [{ frame: f * TICKS, value, easing: "linear" }];
+          return end ? [{ frame: f * TICKS, value, easing: "hold" }] : [{ frame: f * TICKS - 1, value, easing: "hold" }, { frame: f * TICKS, value, easing: "linear" }];
+        }));
       };
       const still = (l: Key[]): Key[] => (l.every((q) => Math.abs((q.value as number) - (l[0].value as number)) < (k > 100 ? 0.002 : 0.05)) ? l.slice(0, 1) : l);
       if (L) reaction.push({ target, property, keyframes: keys(r1, L) } as Track);
@@ -145,7 +148,7 @@ export function buildTraceScene(tr: Trace, name: string, window?: { from: number
     [p.vertices, ...p.holes.map((q) => q.vertices)].forEach((vs, sub) => vs.forEach((v, i) => { for (const [property, c] of Object.entries(v) as Array<[string, Curve]>) add(`${id}#p${sub}_${i}`, property, c); }));
     const shown = (from: number, span: number): Key[] => {
       const on = Array.from({ length: span + 1 }, (_, f) => (alive(p, (f + from) % N) ? 1 : 0));
-      // 切り替えはコマの少し手前に置き、他の部品の動きとのずれを前後に半分ずつ分ける
+      // 切り替えはコマの 1 目盛り手前（コマの時刻ちょうどを描いたときに、必ず次の姿になっている）
       return on.map((v, f) => ({ frame: f === span && idle.whole ? f * TICKS : Math.max(0, f * TICKS - 1), value: v, easing: "hold" as const })).filter((_, f) => f === 0 || on[f] !== on[f - 1]);
     };
     if (len < N - 1) {
@@ -161,8 +164,9 @@ export function buildTraceScene(tr: Trace, name: string, window?: { from: number
   const follow = (n: string, input: string): object => ({ name: n, states: [{ name: n, blend1d: { input, animations: [{ animation: `${n}-low`, value: -100 }, { animation: `${n}-center`, value: 0 }, { animation: `${n}-high`, value: 100 }] } }], transitions: [{ from: "entry", to: n }] });
   shapes.push({ id: "hit", type: "ellipse", x: CX + pad, y: h / 2 + pad, width: w * 0.94, height: h * 0.94, fill: { color: "#00000000" } } as Shape);
   const colors = [...flat.values(), ...shades.map((s) => ({ property: s.property, color: s.color, share: 0 }))];
+  // 混ぜながら移ると、入れ替わる部品が半透明で重なって見える。反応の終わりは待機の始まりと同じ姿なので、そのまま切り替える
   const clipLayer = L
-    ? { name: "clip", states: [{ name: "idle", animation: "idle" }, { name: "react", animation: "react" }], transitions: [{ from: "entry", to: "idle" }, { from: "idle", to: "react", durationMs: 60, condition: { input: "tap" } }, { from: "react", to: "idle", durationMs: 80, exitTimeMs: Math.round((L * TICKS * 1000) / FPS) }] }
+    ? { name: "clip", states: [{ name: "idle", animation: "idle" }, { name: "react", animation: "react" }], transitions: [{ from: "entry", to: "idle" }, { from: "idle", to: "react", condition: { input: "tap" } }, { from: "react", to: "idle", exitTimeMs: Math.round((L * TICKS * 1000) / FPS) }] }
     : { name: "clip", states: [{ name: "idle", animation: "idle" }], transitions: [{ from: "entry", to: "idle" }] };
   const scene = {
     artboard: { name, width: Math.ceil(w + pad * 2), height: Math.ceil(h + pad * 2) }, groups, shapes,
