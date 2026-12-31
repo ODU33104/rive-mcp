@@ -2,6 +2,18 @@
 
 **Claude에서 Rive(`.riv`) 애니메이션을 만들고, 편집하고, 검사하고, 렌더링하며, 실시간으로 미리 봅니다. Rive 편집기와 구독이 필요 없습니다. 서버는 사용자의 컴퓨터에서 실행되며, 외부로 나가는 몇 가지 호출은 [네트워크 접근](#network-access)에 정리했습니다.**
 
+|  | 공식 Rive MCP | 공식 Rive CLI | 이미지→마스코트 생성기 | **rive-mcp** |
+|---|---|---|---|---|
+| 에디터를 열어 두어야 함 | 예(데스크톱) | 아니요 | 아니요 | **아니요** |
+| `.riv`를 처음부터 생성 | 에디터 안에서 | RML 텍스트로 | 이미지 한 장으로 | **JSON 장면 명세로** |
+| 기존 `.riv` 파일 편집 | 열려 있는 파일 | 아니요 | 아니요 | **예, 무손실** |
+| AI가 확인할 미리보기 렌더링 | — | 스크린샷 | — | **프레임, GIF/APNG/동영상, 비평 묶음** |
+| 린트 / 복구 / 런타임 사전 점검 | — | 테스트 | — | **예** |
+| 사람 ⇄ AI 채팅이 있는 로컬 Studio | 에디터 자체 | — | — | **예** |
+| 라이선스 | Rive 요금제 | Rive 요금제 | 유료 요금제 | **FSL-1.1-MIT(Fair Source, 각 버전은 2년 뒤 MIT로 전환)** |
+
+로드맵: [docs/ROADMAP.md](./docs/ROADMAP.md). CI에서는 [GitHub Action](./docs/github-action.md)으로, 로컬에서는 Studio의 Verify 탭에서 `.riv` 파일을 검증할 수 있습니다.
+
 🌐 [English](./README.md) | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
 **웹사이트: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
@@ -17,8 +29,7 @@
 편집 가능한 벡터 템플릿 61종, 색상·테마·속도·크기 설정, 상태 머신 입력 및 검증된 .riv 저장을 지원합니다. 로컬 Studio에는 MCP 클라이언트가 필요하지 않습니다. 아래 명령은 npm에 공개된 패키지를 사용합니다.
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # 환경을 확인하고, 브라우저가 없을 때만 Chromium을 설치
 npx -y rive-mcp-server studio
 ```
 
@@ -198,6 +209,8 @@ Node.js 20 이상과 Chromium 기반 브라우저(Chrome, Edge, Chromium)가 필
 
 예: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off`는 채팅 내 플레이어를 끄고 `on`은 항상 표시합니다.
 
+같은 플레이어를 VS Code 확장으로도 쓸 수 있습니다. `.riv` 파일을 열어 재생하고 어디가 깨졌는지 보여 줍니다. [vscode/](vscode/README.md)에서 빌드하세요.
+
 ## Studio: 사람과 AI의 협업
 
 `riv_studio`는 로컬 웹 페이지를 엽니다. 이 페이지에서 사람은 AI가 만든 결과를 살펴보고, 직접 편집하고, 변경을 요청합니다(처음 실행할 때 보이는 안내 포함, UI는 영어/일본어입니다).
@@ -290,6 +303,10 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 
 <a id="limitations"></a>
 
+## 벤치마크
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark)는 깨진 파일과 장면을 rive-mcp, 공식 웹 런타임, 공식 CLI에 각각 넣어 봅니다. 사례, 판정 기준, 원본 결과, 그리고 성적이 더 낮았던 첫 실행 결과까지 모두 들어 있으며 명령 하나로 다시 실행할 수 있습니다.
+
 ## 제한 사항
 
 - 런타임 API는 텍스트 런 목록을 노출하지 않습니다(이름으로 접근하는 것은 가능합니다).
@@ -355,7 +372,8 @@ Use, copy, modify and redistribute freely, including commercially, for any purpo
 other than a competing product or service. The `.riv` files and code it generates
 are yours without restriction. Each version becomes available under the MIT
 license two years after release. See [LICENSE](./LICENSE) for the exact terms and
-[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for
+provenance. Bundled third-party components:
 Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *Translation of this section is pending; the English README is authoritative.

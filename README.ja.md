@@ -14,7 +14,7 @@
 | 人間⇄AIチャット付きStudio | エディタ自体 | — | — | **あり** |
 | ライセンス | Riveプラン | Riveプラン | 有料プラン | **FSL-1.1-MIT（Fair Source、各版2年後にMIT）** |
 
-ロードマップ: [docs/ROADMAP.md](./docs/ROADMAP.md）。[GitHub Action](./docs/github-action.md) でCI検証でき、ローカルStudioの「検証」タブからも実行できます。
+ロードマップ: [docs/ROADMAP.md](./docs/ROADMAP.md)。[GitHub Action](./docs/github-action.md) でCI検証でき、ローカルStudioの「検証」タブからも実行できます。
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
@@ -252,6 +252,8 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 
 例: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`。`RIVE_MCP_UI=off` でチャット内プレイヤーを出さなくなり、`on` で必ず出します。
 
+同じプレイヤーを、`.riv` を開いて再生し、壊れている箇所を一覧にするVS Code拡張としても使えます。ビルド方法は [vscode/](vscode/README.md) にあります。
+
 ## Studio（Web UI）での人間↔AI協働
 
 `riv_studio` で開くローカルWeb画面は、AIが作った .riv を人間がその場で確認・直接編集・修正指示するためのものです（日本語/英語切替対応・初回ガイド付き）:
@@ -329,6 +331,10 @@ Studio のツールバーで PNG / APNG / GIF / WebM を押すだけで、その
 npm run build      # vendor（ランタイム同梱）+ tsc
 npm run test:e2e   # 実サーバーを spawn して全ツールを JSON-RPC 実呼び出し
 ```
+
+## ベンチマーク
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) では、壊したファイルと場面をrive-mcp・公式Webランタイム・公式CLIにかけて、見つけられるかを比べています。問題、判定基準、生の結果、成績が悪かった最初の実行結果まで置いてあり、コマンド1つで再実行できます。
 
 ## 制約
 

@@ -40,6 +40,7 @@ jobs:
       - run: npm run test:motion
       - run: npm run test:browser-setup
       - run: npm run test:contract
+      - run: node scripts/check-readme-i18n.mjs
       - run: npm run test:integrity
       - run: npm run test:host-recovery
       - run: npm run test:tool-profiles

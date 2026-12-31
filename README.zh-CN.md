@@ -2,6 +2,18 @@
 
 **在 Claude 中直接创建、编辑、检查、渲染并实时预览 Rive（`.riv`）动画，无需 Rive 编辑器，也无需订阅。服务器在你的电脑上运行；少数对外请求列在 [网络访问](#network-access) 中。**
 
+|  | Rive 官方 MCP | Rive 官方 CLI | 图片转吉祥物生成器 | **rive-mcp** |
+|---|---|---|---|---|
+| 需要打开编辑器 | 是（桌面版） | 否 | 否 | **否** |
+| 从零创建 `.riv` | 在编辑器中 | 由 RML 文本生成 | 由一张图片生成 | **由 JSON 场景描述生成** |
+| 编辑已有的 `.riv` 文件 | 当前打开的文件 | 否 | 否 | **是，无损** |
+| 渲染预览供 AI 检查 | — | 截图 | — | **单帧、GIF/APNG/视频、评审包** |
+| 检查 / 修复 / 运行时预检 | — | 测试 | — | **是** |
+| 带人机对话的本地 Studio | 编辑器本身 | — | — | **是** |
+| 许可证 | Rive 套餐 | Rive 套餐 | 付费套餐 | **FSL-1.1-MIT（Fair Source，每个版本 2 年后转为 MIT）** |
+
+路线图：[docs/ROADMAP.md](./docs/ROADMAP.md)。可以在 CI 中用 [GitHub Action](./docs/github-action.md) 验证 `.riv` 文件，也可以使用本地 Studio 的 Verify 标签页。
+
 🌐 [English](./README.md) | [日本語](./README.ja.md) | **简体中文** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
 **官网: [rive-mcp.pages.dev](https://rive-mcp.pages.dev)**
@@ -17,8 +29,7 @@
 从61个可编辑矢量模板中选择，自定义颜色、主题、速度和尺寸，测试状态机输入并下载经运行时验证的 .riv。独立本地Studio无需MCP客户端。以下命令使用已发布的npm包。
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # 检查环境，仅在找不到浏览器时安装 Chromium
 npx -y rive-mcp-server studio
 ```
 
@@ -198,6 +209,8 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 
 例如：`claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`。`RIVE_MCP_UI=off` 关闭聊天内播放器，`on` 强制开启。
 
+同样的播放器也可以作为 VS Code 扩展使用：打开 `.riv` 文件即可播放，并列出其中损坏的地方。从 [vscode/](vscode/README.md) 构建。
+
 ## Studio：人 ⇄ AI 协作
 
 `riv_studio` 会打开一个本地网页，人可以在其中检查、直接编辑 AI 生成的任何内容，并提出修改要求（包含首次使用引导，界面为英文/日文）：
@@ -289,6 +302,10 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 `docs/riv-format.md` 记录了写入器所用 `.riv` 二进制格式的逆向工程成果（typeKeys/propertyKeys 取自随附于 `vendor/rive-defs/defs.json` 的官方 `rive-runtime` 类型定义）。
 
 <a id="limitations"></a>
+## 基准测试
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) 把损坏的文件和场景分别交给 rive-mcp、官方 Web 运行时和官方 CLI 检查。用例、判定标准、原始结果，以及成绩较差的首次运行结果都在其中，一条命令即可重新运行。
+
 ## 局限
 
 - 运行时 API 不提供文字段枚举（可以按名称访问）
@@ -353,7 +370,8 @@ Use, copy, modify and redistribute freely, including commercially, for any purpo
 other than a competing product or service. The `.riv` files and code it generates
 are yours without restriction. Each version becomes available under the MIT
 license two years after release. See [LICENSE](./LICENSE) for the exact terms and
-[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for
+provenance. Bundled third-party components:
 Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *Translation of this section is pending; the English README is authoritative.
