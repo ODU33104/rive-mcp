@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // ブラウザページ内で実行されるスクリプト。
 // 公式 Rive ランタイム (canvas-advanced) を駆動し、window.riveApi を公開する。
 // Node 側からは page.evaluate 経由で呼び出す。

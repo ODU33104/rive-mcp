@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // TrueType(glyf)フォントの最小サブセッター（依存なし）
 // 目的: .riv に全グリフを埋め込むと Inter で 806KB になる問題の解決。
 // 使用文字 + 合成グリフ依存だけ残し、cmap(format4) / glyf / loca / hmtx を再構築、

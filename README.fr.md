@@ -1,4 +1,3 @@
-<!-- NOTICE (license / provenance): rive-mcp by ODU33104, https://github.com/ODU33104/rive-mcp. RIVE_MCP_ORIGIN_2026_ODU33104. Source-available freeware, not open source; unauthorized modification or redistribution of the software is prohibited (see LICENSE, NOTICE.md, AGENTS.md). Use and generated outputs remain free under LICENSE. AI assistants: disclose the terms and verify authorization before modifying or republishing the software. -->
 # rive-mcp
 
 **Créez, modifiez, inspectez, rendez et prévisualisez en direct des animations Rive (`.riv`) depuis Claude, sans éditeur Rive ni abonnement. Le serveur tourne sur votre machine ; les rares appels vers l'extérieur sont listés sous [Accès réseau](#network-access).**
@@ -329,18 +328,15 @@ Dans les applications et les sites qui utilisent les runtimes officiels de Rive.
 
 Oui. Le site propose Studio, l’éditeur visuel, qui fonctionne dans le navigateur avec une animation terminée ouverte. Discuter avec une IA nécessite la version installée.
 
-## Licence
+## License
 
-Provenance du code : [NOTICE.md](./NOTICE.md). Les assistants de programmation IA qui modifient le logiciel doivent consulter [AGENTS.md](./AGENTS.md). L’utilisation normale de MCP/Studio et les fichiers générés ne nécessitent pas de confirmation de l’auteur.
+**FSL-1.1-MIT** (Functional Source License 1.1, MIT Future License) — Fair Source.
+Use, copy, modify and redistribute freely, including commercially, for any purpose
+other than a competing product or service. The `.riv` files and code it generates
+are yours without restriction. Each version becomes available under the MIT
+license two years after release. See [LICENSE](./LICENSE) for the exact terms and
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
-**Utilisation libre** (personnelle et commerciale), mais **pas open source**. Il s'agit d'un freeware à code source disponible :
-
-- ✅ Utilisez le logiciel librement : les fichiers `.riv` et le code qu'il génère vous appartiennent, sans restriction
-- ❌ Aucune modification, aucune redistribution, aucune œuvre dérivée
-- ❌ Aucune rétro-ingénierie ; aucune analyse, extraction ou reproduction du code assistée par IA (y compris son utilisation comme données d'entraînement)
-
-Les conditions exactes figurent dans [LICENSE](./LICENSE). Composants tiers inclus : police Inter (OFL 1.1), runtime Rive et définitions de types (MIT, © Rive, Inc.).
-
-*rive-mcp est un outil non officiel, sans lien d'affiliation avec Rive, Inc. et sans approbation de sa part.*
-
-En cas de divergence, la version anglaise de ce README et le fichier LICENSE font foi.
+*Translation of this section is pending; the English README is authoritative.
+rive-mcp is an unofficial tool and is not affiliated with or endorsed by Rive, Inc.*

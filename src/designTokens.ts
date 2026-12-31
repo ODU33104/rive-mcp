@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // デザイントークン生成(決定論的・依存なし)
 // LLMに生の16進数やdurationを発明させると「AIっぽい安さ」の主因になる。
 // シード色+ムードから、OKLCH色空間で調和の取れたパレット・M3準拠モーショントークン・

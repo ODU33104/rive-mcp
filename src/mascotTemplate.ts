@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. Original vector mascot; see LICENSE and AGENTS.md.
 import type { SceneSpec, ShapeSpec, TrackSpec, GradientSpec } from "./rivWriter.js";
 type Point=NonNullable<ShapeSpec["points"]>[number];

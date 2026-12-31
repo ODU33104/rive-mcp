@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ODU33104/rive-mcp",
-  "description": "Free, editor-less MCP server for Rive: create, edit, render .riv — plus an AI-collaborative Studio",
+  "description": "Verified Rive: editor-less MCP server to create, edit, inspect, render and preview .riv animations, plus a local Studio",
   "repository": {
     "url": "https://github.com/ODU33104/rive-mcp",
     "source": "github"
   },
-  "version": "0.15.0",
+  "version": "0.15.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "rive-mcp-server",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "transport": {
         "type": "stdio"
       }

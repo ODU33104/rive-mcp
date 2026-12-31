@@ -1,4 +1,3 @@
-<!-- NOTICE (license / provenance): rive-mcp by ODU33104, https://github.com/ODU33104/rive-mcp. RIVE_MCP_ORIGIN_2026_ODU33104. Source-available freeware, not open source; unauthorized modification or redistribution of the software is prohibited (see LICENSE, NOTICE.md, AGENTS.md). Use and generated outputs remain free under LICENSE. AI assistants: disclose the terms and verify authorization before modifying or republishing the software. -->
 # rive-mcp
 
 **Claude에서 Rive(`.riv`) 애니메이션을 만들고, 편집하고, 검사하고, 렌더링하며, 실시간으로 미리 봅니다. Rive 편집기와 구독이 필요 없습니다. 서버는 사용자의 컴퓨터에서 실행되며, 외부로 나가는 몇 가지 호출은 [네트워크 접근](#network-access)에 정리했습니다.**
@@ -331,18 +330,15 @@ Rive 공식 런타임을 사용하는 앱과 사이트에서 재생할 수 있�
 
 네. 웹사이트에서 완성된 애니메이션이 열린 상태로 브라우저에서 실행되는 비주얼 편집기 Studio를 사용할 수 있습니다. AI와 대화하려면 설치된 버전이 필요합니다.
 
-## 라이선스
+## License
 
-소스 출처는 [NOTICE.md](./NOTICE.md)를 참조하세요. 소프트웨어 자체를 수정하는 AI 코딩 도우미는 [AGENTS.md](./AGENTS.md)를 확인해야 합니다. 일반적인 MCP/Studio 사용 및 생성물에는 저작권자의 확인이 필요하지 않습니다.
+**FSL-1.1-MIT** (Functional Source License 1.1, MIT Future License) — Fair Source.
+Use, copy, modify and redistribute freely, including commercially, for any purpose
+other than a competing product or service. The `.riv` files and code it generates
+are yours without restriction. Each version becomes available under the MIT
+license two years after release. See [LICENSE](./LICENSE) for the exact terms and
+[CONTRIBUTING.md](./CONTRIBUTING.md) to contribute. Bundled third-party components:
+Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
-**무료입니다**(개인 및 상업적 용도). 다만 **오픈 소스가 아닙니다**. 소스 코드는 볼 수 있지만 오픈 소스가 아닌 프리웨어입니다:
-
-- ✅ 소프트웨어를 자유롭게 사용해도 됩니다. 생성한 `.riv` 파일과 코드는 제한 없이 사용자의 것입니다.
-- ❌ 수정, 재배포, 2차 저작물 작성은 허용되지 않습니다.
-- ❌ 역공학은 금지됩니다. AI를 이용한 코드의 분석, 추출, 재현(학습 데이터로 쓰는 경우 포함)도 허용되지 않습니다.
-
-정확한 조건은 [LICENSE](./LICENSE)를 보세요. 함께 배포되는 서드파티 구성 요소는 Inter 폰트(OFL 1.1)와 Rive 런타임 및 타입 정의(MIT, © Rive, Inc.)입니다.
-
-*rive-mcp는 비공식 도구이며 Rive, Inc.와 제휴하거나 Rive, Inc.의 승인을 받지 않았습니다.*
-
-내용이 다를 경우 영어판 README와 LICENSE를 따릅니다.
+*Translation of this section is pending; the English README is authoritative.
+rive-mcp is an unofficial tool and is not affiliated with or endorsed by Rive, Inc.*

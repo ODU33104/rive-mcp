@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp: エディタ不要・無料・ローカル完結の Rive (.riv) MCP サーバー
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -60,6 +58,57 @@ const server = new McpServer({
   name: "rive-mcp",
   version: PACKAGE_VERSION,
 });
+
+// Tool annotations: readOnly = never writes files or changes state;
+// destructive = can overwrite/delete existing data or consume queued state;
+// idempotent = repeating with the same arguments has the same effect.
+const TOOL_ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }> = {
+  riv_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_inspect: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_render_frame: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_render_gif: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_render_apng: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_play_state_machine: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  riv_generate_code: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_dump: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_preflight: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_perf: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  riv_lint: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_repair: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_design_tokens: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_critique: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_import_svg: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_asset_search: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  riv_lottie_import: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_export_lottie: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_decompile: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_create: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_edit: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  riv_optimize: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_slice_image: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_rig_character: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_diff: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_render_video: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_render_sprites: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_batch_render: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_extract_assets: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_visual_diff: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_ab_compare: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_studio: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  riv_studio_notes: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  riv_ui_detect: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  riv_ui_prototype: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  riv_setup: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  riv_quick_create: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  riv_doctor: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function registerTool(name: string, config: any, handler: any) {
+  const annotations = TOOL_ANNOTATIONS[name];
+  if (!annotations) throw new Error(`Missing tool annotations for ${name}`);
+  return server.registerTool(name, { ...config, annotations }, handler);
+}
 
 type ToolResult = {
   content: Array<
@@ -154,17 +203,16 @@ function wrapRender<A extends unknown[]>(fn: (...args: A) => Promise<ToolResult>
 // inferred type so handlers stay unchanged. Factory form: reusing one zod
 // instance across tools would make the converter emit a $ref, which those
 // validators also reject.
-const point2D = () => z.array(z.number()).length(2) as unknown as z.ZodTuple<[z.ZodNumber, z.ZodNumber]>;
+const point2D = () => z.array(z.number()).length(2) as unknown as z.ZodType<[number, number]>;
 
 // ---- riv_list ----------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_list",
   {
     title: "List .riv files",
-    description:
-      "Recursively find .riv files under a directory and report size and format version for each.",
+    description: "Recursively find .riv files under a directory; report size and format version.",
     inputSchema: {
-      dir: z.string().describe("Directory to search (absolute or relative)"),
+      dir: z.string().describe("Directory to search"),
     },
   },
   wrap(async ({ dir }: { dir: string }) => {
@@ -204,14 +252,13 @@ server.registerTool(
 );
 
 // ---- riv_inspect -------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_inspect",
   {
     title: "Inspect a .riv file",
-    description:
-      "Extract full metadata from a .riv file: artboards, animations (duration/fps/loop), state machines and their inputs (name/type/initial value). Uses the official Rive runtime. Also decodes Data Binding (ViewModel) structure when present — ViewModel definitions and their properties, ViewModelInstances with resolved property values (including enum/nested-viewmodel/list references), enums, converters, and DataBind wiring (which target object/property each bind writes to) — via direct binary parsing (returned as `dataBinding`, omitted when the file has none).",
+    description: "Inspect a .riv: artboards, animations, state machines/inputs, and data-binding (ViewModel) structure when present.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
+      path: z.string().describe(".riv path"),
     },
   },
   wrap(async ({ path }: { path: string }) => {
@@ -247,22 +294,21 @@ server.registerTool(
 );
 
 // ---- riv_render_frame --------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_render_frame",
   {
     title: "Render a single frame to PNG",
-    description:
-      "Render one frame of a .riv animation or state machine to PNG. Returns the image inline and saves it to disk.",
+    description: "Render one frame of an animation/state machine to PNG (inline image + file).",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first)"),
-      animation: z.string().optional().describe("Linear animation name"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence)"),
-      time: z.number().optional().describe("Seconds to advance before capturing (default 0)"),
-      width: z.number().int().positive().max(4096).optional().describe("Output width in px (default: artboard width)"),
-      height: z.number().int().positive().max(4096).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
-      background: z.string().optional().describe("CSS background color (default: transparent)"),
-      outPath: z.string().optional().describe("Output PNG path (default: alongside the .riv)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation name"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+      time: z.number().optional().describe("Capture time, seconds (default 0)"),
+      width: z.number().int().positive().max(4096).optional().describe("Width px (default artboard)"),
+      height: z.number().int().positive().max(4096).optional().describe("Height px (default aspect)"),
+      background: z.string().optional().describe("Background CSS color (default transparent)"),
+      outPath: z.string().optional().describe("Output PNG (default alongside .riv)"),
     },
   },
   wrapRender(
@@ -309,22 +355,21 @@ server.registerTool(
 );
 
 // ---- riv_render_gif ----------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_render_gif",
   {
     title: "Render an animation to GIF",
-    description:
-      "Render a .riv animation (or state machine idle playback) to an animated GIF file for preview.",
+    description: "Render an animation/state machine to an animated GIF preview file.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation name (default: first state machine or animation)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
-      duration: z.number().positive().max(30).optional().describe("Seconds to render (default 2)"),
-      fps: z.number().int().positive().max(60).optional().describe("Frames per second (default 20)"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width in px (default 480)"),
-      background: z.string().optional().describe("CSS background color (default white — GIF has no alpha)"),
-      outPath: z.string().optional().describe("Output GIF path (default: alongside the .riv)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation (default first)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+      duration: z.number().positive().max(30).optional().describe("Duration seconds (default 2)"),
+      fps: z.number().int().positive().max(60).optional().describe("FPS (default 20)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default 480)"),
+      background: z.string().optional().describe("Background (default white; GIF has no alpha)"),
+      outPath: z.string().optional().describe("Output GIF (default alongside .riv)"),
     },
   },
   wrapRender(
@@ -382,25 +427,24 @@ server.registerTool(
 );
 
 // ---- riv_render_apng ---------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_render_apng",
   {
     title: "Render an animation to APNG",
-    description:
-      "Render a .riv animation (or state machine playback) to an animated PNG (APNG). Unlike GIF this supports 24-bit color plus full alpha transparency, and GitHub READMEs animate it like a regular image. Frames are rendered with a transparent background by default.",
+    description: "Render an animation/state machine to APNG (alpha transparency; animates in GitHub READMEs).",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation name (default: first state machine or animation)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
-      duration: z.number().positive().max(30).optional().describe("Seconds to render (default 2)"),
-      fps: z.number().int().positive().max(60).optional().describe("Frames per second (default 20)"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width (default 480)"),
-      height: z.number().int().positive().max(2048).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
-      transparent: z.boolean().optional().describe("Render on a transparent background to keep APNG alpha (default true). Set false to composite onto 'background'"),
-      background: z.string().optional().describe("CSS background color when transparent=false (default #ffffff)"),
-      loops: z.number().int().min(0).optional().describe("Loop count (0 = infinite, default 0)"),
-      out: z.string().optional().describe("Output path, .apng or .png (default: <name>.apng alongside the .riv)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation (default first)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+      duration: z.number().positive().max(30).optional().describe("Duration seconds (default 2)"),
+      fps: z.number().int().positive().max(60).optional().describe("FPS (default 20)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default 480)"),
+      height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
+      transparent: z.boolean().optional().describe("Keep alpha (default true); false uses background"),
+      background: z.string().optional().describe("Background if transparent=false (default #ffffff)"),
+      loops: z.number().int().min(0).optional().describe("Loops (0=infinite, default)"),
+      out: z.string().optional().describe("Output path, .apng or .png (default <name>.apng alongside the .riv)"),
     },
   },
   wrapRender(
@@ -467,19 +511,18 @@ const stepSchema = z.object({
   capture: z.boolean().optional().describe("Capture a PNG frame after this step"),
 });
 
-server.registerTool(
+registerTool(
   "riv_play_state_machine",
   {
     title: "Interactively drive a state machine",
-    description:
-      "Run a .riv state machine step by step: set/fire inputs, advance time, observe state transitions, and optionally capture frames. Returns a transition report: blend states are named blend(animation), and inputs lists all inputs at init, then only the ones that changed.",
+    description: "Drive a state machine: set/fire inputs, advance time, report state transitions, optionally capture frames.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      stateMachine: z.string().optional().describe("State machine name (default: first)"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
+      path: z.string().describe(".riv path"),
+      stateMachine: z.string().optional().describe("State machine name (default first)"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
       steps: z.array(stepSchema).max(50).describe("Sequence of interaction steps"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width in px (default 480)"),
-      background: z.string().optional().describe("CSS background color (default: transparent)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default 480)"),
+      background: z.string().optional().describe("Background CSS color (default transparent)"),
     },
   },
   wrapRender(
@@ -528,14 +571,13 @@ function playedStateMachine(bytes: Buffer, artboard: string | undefined, name: s
 }
 
 // ---- riv_generate_code -------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_generate_code",
   {
     title: "Generate integration code",
-    description:
-      "Generate ready-to-use integration code (React/Vue/Svelte/plain JS/Flutter) for a .riv file, using its real artboard, state machine and input names.",
+    description: "Generate integration code (React/JS/Vue/Svelte/Flutter) using the file's real artboard/state-machine/input names.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
+      path: z.string().describe(".riv path"),
       framework: z.enum(["react", "js", "vue", "svelte", "flutter"]).describe("Target: react, js (plain JavaScript), vue, svelte or flutter"),
       worker: z.boolean().optional().describe("framework js only: draw in a Web Worker with OffscreenCanvas so heavy artwork does not block the page. Returns main.js and rive-worker.js"),
     },
@@ -549,15 +591,14 @@ server.registerTool(
 );
 
 // ---- riv_dump ----------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_dump",
   {
     title: "Dump .riv binary structure",
-    description:
-      "Low-level dump of a .riv file's object stream (typeKeys, property values, hierarchy). Useful for debugging and format research. Large files return a summary unless full=true.",
+    description: "Low-level binary dump of a .riv: objects, typeKeys, properties, hierarchy. Use to find indices for riv_edit.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      full: z.boolean().optional().describe("Return every object (default: summary + first 50)"),
+      path: z.string().describe(".riv path"),
+      full: z.boolean().optional().describe("Return every object (default summary + first 50)"),
     },
   },
   wrap(async ({ path, full }: { path: string; full?: boolean }) => {
@@ -577,14 +618,14 @@ server.registerTool(
 );
 
 // ---- riv_preflight ------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_preflight",
   {
     title: "Check .riv runtime compatibility",
-    description: "Detect .riv features and compare optional target runtime versions with documented minimums. Report unsupported, conditional, or unverified support, and inspect the file with bundled official WASM.",
+    description: "Check which runtimes (web/iOS/Android/Flutter/Unity/React Native) can run a .riv; unknown where undocumented.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      targets: z.array(z.string()).optional().describe("Target runtimes (default: all supported target names)"),
+      path: z.string().describe(".riv path"),
+      targets: z.array(z.string()).optional().describe("Target runtimes (default all supported target names)"),
       versions: z.record(z.string(), z.string()).optional().describe("Target runtime versions as numeric dotted strings"),
       strict: z.boolean().optional().describe("Count unverified compatibility as a warning (default false)"),
     },
@@ -609,18 +650,17 @@ server.registerTool(
 );
 
 // ---- riv_perf ------------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_perf",
   {
     title: "Measure runtime cost of a .riv",
-    description:
-      "Play a state machine or animation in real time in the headless browser and report fps, JavaScript milliseconds per frame, curves and draw calls per frame, the named shapes rebuilt every frame (keyed vertices), groups moved by blendDirect inputs, and short advice. Numbers are estimates for this machine only.",
+    description: "Measure playback performance in headless Chromium: fps, JS time/frame, draw calls, per-frame rebuilt shapes. Estimates only.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
+      path: z.string().describe(".riv path"),
       artboard: z.string().optional(),
       stateMachine: z.string().optional().describe("Default: the artboard's first state machine"),
       animation: z.string().optional().describe("Measure a single animation instead of a state machine"),
-      width: z.number().int().positive().max(3840).optional().describe("Canvas width (default: artboard width)"),
+      width: z.number().int().positive().max(3840).optional().describe("Canvas width (default artboard width)"),
       height: z.number().int().positive().max(2160).optional(),
       seconds: z.number().min(1).max(15).optional().describe("Measurement length (default 3)"),
       top: z.number().int().min(1).max(20).optional().describe("How many shapes to list (default 5)"),
@@ -634,14 +674,13 @@ server.registerTool(
 );
 
 // ---- riv_lint ------------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_lint",
   {
     title: "Diagnose a .riv file for structural problems",
-    description:
-      "Static diagnostic pass over a .riv file: broken/out-of-range references, oversized embedded assets, state-machine states unreachable by any transition, unconditional self-transitions (infinite-loop risk), unused state-machine inputs, keyframe easing silently discarded on a track's last keyframe, plus motion-quality rules (all-linear robotic movement, teleporting objects, missing stagger on simultaneous fade-ins, one-sided scale animation). Complements riv_dump (which shows raw structure but doesn't judge it).",
+    description: "Static diagnostics: broken references, unreachable states, unused inputs, oversized assets, motion-quality issues.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
+      path: z.string().describe(".riv path"),
       all: z.boolean().optional().describe("Return every finding. Default: one entry per rule with a count, a representative message and sample target names"),
     },
   },
@@ -659,14 +698,14 @@ server.registerTool(
 );
 
 // ---- riv_repair ----------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_repair",
   {
     title: "Repair safe .riv lint findings",
-    description: "Repair lint findings one change at a time. Compare pixels for each candidate, skip visual changes with reasons, and validate the final result before writing. dryRun never writes.",
+    description: "Safely repair lint findings one change at a time; skip any change that alters rendering. dryRun never writes.",
     inputSchema: {
       path: z.string().describe("Source .riv path"),
-      out: z.string().optional().describe("Output path (default: <name>.repaired.riv next to the source; the source is never overwritten)"),
+      out: z.string().optional().describe("Output path (default <name>.repaired.riv next to the source; the source is never overwritten)"),
       dryRun: z.boolean().optional().describe("Inspect and validate without writing (default false)"),
       fixes: z.array(z.enum(["unused-input", "dead-easing", "broken-reference", "unused-interpolator"])).optional()
         .describe("Selected fix types (default all supported types)"),
@@ -811,12 +850,11 @@ server.registerTool(
 );
 
 // ---- riv_design_tokens -------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_design_tokens",
   {
     title: "Generate a design-token set (palette / motion / layout)",
-    description:
-      "Deterministically generate professional design tokens for a scene BEFORE calling riv_create: an OKLCH-harmonized palette (with WCAG contrast ratios), gradient pairs, Material-Motion-derived durations & easing roles, spacing/radius/stroke scales and a type scale. Call this first, then use ONLY the returned values in the scene spec — never invent raw hex colors or ad-hoc durations. Inputs: optional seed color, mood (calm|playful|elegant|tech|warm|natural), scheme (dark|light).",
+    description: "Generate design tokens first: OKLCH palette with WCAG contrast, gradients, motion durations/easings, spacing/type scales. Deterministic from seed color + mood.",
     inputSchema: {
       seed: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Brand/seed color #RRGGBB (optional; mood default hue otherwise)"),
       mood: z.enum(["calm", "playful", "elegant", "tech", "warm", "natural"]).optional().describe("Sets the default hue when seed is absent (default calm)"),
@@ -830,17 +868,16 @@ server.registerTool(
 );
 
 // ---- riv_critique ------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_critique",
   {
     title: "Critique a .riv: filmstrip + onion skin + motion vectors + metrics + checklist",
-    description:
-      "One-call review bundle for the render→critique→revise loop. Returns (1) a FILMSTRIP image — N frames left→right across the duration, so motion is readable as a sequence, (2) an ONION-SKIN image — all frames ghost-overlaid so every mover leaves a visible trail (use it to check trajectories and travel direction vs the artwork's facing), (3) a MOTION REPORT — displacement/rotation vector per animated object (round trips and loops report their farthest offset) computed from the file data, (4) objective design metrics + lint counts with the top rules (full list: riv_lint), and (5) a fixed 7-axis scoring checklist (incl. spatial/directional coherence). LOOK at the images, score each axis 1-5, fix anything below 4 (riv_edit / regenerate), then re-run. Iterate at least twice before delivering any non-trivial scene.",
+    description: "One-call motion review bundle: filmstrip, onion-skin overlay, motion report, metrics, lint findings, 7-axis scoring checklist.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation to sample (default: first)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation to sample (default first)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
       frames: z.number().int().min(2).max(10).optional().describe("Frames to sample across the duration (default 6)"),
       width: z.number().int().min(120).max(480).optional().describe("Width of each filmstrip cell (default 200 — keep small, it saves tokens)"),
       individualFrames: z.boolean().optional().describe("Also return each sampled frame as a separate full-size image (default false)"),
@@ -921,12 +958,11 @@ async function svgToSpecFile(svgText: string, outSpec: string, idPrefix?: string
   };
 }
 
-server.registerTool(
+registerTool(
   "riv_import_svg",
   {
     title: "Import an SVG as Rive vector shapes",
-    description:
-      "Convert an SVG file (Figma/Illustrator export, icon, illustration) into Rive bezier path shapes — the professional way to get high-quality artwork instead of drawing with primitives. Writes a scene-fragment JSON (shapes with full cubic vertices, gradients, strokes) and returns a rendered preview. Use the fragment in riv_create via \"imports\". Supports path/rect/circle/ellipse/polygon/polyline/line, nested transforms, style attrs, linear/radial gradients. Not imported: <text> (use texts[] with a font), <image>, filters, masks.",
+    description: "Import SVG (Figma/Illustrator/icons) as true Rive bezier shapes; output plugs into riv_create via imports.",
     inputSchema: {
       svgPath: z.string().optional().describe("Path to the .svg file"),
       svg: z.string().optional().describe("Inline SVG markup (alternative to svgPath)"),
@@ -943,18 +979,17 @@ server.registerTool(
 );
 
 // ---- riv_asset_search --------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_asset_search",
   {
     title: "Search/fetch professional vector icons (Iconify)",
-    description:
-      "Search Iconify's ~200k professionally designed open-source icons and convert one directly into Rive shapes. Two modes: query-only returns matching icon names; icon+outSpec downloads the SVG and imports it (same output as riv_import_svg). Requires network access to api.iconify.design.",
+    description: "Search Iconify's icon library (network) and import an icon as Rive shapes for riv_create.",
     inputSchema: {
       query: z.string().optional().describe("Search terms, e.g. 'rocket launch'"),
       limit: z.number().int().min(1).max(64).optional().describe("Max results (default 24)"),
       icon: z.string().optional().describe("Icon to fetch, e.g. 'solar:rocket-bold' (from a previous search)"),
       outSpec: z.string().optional().describe("Required with icon: output scene-fragment JSON path"),
-      idPrefix: z.string().optional().describe("Prefix for generated shape ids; applies when fetching an icon (default: the icon name with non-alphanumerics replaced, plus an underscore)"),
+      idPrefix: z.string().optional().describe("Prefix for generated shape ids; applies when fetching an icon (default the icon name with non-alphanumerics replaced, plus an underscore)"),
     },
   },
   wrap(async ({ query, limit, icon, outSpec, idPrefix }: { query?: string; limit?: number; icon?: string; outSpec?: string; idPrefix?: string }) => {
@@ -992,12 +1027,11 @@ server.registerTool(
 // Lottie(bodymovin) JSON → シーン断片。groups/shapes/animations を全て持つ
 // (riv_import_svg のフラグメントより richer: LottieFilesの完成品はタイミング/振付/
 // イージングそのものが素材なので、静止形状だけでなくアニメも一緒に持ち出す)
-server.registerTool(
+registerTool(
   "riv_lottie_import",
   {
     title: "Import a Lottie/bodymovin JSON as a Rive scene fragment (art + timing + easing)",
-    description:
-      "Convert a Lottie (bodymovin, .json) animation — the format of LottieFiles' free animation library — into a riv_create scene fragment. Unlike riv_import_svg (shapes only), this keeps the keyframed timing: position, rotation, scale and opacity with their exact bezier easing (not mapped to a named preset), shape/null/precomp layer hierarchy, solid layers, gradient fills, stroke trim-path animation, and layer in/out visibility windows. Writes a scene-fragment JSON with {groups,shapes,animations} plus a rendered preview and a coverage/warnings summary. Since the fragment includes animations (which riv_create's \"imports\" mechanism does not merge), splice its groups/shapes/animations arrays directly into your riv_create scene spec instead of using \"imports\". Supported: shape layers (path/ellipse/rect/star/polygon/fill/stroke/gradient/trim/nested groups), null layers, solid layers, one level of precomp inlining, parented layers, hold and bezier easing. Not imported (counted in coverage.skipped, not silently dropped): text layers, masks, track mattes, repeaters, merge-paths, path/gradient-position keyframe morphing (frozen to first frame + warning), time-remapped precomps, expressions.",
+    description: "Convert Lottie JSON to a Rive scene fragment: shapes, keyframes with exact easing, morphs, gradients, trim paths. Unsupported parts are counted.",
     inputSchema: {
       path: z.string().optional().describe("Path to the Lottie .json file"),
       json: z.string().optional().describe("Inline Lottie JSON text (alternative to path)"),
@@ -1047,18 +1081,17 @@ server.registerTool(
 );
 
 // ---- riv_export_lottie ------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_export_lottie",
   {
     title: "Export a .riv animation to Lottie JSON",
-    description:
-      "Export one .riv animation to Lottie JSON. Reports unsupported and approximated features, and indicates whether pixel comparison was available.",
+    description: "Export one animation to Lottie JSON; lists lost/approximated features.",
     inputSchema: {
       path: z.string().describe("Path to a .riv file"),
-      out: z.string().optional().describe("Output JSON path (default: adjacent .lottie.json)"),
-      artboard: z.string().optional().describe("Artboard name (default: first)"),
-      animation: z.string().optional().describe("Animation name (default: first; all unsupported)"),
-      fps: z.number().positive().optional().describe("Output FPS (default: animation FPS)"),
+      out: z.string().optional().describe("Output JSON path (default adjacent .lottie.json)"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation name (default first; all unsupported)"),
+      fps: z.number().positive().optional().describe("Output FPS (default animation FPS)"),
     },
   },
   wrap(async ({
@@ -1092,15 +1125,14 @@ server.registerTool(
 );
 
 // ---- riv_decompile -----------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_decompile",
   {
     title: "Decompile a .riv into an editable scene spec",
-    description:
-      "Reverse a .riv file into a riv_create scene spec (shapes with bezier vertices, solid/gradient fills incl. gradient opacity, blend modes, artboard background, groups/solos, trim paths, clipping, animations with named easings, loop modes). Paint objects are resolved by parentId, so editor-authored files (paints deferred to the stream tail) decompile correctly. Use it to study professional files as few-shot examples, or to remix them — art AND hand-tuned animation tracks — into new scenes (decompile → edit spec → riv_create; see samples/night-delivery). Object types outside the writer's coverage are counted in 'skipped', not silently dropped. Note: community/marketplace files are CC BY 4.0 — keep attribution.",
+    description: "Decompile a .riv into an editable scene spec (paths, gradients, solos, trim paths, animation tracks). Unsupported types are counted.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      outSpec: z.string().optional().describe("Write the scene spec JSON here (default: return summary only)"),
+      path: z.string().describe(".riv path"),
+      outSpec: z.string().optional().describe("Write the scene spec JSON here (default return summary only)"),
     },
   },
   wrap(async ({ path, outSpec }: { path: string; outSpec?: string }) => {
@@ -1121,112 +1153,16 @@ server.registerTool(
 );
 
 // ---- riv_create --------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_create",
   {
     title: "Create a .riv file from a scene spec",
-    description: `Create a working .riv animation file from scratch (no Rive editor needed) and validate it with the official runtime. Returns a rendered preview frame.
-For polished results (gradients, organic bezier curves, easing, springy motion), read the "rive-design-guidelines" prompt this server exposes before designing a non-trivial scene.
-Scene spec example:
-{
-  "artboard": {"name":"Demo","width":400,"height":300},
-  "backgroundColor": "#1a1a2e",
-  "shapes": [
-    {"id":"box","type":"rect","x":120,"y":150,"width":80,"height":80,"cornerRadius":12,"rotation":0,"opacity":1,
-     "fill":{"color":"#e94560"},"stroke":{"color":"#fff","thickness":3}},
-    {"id":"ball","type":"ellipse","x":280,"y":150,"width":70,"height":70,
-     "fill":{"gradient":{"type":"linear","stops":[{"color":"#00d9ff"},{"color":"#0066ff"}]}}},
-    {"id":"tri","type":"polygon","x":200,"y":100,"points":[{"x":0,"y":-40},{"x":35,"y":20},{"x":-35,"y":20}],"fill":{"color":"#ffd700"}}
-  ],
-  "animations": [
-    {"name":"spin","fps":60,"duration":60,"loop":"loop","tracks":[
-      {"target":"box","property":"rotation","keyframes":[{"frame":0,"value":0},{"frame":60,"value":360,"easing":"linear"}]},
-      {"target":"ball","property":"y","keyframes":[{"frame":0,"value":150},{"frame":30,"value":80,"easing":"ease-out"},{"frame":60,"value":150,"easing":"ease-in"}]}
-    ]}
-  ],
-  "stateMachine": {"name":"SM","inputs":[{"name":"go","type":"bool"}],
-    "states":[{"name":"spinning","animation":"spin"}],
-    "transitions":[{"from":"entry","to":"spinning","condition":{"input":"go"}}]}
-}
-Rich motion without computing coordinates yourself:
-- Smooth curves (outlines are straight-edged unless "smooth": true, morphing "points" tracks included): a polygon with "smooth": true draws a curve through its points ([x,y] or {"x","y"}); {"x":0,"y":0,"corner":true} keeps a point sharp; subpaths can override smooth.
-  {"id":"leaf","type":"polygon","smooth":true,"points":[[0,-60],[30,-10],{"x":0,"y":50,"corner":true},[-30,-10]],"fill":{"color":"#4caf50"}}
-- Morph: a "points" track lists an outline per keyframe (the shape itself then needs no points). Differing point counts, start points and winding are matched automatically; omit points to hold, "pose":0 reuses keyframe 0.
-  {"target":"line","property":"points","stagger":15,"echo":{"count":3,"lag":3,"opacity":0.45},"keyframes":[{"frame":0,"points":[[0,-80],[80,0],[0,80],[-80,0]]},{"frame":60,"points":[[0,-90],[20,-20],[90,0],[20,20],[0,90],[-20,20],[-90,0],[-20,-20]],"easing":"ease-in-out"},{"frame":120,"pose":0,"easing":"ease-in-out"}]}
-  Options: "targets":[ids] shares the motion, echo.target limits trails to one of them, "stagger" spreads a delay along the outline (frames), "vertices" sets the vertex count.
-- Generators (artboard-level, seeded, loop seamlessly; added to "animation" or the first animation, creating a 240-frame loop if none). x,y place them (school defaults to the artboard center):
-  "generators":[{"type":"orbit","id":"school","x":200,"y":150,"count":14,"radius":[140,70],"turns":1,"shape":"fish","size":16,"colors":["#8FE9FF","#C6A8FF"]},
-    {"type":"school","id":"shoal","y":120,"count":30,"size":16,"direction":"left","shape":["fish","slim"]},
-    {"type":"branches","id":"coral","x":80,"y":300,"length":70,"depth":4,"thickness":12,"sway":5},
-    {"type":"strands","id":"tentacles","x":300,"y":80,"count":7,"width":90,"length":140,"amplitude":16},
-    {"type":"rise","id":"bubbles","x":200,"y":300,"width":380,"height":300,"count":30,"size":8,"style":"bubble"}]
-  Fish shape (orbit, school): fish|slim|round|angel|dot|points, or a list to mix; "wag" = tail beats per loop (0 = still). school swims across and re-enters off screen: "direction", "crossings", "groups", "spread", "height", "bob". branches and strands are tapered ("taper" 0..1); several branch "colors" become a root-to-tip gradient. rise style: dot|bubble; cycles/turns/crossings are integers.
-- Many small dots as one cheap shape: {"id":"stars","type":"dots","x":200,"y":150,"size":2,"color":"#FFFFFF","scatter":{"count":300,"width":400,"height":300,"seed":1}} (or "points":[[x,y],...]).
-- Strokes accept "gradient" like fills; tracks can animate "strokeColor" and "strokeThickness".
-- "simplify": true on a track, animation, artboard or scene drops keys that do not change the motion (generated tracks do this by default; false disables).
-Character animation (images/groups/mesh):
-{
-  "groups": [{"id":"rig","x":300,"y":200}],
-  "images": [{"id":"chara","pngPath":"./cat.png","x":0,"y":0,"scale":0.25,"parent":"rig",
-    "mesh":{"columns":6,"rows":6}}],
-  "animations": [{"name":"idle","duration":240,"loop":"loop","tracks":[
-    {"target":"rig","property":"y","keyframes":[{"frame":0,"value":200},{"frame":120,"value":195,"easing":"ease-in-out"},{"frame":240,"value":200,"easing":"ease-in-out"}]},
-    {"target":"chara#v0_3","property":"x","keyframes":[{"frame":0,"value":0},{"frame":120,"value":40,"easing":"ease-in-out"},{"frame":240,"value":0,"easing":"ease-in-out"}]}
-  ]}]
-}
-State machine listeners and Direct Blend (blendDirect mixes each animation by its number input / 100, so put the base pose on a lower layer; listeners target a shape/image/group/text/nested id, type click|down|up|enter|exit|move). Complete working scene:
-{"artboard":{"width":200,"height":120},"shapes":[{"id":"btn","type":"rect","x":40,"y":60,"width":40,"height":40,"fill":{"color":"#e94560"}},{"id":"bar","type":"rect","x":130,"y":60,"width":20,"height":20,"fill":{"color":"#00d9ff"}}],"animations":[{"name":"low","duration":1,"tracks":[{"target":"bar","property":"scaleX","keyframes":[{"frame":0,"value":1}]}]},{"name":"full","duration":1,"tracks":[{"target":"bar","property":"scaleX","keyframes":[{"frame":0,"value":5}]}]}],"stateMachine":{"name":"sm","inputs":[{"name":"level","type":"number","initial":0}],"layers":[{"states":[{"name":"base","animation":"low"}],"transitions":[{"from":"entry","to":"base"}]},{"states":[{"name":"mix","blendDirect":{"animations":[{"animation":"full","input":"level"}]}}],"transitions":[{"from":"entry","to":"mix"}]}],"listeners":[{"target":"btn","type":"enter","actions":[{"input":"level","value":100}]},{"target":"btn","type":"exit","actions":[{"input":"level","value":0}]}]}}
-- layouts[]: Flex nodes {id,parent?,width?,height?,widthMode?,heightMode?,widthWeight?,heightWeight?,direction?,justifyContent?,alignItems?,gap?,padding?,margin?,wrap?,fillColor?}. Modes: fixed (default), percent (width/height is 0-100 percentage), auto (hug contents), fill (remaining space; optional positive weight per axis). gap: number or {horizontal?,vertical?}; padding/margin: number or {left?,right?,top?,bottom?}. Parent must be an earlier layout id. Shapes themselves do not become Flex items.
-- images[].pngPath: PNG file embedded into the .riv. mesh enables vertex deformation; vertices addressed as "<imageId>#v<row>_<col>" (row 0 = top), coordinates in the image's natural pixel space centered at origin. Mesh vertex tracks support x/y only.
-- texts[].followPath {"path":"<shapes[].id>","start":0,"end":1,"offset":0,"strength":1,"orient":true} bends the text along that shape's path (text on path; start/end/offset are 0-1 fractions of the path length). Needs fonts[] like any text.
-- groups are Nodes usable as parents (parent) of shapes/images for rig hierarchies and pivots; animatable like shapes.
-- transitions support exitTimeMs (play source animation this long before transitioning).
-Motion presets (tuned amplitudes and easings; about 10x fewer tokens than hand-authored keyframes):
-"animations":[{"name":"intro","duration":90,"presets":[
-  {"preset":"pop-in","target":"logo"},
-  {"preset":"rise-in","targets":["c1","c2","c3"],"at":12,"stagger":4},
-  {"preset":"float","target":"logo"}
-],"tracks":[]}]
-Available: fade-in rise-in drop-in slide-in pop-in bounce-in | fade-out sink-out slide-out pop-out | pulse heartbeat tada shake wobble | breathing float sway spin glow-pulse blink(for eyelid overlays). Options: at(start frame), stagger(frames between targets), intensity(0.25-3), direction(left|right|up|down), cycleSeconds. Ambient presets (breathing..blink) span the whole animation seamlessly. A preset and a manual track must not drive the same target+property.
-Pro features: stroke.trim {start,end,mode} + trimStart/trimEnd tracks (draw-on effect), shapes[].clipBy (mask via an invisible shape), groups[].solo+active + soloActive track with keyframes[].ref (pose/mouth switching), constraints [{type:"followPath",item,path}] + followDistance track 0-1 (motion along a path), open paths (closed:false), multi-contour shapes (subpaths), stroke cap/join.
-Visual effects: stroke.position "inside"|"outside" (closed paths); stroke.dash {"pattern":[dash,gap,...],"offset"?,"percent"?}; blendMode "additive" with optional additiveAmount 0-1 (needs backgroundColor, adds nothing over transparency); fill.gradient type "angular" (conic; start=center, end=direction of the first stop); fill.image / stroke.image {"pngPath","scaleX"?,"scaleY"?,"offsetX"?,"offsetY"?,"rotation"?,"wrap"?:"clamp"|"repeat"|"mirror","size"?:"fill"|"original"}; shapes/groups/images mask {"source":"<shape or group id>","mode"?:"alpha"|"invertedAlpha"|"luminance"|"invertedLuminance","sourceVisible"?} (soft mask, the source is not drawn by default); bitmapCache true or {"resolution"} (top level or per artboard). The local preview does not draw Layer Masks and shows additive strength at 100%.
-"imports":[{"spec":"logo.scene.json","x":200,"y":150,"scale":0.8}] places riv_import_svg / riv_asset_search fragments under a wrapper group (id = file basename) — animate the wrapper or individual shape ids. PREFER imported real vector art over drawing with primitives for anything illustrative.
-Recommended flow: riv_design_tokens → (riv_import_svg / riv_asset_search for artwork) → riv_create (token values + presets + imports) → riv_critique → fix → re-critique.
-Shape z-order: later in array = on top; images render above shapes. properties for tracks: x,y,rotation(deg),scaleX,scaleY,opacity(0-1),width,height,fillColor(needs "color" in keyframes). Colors: #RRGGBB or #AARRGGBB. rotation in degrees. Easings include emphasized-decel (enters) / emphasized-accel (exits).
-Audio: "audio":[{"id":"beep","path":"./beep.wav"}] embeds a WAV/MP3/FLAC file (path resolved relative to cwd, or pass bytes directly). "events":[{"id":"beepEvent","type":"audio","audio":"beep"}] declares an AudioEvent bound to that clip. Trigger it either from a state machine state ("states":[{"name":"s1","fireEvent":"beepEvent"}]) or at specific frames inside a timeline via animations[].events: {"name":"anim1","duration":60,"tracks":[...],"events":[{"event":"beepEvent","frame":0},{"event":"beepEvent","frame":30}]}. NOTE: this server's preview (Canvas2D) does not play audio, so PNG/GIF/video previews and riv_studio stay silent. The AudioAsset/AudioEvent are still written correctly and play in a GPU-backed Rive runtime (WebGL/Skia).`,
+    description: "Build a .riv from a JSON scene spec (or scenePath), validate with the official runtime, return a preview. Scene: artboard, shapes/images/texts/groups, animations (tracks with keyframes/easing or motion presets), stateMachine (inputs/states/transitions/listeners), generators, imports from riv_import_svg. For non-trivial scenes, read the rive-design-guidelines prompt first; prefer riv_design_tokens + presets + imported art, then riv_critique.",
     inputSchema: {
       outPath: z.string().describe("Output .riv path"),
-      scene: z.object({
-        layouts: z.array(z.object({
-          id: z.string(),
-          parent: z.string().optional(),
-          width: z.number().nonnegative().optional(),
-          height: z.number().nonnegative().optional(),
-          widthMode: z.enum(["fixed", "percent", "auto", "fill"]).optional(),
-          heightMode: z.enum(["fixed", "percent", "auto", "fill"]).optional(),
-          widthWeight: z.number().positive().optional(),
-          heightWeight: z.number().positive().optional(),
-          direction: z.enum(["row", "column"]).optional(),
-          justifyContent: z.enum(["start", "center", "end", "space-between"]).optional(),
-          alignItems: z.enum(["start", "center", "end"]).optional(),
-          wrap: z.boolean().optional(),
-          gap: z.union([z.number().nonnegative(), z.object({
-            horizontal: z.number().nonnegative().optional(),
-            vertical: z.number().nonnegative().optional(),
-          })]).optional(),
-          padding: z.union([z.number().nonnegative(), z.object({
-            left: z.number().nonnegative().optional(), right: z.number().nonnegative().optional(),
-            top: z.number().nonnegative().optional(), bottom: z.number().nonnegative().optional(),
-          })]).optional(),
-          margin: z.union([z.number().nonnegative(), z.object({
-            left: z.number().nonnegative().optional(), right: z.number().nonnegative().optional(),
-            top: z.number().nonnegative().optional(), bottom: z.number().nonnegative().optional(),
-          })]).optional(),
-          fillColor: z.string().optional(),
-        }).passthrough()).optional(),
-      }).passthrough().optional().describe("Scene spec with optional Flex layouts (see tool description). Give this or scenePath."),
-      scenePath: z.string().optional().describe("Path to a scene spec JSON file, for scenes too large to pass inline (e.g. generated by a script). Used when scene is omitted."),
-      previewTime: z.number().optional().describe("Seconds into first animation for the preview frame (default 0.4)"),
+      scene: z.object({}).passthrough().optional().describe("Scene spec; or use scenePath. Optional layouts[]: Flex nodes {id,parent,width,height,widthMode,heightMode,direction,justifyContent,alignItems,gap,padding,margin,wrap,fillColor}"),
+      scenePath: z.string().optional().describe("Scene spec JSON file (instead of scene)"),
+      previewTime: z.number().optional().describe("Preview time seconds (default 0.4)"),
     },
   },
   wrapRender(
@@ -1267,23 +1203,21 @@ Audio: "audio":[{"id":"beep","path":"./beep.wav"}] embeds a WAV/MP3/FLAC file (p
 );
 
 // ---- riv_edit ----------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_edit",
   {
     title: "Edit an existing .riv file",
-    description:
-      "Modify an existing .riv (lossless roundtrip): set any property, change named text runs, delete objects (with automatic subtree + reference remapping), or edit keyframes on an existing animation (op=setKeyframes). Use riv_dump to find object indices/names. Renders a preview of the result.\n" +
-      "setKeyframes: target an animated object via index/name(+type), give 'animation' (LinearAnimation name) and 'property' (x/y/rotation/scaleX/scaleY/opacity/width/height — rotation in degrees), then 'keyframes' (array of {frame,value,easing}). 'mode': replace (default, swaps the whole track) | add (appends keyframes, creating the track if absent) | remove (deletes keyframes matching the given frame numbers; keyframes[].value/easing are ignored).",
+    description: "Losslessly edit a .riv: set properties, swap named text, delete subtrees (references remapped), add/replace/remove keyframes. Find targets with riv_dump. Returns a preview.",
     inputSchema: {
       path: z.string().describe("Source .riv path"),
-      outPath: z.string().optional().describe("Output path (default: overwrite source)"),
+      outPath: z.string().optional().describe("Output path (default overwrite source)"),
       edits: z.array(
         z.object({
           op: z.enum(["set", "setText", "delete", "setKeyframes"]).describe("set: properties; setText: text run; delete: object; setKeyframes: animation track"),
           index: z.number().int().optional().describe("Target by riv_dump global index"),
           name: z.string().optional().describe("Target by object name (setText: run name; setKeyframes: animated object name)"),
           type: z.string().optional().describe("Filter by typeName when targeting by name"),
-          set: z.record(z.unknown()).optional().describe("op=set: property name -> value (colors as #RRGGBB)"),
+          set: z.record(z.string(), z.unknown()).optional().describe("op=set: property name -> value (colors as #RRGGBB)"),
           text: z.string().optional().describe("op=setText: new text"),
           animation: z.string().optional().describe("op=setKeyframes: LinearAnimation name"),
           property: z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity", "width", "height"]).optional()
@@ -1316,15 +1250,14 @@ server.registerTool(
 );
 
 // ---- riv_optimize --------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_optimize",
   {
     title: "Optimize a .riv file (lossless)",
-    description:
-      "Shrink a .riv without changing its visual output: remove unreferenced objects (dangling easing interpolators, fired-events nothing points to, empty keyframe tracks left over from prior edits) and thin redundant keyframes on strictly-linear-interpolation runs within a tolerance. Only runs where every segment is linear are touched — any run touching hold/cubic easing is left alone, so no easing gets shifted (see keyed_property.cpp semantics: a KeyFrame's interpolationType applies to the segment going INTO the next frame). Colors and id-keyframes (soloActive) are never thinned, only numeric (KeyFrameDouble) tracks. Each step is a boolean that is on by default (set it to false to skip that step), and the run is idempotent/safe to repeat. Use dryRun=true to see the removal/thinning plan without writing anything. Run riv_lint afterwards if in doubt.",
+    description: "Shrink a .riv without visual change: drop unreferenced items and redundant linear keyframes. dryRun reports the plan.",
     inputSchema: {
       path: z.string().describe("Source .riv path"),
-      outPath: z.string().optional().describe("Output path (default: overwrite source)"),
+      outPath: z.string().optional().describe("Output path (default overwrite source)"),
       removeUnreferenced: z.boolean().optional().describe("Remove unreferenced interpolators/events/empty tracks (default true)"),
       thinKeyframes: z.boolean().optional().describe("Douglas-Peucker thin redundant keyframes on linear-only runs (default true)"),
       limit: z.number().int().min(0).max(1000).optional().describe("Max entries listed in removed[] and thinned[] (default 10, largest reductions first). Totals are always reported"),
@@ -1362,12 +1295,11 @@ server.registerTool(
 );
 
 // ---- riv_slice_image ---------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_slice_image",
   {
     title: "Slice a PNG into parts for rigging",
-    description:
-      "Cut polygon regions out of a character PNG for parts-based rigging (cutout animation). Writes each part as <name>.png plus base.png (source with parts erased) into outDir, and returns each part's bbox for placement. Use with riv_create: images per part + groups as pivots.",
+    description: "Cut named parts out of a PNG by polygon, for cutout rigging.",
     inputSchema: {
       pngPath: z.string().describe("Source PNG path"),
       outDir: z.string().describe("Directory to write part PNGs into"),
@@ -1417,19 +1349,18 @@ server.registerTool(
 );
 
 // ---- riv_rig_character -------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_rig_character",
   {
     title: "Auto-rig a character PNG",
-    description:
-      "One call: character PNG -> fully rigged .riv with cutout parts (ears/tail via polygons), 2-bone head-tilt mesh (seamless), vector eyelid blink, idle + happy animations, and a state machine with a 'happy' trigger. Returns a preview. Fine-tune afterwards with riv_edit or riv_studio.",
+    description: "One call: character PNG -> rigged .riv with cutout parts, head mesh, blink, idle/happy animations, happy trigger. Preview included.",
     inputSchema: {
       pngPath: z.string().describe("Character PNG (transparent background recommended)"),
       outPath: z.string().describe("Output .riv path"),
-      parts: z.record(
+      parts: z.record(z.string(),
         z.object({
           polygon: z.array(point2D()).min(3).describe("Region in image px coords"),
-          pivot: point2D().optional().describe("Attachment point (default: bottom-center of bbox)"),
+          pivot: point2D().optional().describe("Attachment point (default bottom-center of bbox)"),
           behindBody: z.boolean().optional().describe("Draw behind the body (e.g. tail)"),
         })
       ).optional().describe("Named cutout parts, e.g. {earL, earR, tail}. Names containing 'ear' attach to the head"),
@@ -1438,7 +1369,7 @@ server.registerTool(
       ).optional().describe("Eye rects in image px coords (generates blink overlays)"),
       artboardWidth: z.number().optional().describe("Artboard width in px (default 600)"),
       artboardHeight: z.number().optional().describe("Artboard height in px (default 460)"),
-      backgroundColor: z.string().optional().describe("CSS background color (default: transparent)"),
+      backgroundColor: z.string().optional().describe("Background CSS color (default transparent)"),
       furColor: z.string().optional().describe("Eyelid/patch color matching the fur (default #f8eee2)"),
       headRatio: z.number().optional().describe("Top fraction of the image that is 'head' (default 0.45)"),
     },
@@ -1496,14 +1427,14 @@ server.registerTool(
 );
 
 // ---- riv_diff ----------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_diff",
   {
     title: "Diff two .riv files",
-    description: "Structural diff between two .riv files: type count changes and per-object property differences.",
+    description: "Structural diff of two .riv files: type counts and per-object property changes.",
     inputSchema: {
-      pathA: z.string().describe("Path to the first .riv file"),
-      pathB: z.string().describe("Path to the second .riv file"),
+      pathA: z.string().describe("First .riv path"),
+      pathB: z.string().describe("Second .riv path"),
       maxDiffs: z.number().int().optional().describe("Max object diffs to list (default 30)"),
     },
   },
@@ -1555,23 +1486,22 @@ server.registerTool(
 );
 
 // ---- riv_render_video ---------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_render_video",
   {
     title: "Render an animation to a WebM video",
-    description:
-      "Render a .riv animation (or state machine) to a real-time WebM video using canvas.captureStream() + MediaRecorder (VP9, falls back to VP8/generic webm). Default duration is one loop of the animation (2s for a bare state machine or when the animation's length can't be determined).",
+    description: "Record an animation/state machine to WebM video.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation name; ignored when stateMachine is set (default: the first state machine, else the first animation)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
-      duration: z.number().positive().max(30).optional().describe("Seconds to record (default: one animation loop, or 2s)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation (ignored if stateMachine set)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+      duration: z.number().positive().max(30).optional().describe("Seconds to record (default one animation loop, or 2s)"),
       fps: z.number().int().positive().max(60).optional().describe("captureStream() frame rate (default 30)"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width in px (default: artboard width)"),
-      height: z.number().int().positive().max(2048).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
-      background: z.string().optional().describe("CSS background color (default: transparent)"),
-      out: z.string().optional().describe("Output .webm path (default: alongside the .riv)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default artboard)"),
+      height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
+      background: z.string().optional().describe("Background CSS color (default transparent)"),
+      out: z.string().optional().describe("Output .webm path (default alongside the .riv)"),
     },
   },
   wrapRender(
@@ -1627,24 +1557,23 @@ server.registerTool(
 );
 
 // ---- riv_render_sprites --------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_render_sprites",
   {
     title: "Render an animation to a sprite sheet PNG",
-    description:
-      "Render N evenly-spaced frames of a .riv animation/state machine into a single grid sprite sheet PNG (columns = ceil(sqrt(N))). Writes the PNG plus a JSON metadata file (cellW/cellH/cols/rows/count/fps) alongside.",
+    description: "Export a sprite-sheet PNG plus JSON metadata for game engines.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation name; ignored when stateMachine is set (default: the first state machine, else the first animation)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation (ignored if stateMachine set)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
       count: z.number().int().positive().max(256).optional().describe("Number of frames (default 16)"),
-      duration: z.number().positive().max(30).optional().describe("Seconds spanned by the frames (default: one animation loop, or 2s)"),
-      fps: z.number().int().positive().max(60).optional().describe("Metadata playback fps (default: count/duration)"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width in px (default: artboard width)"),
-      height: z.number().int().positive().max(2048).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
-      background: z.string().optional().describe("CSS background color (default: transparent)"),
-      out: z.string().optional().describe("Output PNG path (default: alongside the .riv); metadata is written next to it with a .json extension"),
+      duration: z.number().positive().max(30).optional().describe("Seconds spanned by the frames (default one animation loop, or 2s)"),
+      fps: z.number().int().positive().max(60).optional().describe("Metadata playback fps (default count/duration)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default artboard)"),
+      height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
+      background: z.string().optional().describe("Background CSS color (default transparent)"),
+      out: z.string().optional().describe("Output PNG (default alongside .riv); metadata is written next to it with a .json extension"),
     },
   },
   wrapRender(
@@ -1710,15 +1639,15 @@ server.registerTool(
 // $ref dedup pointers, which some MCP clients' validators reject.
 const batchDefaultsShape = () => ({
   format: z.enum(["png", "gif", "apng", "webm", "sprites"]).optional().describe("Output format: png, gif, apng, webm or sprites. Required on every job, set here or in defaults"),
-  outDir: z.string().optional().describe("Output directory (default: alongside the source .riv)"),
-  artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-  animation: z.string().optional().describe("Animation name; ignored when stateMachine is set (default: the first state machine, else the first animation)"),
-  stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
-  width: z.number().int().positive().max(2048).optional().describe("Output width in px (default: artboard width; 480 for gif and apng)"),
-  height: z.number().int().positive().max(2048).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
+  outDir: z.string().optional().describe("Output directory (default alongside the source .riv)"),
+  artboard: z.string().optional().describe("Artboard (default first)"),
+  animation: z.string().optional().describe("Animation (ignored if stateMachine set)"),
+  stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+  width: z.number().int().positive().max(2048).optional().describe("Output width in px (default artboard width; 480 for gif and apng)"),
+  height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
   background: z.string().optional().describe("CSS background color"),
   time: z.number().optional().describe("format=png: seconds to advance before capture (default 0)"),
-  duration: z.number().positive().max(30).optional().describe("format=gif/apng/webm/sprites: seconds to render (default: one animation loop, or 2s)"),
+  duration: z.number().positive().max(30).optional().describe("format=gif/apng/webm/sprites: seconds to render (default one animation loop, or 2s)"),
   fps: z.number().int().positive().max(60).optional().describe("Frames per second (default 20; 30 for webm)"),
   transparent: z.boolean().optional().describe("format=apng: render on a transparent background (default true)"),
   loops: z.number().int().min(0).optional().describe("format=apng: loop count, 0=infinite (default 0)"),
@@ -1730,12 +1659,11 @@ const batchJobSchema = z.object({
   ...batchDefaultsShape(),
 });
 
-server.registerTool(
+registerTool(
   "riv_batch_render",
   {
     title: "Batch-render many .riv files/formats in one call",
-    description:
-      "Render a list of jobs — each a single .riv (rivPath) or a glob of .riv files (glob) — to png/gif/apng/webm/sprites, sequentially reusing the same headless Chromium page (no parallel pages). Built for CI/scripts: call this tool repeatedly from your pipeline instead of expecting a live watch mode — none is provided, since MCP's request/response model doesn't fit a background file watcher. 'defaults' holds options shared across every job; each job's own fields override them. Every job needs a format (in the job or in defaults), or that job fails. One job's failure does not stop the batch — every job (and every file a glob expands to) gets its own success/error/outPath/durationMs entry in the returned report.",
+    description: "Render many jobs (files or globs) to png/gif/apng/webm/sprites in one call, for CI. Per-job errors are isolated.",
     inputSchema: {
       jobs: z.array(batchJobSchema).min(1).max(200).describe("Jobs to render, in order"),
       defaults: z.object(batchDefaultsShape()).optional().describe("Shared defaults merged under each job (job-level values win)"),
@@ -1756,15 +1684,14 @@ server.registerTool(
 );
 
 // ---- riv_extract_assets --------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_extract_assets",
   {
     title: "Extract embedded assets from a .riv file",
-    description:
-      "Extract embedded image/font/audio asset binary contents (ImageAsset/FontAsset/AudioAsset + FileAssetContents pairs) from a .riv file to disk, with the file extension inferred from magic bytes (PNG/JPEG/WEBP/TTF/OTF/WOFF/WOFF2/GIF). Externally-referenced (non-embedded) assets are skipped.",
+    description: "Extract embedded images/fonts from a .riv to a directory.",
     inputSchema: {
-      path: z.string().describe("Path to the .riv file"),
-      outDir: z.string().optional().describe("Output directory (default: <file>.assets alongside the .riv)"),
+      path: z.string().describe(".riv path"),
+      outDir: z.string().optional().describe("Output directory (default <file>.assets alongside the .riv)"),
     },
   },
   wrap(async ({ path, outDir }: { path: string; outDir?: string }) => {
@@ -1798,24 +1725,23 @@ server.registerTool(
 );
 
 // ---- riv_visual_diff ------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_visual_diff",
   {
     title: "Pixel-diff two .riv files",
-    description:
-      "Render the same artboard/animation/time from two .riv files under identical conditions (forced to the same output size) and compute a thresholded per-pixel visual diff. Returns match rate, differing pixel count, and a diff visualization PNG (differing pixels in red, matching pixels dimmed).",
+    description: "Pixel-diff two .riv files; return counts and a highlighted diff image.",
     inputSchema: {
-      pathA: z.string().describe("Path to the first .riv file"),
-      pathB: z.string().describe("Path to the second .riv file"),
-      artboard: z.string().optional().describe("Artboard name (default: first artboard)"),
-      animation: z.string().optional().describe("Animation name; ignored when stateMachine is set (default: the first state machine, else the first animation)"),
-      stateMachine: z.string().optional().describe("State machine name (takes precedence over animation)"),
-      time: z.number().optional().describe("Seconds to advance before capturing (default 0)"),
+      pathA: z.string().describe("First .riv path"),
+      pathB: z.string().describe("Second .riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      animation: z.string().optional().describe("Animation (ignored if stateMachine set)"),
+      stateMachine: z.string().optional().describe("State machine (overrides animation)"),
+      time: z.number().optional().describe("Capture time, seconds (default 0)"),
       threshold: z.number().min(0).max(255).optional().describe("Max per-channel diff (0-255) still counted as a match (default 16)"),
-      width: z.number().int().positive().max(2048).optional().describe("Output width in px (default: artboard width)"),
-      height: z.number().int().positive().max(2048).optional().describe("Output height in px (default: keeps the artboard aspect ratio)"),
-      background: z.string().optional().describe("CSS background color (default: transparent)"),
-      out: z.string().optional().describe("Output diff PNG path (default: alongside pathA)"),
+      width: z.number().int().positive().max(2048).optional().describe("Width px (default artboard)"),
+      height: z.number().int().positive().max(2048).optional().describe("Height px (default aspect)"),
+      background: z.string().optional().describe("Background CSS color (default transparent)"),
+      out: z.string().optional().describe("Output diff PNG path (default alongside pathA)"),
     },
   },
   wrapRender(
@@ -1862,27 +1788,26 @@ server.registerTool(
 );
 
 // ---- riv_ab_compare ------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_ab_compare",
   {
     title: "Render two .riv files side by side for visual A/B review",
-    description:
-      "Render the same artboard/animation/state-machine from two .riv files under identical conditions and composite them side by side (horizontal or vertical) into a single GIF/APNG for human review — e.g. a rig before/after an edit, or two design variants. 'A: <file>' / 'B: <file>' labels are burned into each frame by default. If the two files' animation lengths differ, the shorter one holds on its final frame once it ends. Different from riv_visual_diff: that tool computes a per-pixel numeric diff of the SAME thing rendered two ways (for regression testing); this tool is for eyeballing two DIFFERENT things playing side by side (for design review), not measuring a delta.",
+    description: "Render two .riv files under identical conditions into one labeled side-by-side GIF/APNG for review.",
     inputSchema: {
       pathA: z.string().describe("First .riv file"),
       pathB: z.string().describe("Second .riv file"),
-      artboard: z.string().optional().describe("Artboard name, applied to both files (default: first)"),
-      animation: z.string().optional().describe("Animation name, applied to both files (default: first)"),
+      artboard: z.string().optional().describe("Artboard name, applied to both files (default first)"),
+      animation: z.string().optional().describe("Animation name, applied to both files (default first)"),
       stateMachine: z.string().optional().describe("State machine name, applied to both files (takes precedence over animation)"),
       width: z.number().int().positive().max(1024).optional().describe("Panel width (default 320); panel height is derived from file A's aspect ratio and then forced onto file B so both panels align"),
-      height: z.number().int().positive().max(1024).optional().describe("Panel height (default: derived from file A's own aspect ratio)"),
+      height: z.number().int().positive().max(1024).optional().describe("Panel height (default derived from file A's own aspect ratio)"),
       fps: z.number().int().positive().max(60).optional().describe("Default 20"),
-      duration: z.number().positive().max(30).optional().describe("Seconds to render (default: the longer of the two files' own animation lengths)"),
-      background: z.string().optional().describe("CSS background per panel (default: white for gif, transparent for apng)"),
+      duration: z.number().positive().max(30).optional().describe("Seconds to render (default the longer of the two files' own animation lengths)"),
+      background: z.string().optional().describe("CSS background per panel (default white for gif, transparent for apng)"),
       format: z.enum(["gif", "apng"]).optional().describe("Output format (default gif)"),
       layout: z.enum(["horizontal", "vertical"]).optional().describe("Panel arrangement (default horizontal)"),
       labels: z.boolean().optional().describe("Burn 'A: <file>' / 'B: <file>' labels into each frame (default true)"),
-      out: z.string().optional().describe("Output path (default: alongside pathA)"),
+      out: z.string().optional().describe("Output path (default alongside pathA)"),
     },
   },
   wrapRender(async (a: AbCompareOptions) => {
@@ -1903,20 +1828,19 @@ server.registerTool(
 );
 
 // ---- riv_studio --------------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_studio",
   {
     title: "Start the local Studio web UI",
-    description:
-      "Start a local web UI (Rive-editor-like 3-pane layout) for live-previewing and editing a .riv file: hierarchy tree + click/drag selection on canvas + inspector (position/size/color/text edits apply live), timeline with keyframe markers, hot reload on file change, auto-generated state machine input controls, event log, and (with scenePath) direct scene-JSON editing. The UI also has an 'Instructions for AI' box — fetch those with riv_studio_notes. Re-running riv_create/riv_edit on the watched file updates the browser instantly. Only one studio runs at a time.",
+    description: "Start/stop the local web Studio: live preview and editing (hierarchy, canvas, inspector, timeline, curve editor, state-machine graph), hot reload, Agent chat. share:true adds a read-only LAN view.",
     inputSchema: {
       path: z.string().describe("The .riv file to preview (watched for changes)"),
       scenePath: z.string().optional().describe("Scene spec JSON path — enables the edit+rebuild panel"),
       port: z.number().int().optional().describe("Port (default 8787)"),
       stop: z.boolean().optional().describe("Stop the running studio instead"),
       share: z.boolean().optional().describe("Also open a READ-ONLY view on the LAN (default false: Studio listens on 127.0.0.1 only). Returns a URL with an unguessable token; viewers can play/scrub/drive state-machine inputs but cannot edit, save, chat or write files. Plain HTTP, so only share on a network you trust."),
-      sharePort: z.number().int().optional().describe("Port for the read-only view (default: port + 1)"),
-      shareHost: z.string().optional().describe("Local IPv4 address to listen on for the read-only view (default: the auto-detected LAN address; '0.0.0.0' = all interfaces)"),
+      sharePort: z.number().int().optional().describe("Port for the read-only view (default port + 1)"),
+      shareHost: z.string().optional().describe("Local IPv4 address to listen on for the read-only view (default the auto-detected LAN address; '0.0.0.0' = all interfaces)"),
     },
   },
   wrap(async ({ path, scenePath, port, stop, share, sharePort, shareHost }: { path: string; scenePath?: string; port?: number; stop?: boolean; share?: boolean; sharePort?: number; shareHost?: string }) => {
@@ -1950,14 +1874,11 @@ server.registerTool(
 );
 
 // ---- riv_studio_notes --------------------------------------------------
-server.registerTool(
+registerTool(
   "riv_studio_notes",
   {
     title: "Read the Studio chat and reply into it",
-    description:
-      "Read the Studio web UI's Agent chat and reply into it.\n" +
-      "1) READ: call with no `reply` to fetch the messages the user typed (consumes the queue; the Studio shows them as picked up). Trigger on 'check the studio notes' / 「スタジオの指示を確認して」, or after opening riv_studio when the user mentions they left notes. Act on each instruction — usually riv_edit or riv_create on the watched file, which hot-reloads the browser.\n" +
-      "2) REPLY: after doing the work, call again with `reply` set to a short summary of what you changed (and anything you could not do). It appears as your message in the same chat. Always reply: without a reply the user cannot tell whether you acted. Both can be done in one call: pass `reply` together with the read to answer and pick up anything new at the same time.",
+    description: "Read Studio Agent-chat messages (with selection/artboard/time context) and post replies. Call when the user says check the studio notes; always reply with what you changed.",
     inputSchema: {
       port: z.number().int().optional().describe("Studio port (default 8787)"),
       peek: z.boolean().optional().describe("Read without consuming"),
@@ -2175,12 +2096,11 @@ async function svgPrototype(a: {
   };
 }
 
-server.registerTool(
+registerTool(
   "riv_ui_detect",
   {
     title: "Detect UI elements in a screenshot",
-    description:
-      "Find the rectangles, text runs and images in a UI screenshot or design comp. Returns a nested element tree with rects, corner radii and fill colours, plus a numbered overlay PNG. Coordinates are in source pixels (accurate to about 1-2 px); corner radii to about 1 px. Each element carries renderMode (\"vector-panel\" | \"raster\" — how it would be reconstructed; flat fills are test-rendered and turned into crops when more than 2% of their visible pixels would differ, the measured share is returned as renderRisk) and semanticHint (\"panel\" | \"text\" | \"image\" | \"line\" — what it looks like) as independent fields. Next, give each element a role and pass the result to riv_ui_prototype. This is geometry only: it does not know a button from a card. If you have the vector source, pass svgPath instead of imagePath: nothing is estimated, the element tree is the SVG's own group nesting, non-rectangular artwork comes through as \"vector-shape\" with its real bezier vertices, <text> becomes \"vector-text\" (editable Rive text — the bundled Inter is substituted unless you pass fonts, and a run whose glyphs are missing is baked as a picture instead, always with a warning), embedded <image> data comes through as its own pixels, and Figma layer names arrive as roleHint.",
+    description: "Detect UI elements in a screenshot (or Figma/Illustrator SVG via svgPath): nested element tree with rects/colors plus a numbered overlay PNG.",
     inputSchema: {
       imagePath: z.string().optional().describe("Screenshot or design comp (PNG/JPEG)"),
       svgPath: z.string().optional().describe("Vector source instead of a screenshot (Figma/Illustrator SVG export). Nothing is estimated: rects, fills, corner radii and nesting come straight from the file"),
@@ -2275,14 +2195,11 @@ server.registerTool(
 // **検出をここで再実行してロールを id で突き合わせる。** 要素の全文をもう一度
 // 送らせない代わりに、minArea/maxElements は riv_ui_detect と同じ値でなければ
 // id がずれる（検出自体は決定的なので、同じ画像と同じ引数なら同じ id になる）。
-server.registerTool(
+registerTool(
   "riv_ui_prototype",
   {
     title: "Turn a detected UI screenshot into an animated .riv",
-    description:
-      "Take the elements from riv_ui_detect, assign each one a role, and get back a working .riv: every element becomes a shape or an image asset, each gets an entrance appropriate to its role, and buttons and cards get hover and press states. Roles: " +
-      (Object.keys(ROLE_MOTION) as Role[]).join(", ") +
-      ". Elements you leave unassigned animate as a generic panel. Pass exactly one of imagePath, svgPath or figmaUrl, the same one you gave riv_ui_detect. If you changed minArea or maxElements there, pass the same values here so the ids match. With svgPath no screenshot is embedded, every element stays editable, and the file reproduces the SVG; its <text> becomes real Rive text you can re-type at runtime, and its embedded <image> data becomes an image asset. figmaUrl fetches the same thing straight from Figma, and needs FIGMA_TOKEN.",
+    description: "Turn riv_ui_detect output into an animated .riv prototype: assign a role per element; get entrances and hover/press states.",
     inputSchema: {
       imagePath: z.string().optional().describe("The same screenshot you passed to riv_ui_detect"),
       svgPath: z.string().optional().describe("The same SVG you passed to riv_ui_detect (instead of imagePath)"),
@@ -2418,15 +2335,14 @@ server.registerTool(
 // ---- riv_setup -----------------------------------------------------------
 // 同梱スキルをクライアント環境へコピーする。MCPのツール許可プロンプトが
 // そのまま「確認だけされて任意」のUXになる（勝手には書き込まれない）。
-server.registerTool(
+registerTool(
   "riv_setup",
   {
     title: "Install the bundled rive-design-guidelines skill into this environment",
-    description:
-      "One-time setup: copies the bundled `rive-design-guidelines` skill (the mandatory tokens → pro-asset ingestion → presets → critique workflow, asset-source registry, icon-animation recipes and craft rules) into the client's skills directory so it auto-triggers on future Rive work — .claude/skills/ in the current project (scope=project, default) or ~/.claude/skills/ for all projects (scope=user). Idempotent: re-running updates the skill to this server version's copy. Recommended on first use of this server in a new environment; clients without skill support can read the same content via the rive-design-guidelines MCP prompt instead.",
+    description: "Install the bundled rive-design-guidelines skill into .claude/skills (project or user scope) so the design workflow auto-triggers. Idempotent.",
     inputSchema: {
       scope: z.enum(["project", "user"]).optional().describe("project = <projectDir>/.claude/skills (default), user = ~/.claude/skills"),
-      projectDir: z.string().optional().describe("Project root for scope=project (default: current working directory)"),
+      projectDir: z.string().optional().describe("Project root for scope=project (default current working directory)"),
     },
   },
   wrap(async ({ scope, projectDir }: { scope?: "project" | "user"; projectDir?: string }) => {
@@ -2497,11 +2413,11 @@ Craft knowledge for the parts you author by hand:
 );
 
 // ---- first experience (v0.13 foundation) --------------------------------
-server.registerTool("riv_quick_create", {
+registerTool("riv_quick_create", {
   title:"Create and validate a Rive animation from a template or scene",
-  description:"Offline creation from exactly one template or scene (same local scene format as riv_create). Templates support customization; scenes supply their own styling. Scenes validate all artboards and sample all timelines; state-machine behavior is only asserted for built-in templates. Structural checks, official runtime preview and observed behavior probes where available. Returns filmstrip and onion skin for visual review; does not claim aesthetic scoring. Does not overwrite by default. batch:[ids] with outDir builds many templates at once and returns one contact sheet. With scene, register:{id,label?,overwrite?} saves the validated scene as a custom template with a my-* id (use previewOnly:true to register without writing a .riv); template then also accepts a registered my-* id, which is a fixed scene (no color, mood, theme, speed, scale, width or height). Custom templates have no text, fonts, images, audio or file imports. Delete one by deleting its file in RIVE_MCP_TEMPLATES_DIR (default ~/.rive-mcp/templates).",
+  description: "Create a validated .riv from one template (customizable) or scene; preview or save. batch+outDir builds many templates with a contact sheet. register saves a scene as a custom my-* template.",
   inputSchema:quickCreateSchema.shape,
-}, wrap(async (args) => {
+}, wrap(async (args: any) => {
   if(args.batch||args.outDir){
     const b=await quickCreateBatch(host,args);
     return {content:[{type:"text",text:JSON.stringify(b.report)},{type:"image",data:b.sheet,mimeType:"image/png"}]};
@@ -2514,17 +2430,18 @@ server.registerTool("riv_quick_create", {
     ...result.behaviorFrames.map(data=>({type:"image" as const,data,mimeType:"image/png"})),
   ]};
 }));
-server.registerTool("riv_doctor", {
+registerTool("riv_doctor", {
   title:"Diagnose rive-mcp installation",
-  description:"Read-only local environment diagnostics. full mode serializes templates and attempts a real sample render. No automatic installs or secret output.",
+  description: "Diagnose the local setup: Node, browser, WASM assets, ports, runtime rendering. Read-only; full mode renders a sample.",
   inputSchema:{
     mode:z.enum(["basic","full"]).optional(),
     checkStudio:z.boolean().optional(),
     checkRender:z.boolean().optional(),
     checkNetwork:z.boolean().optional(),
     studioPort:z.number().int().min(1).max(65535).optional(),
+    fix:z.boolean().optional().describe("Install Chromium if no browser is found"),
   },
-}, wrap(async (args) => {
+}, wrap(async (args: any) => {
   const result=await doctor(args);
   return {content:[{type:"text",text:JSON.stringify(result,null,2)}]};
 }));
@@ -2581,10 +2498,14 @@ async function main() {
     if(cliWorkspace)console.log("The starter is temporary; download your creations before stopping.");
     return;
   }
-  if(process.argv[2]==="doctor"){
+  if(process.argv[2]==="doctor"||process.argv[2]==="setup"){
     const args=process.argv.slice(3);
-    if(args.some(a=>!["--json","--full","--basic"].includes(a))) throw new Error("Usage: rive-mcp doctor [--full|--basic] [--json]");
-    const result=await doctor({mode:args.includes("--basic")?"basic":"full"});
+    if(args.some(a=>!["--json","--full","--basic","--fix"].includes(a))) throw new Error("Usage: rive-mcp doctor [--full|--basic] [--fix] [--json]  |  rive-mcp setup");
+    const result=await doctor({mode:args.includes("--basic")?"basic":"full",fix:process.argv[2]==="setup"||args.includes("--fix")});
+    if(process.argv[2]==="setup"&&!args.includes("--json")){
+      console.log("Register with Claude Code: claude mcp add --scope user rive -- npx -y rive-mcp-server");
+      console.log("Or open the Studio: npx -y rive-mcp-server studio");
+    }
     if(args.includes("--json")) console.log(JSON.stringify(result,null,2));
     else for(const c of result.checks) console.log(c.status.toUpperCase()+" "+c.id+": "+c.message+(c.fix?" — "+c.fix:""));
     process.exitCode=result.exitCode;

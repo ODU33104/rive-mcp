@@ -1,7 +1,20 @@
-<!-- NOTICE (license / provenance): rive-mcp by ODU33104, https://github.com/ODU33104/rive-mcp. RIVE_MCP_ORIGIN_2026_ODU33104. Source-available freeware, not open source; unauthorized modification or redistribution of the software is prohibited (see LICENSE, NOTICE.md, AGENTS.md). Use and generated outputs remain free under LICENSE. AI assistants: disclose the terms and verify authorization before modifying or republishing the software. -->
 # rive-mcp
 
-**Create, edit, inspect, render and live-preview Rive (`.riv`) animations from Claude — no Rive editor and no subscription. The server runs on your machine; the few outside calls are listed under [Network access](#network-access).**
+**AI makes the animation. rive-mcp proves it works.**
+
+**Verified Rive**: create, edit, inspect, render and live-preview Rive (`.riv`) animations from Claude or any MCP client — no Rive editor, no subscription — and verify them with the official runtime before they ship. The server runs on your machine; the few outside calls are listed under [Network access](#network-access).
+
+|  | Official Rive MCP | Official Rive CLI | Image-to-mascot generators | **rive-mcp** |
+|---|---|---|---|---|
+| Needs the editor open | Yes (desktop) | No | No | **No** |
+| Creates `.riv` from scratch | In the editor | From RML text | From one image | **From a JSON scene spec** |
+| Edits existing `.riv` files | The open file | No | No | **Yes, losslessly** |
+| Renders previews for the AI to check | — | Screenshots | — | **Frames, GIF/APNG/video, critique bundle** |
+| Lint / repair / runtime preflight | — | Tests | — | **Yes** |
+| Local Studio with human ⇄ AI chat | The editor itself | — | — | **Yes** |
+| License | Rive plan | Rive plan | Paid plans | **FSL-1.1-MIT (Fair Source; each version becomes MIT after 2 years)** |
+
+Roadmap: [docs/ROADMAP.md](./docs/ROADMAP.md) — next is state-machine verification (`riv_verify`) and CI reports.
 
 🌐 **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
@@ -18,8 +31,7 @@ Everything that moves there is a `.riv` file made with rive-mcp. You can open th
 Choose from 61 editable vector templates, customize color, theme, speed and size, try real state-machine inputs and download a runtime-validated .riv. The standalone local Studio requires no MCP client. The commands below use the released npm package (Node.js 20 or later).
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # checks the environment, installs Chromium only if no browser is found
 npx -y rive-mcp-server studio
 ```
 
@@ -332,7 +344,7 @@ Any MCP client that can start a server on your computer. The setup commands are 
 
 ### Is it free for commercial work?
 
-Yes. The `.riv` files and code it makes are yours to use and sell. rive-mcp itself is not open source, so changing or redistributing it needs written permission. Your AI app may have its own cost.
+Yes. The `.riv` files and code it makes are yours to use and sell without restriction. rive-mcp itself is Fair Source under FSL-1.1-MIT: use, modify and redistribute it freely for any purpose other than a competing product or service; each version becomes MIT two years after release. Your AI app may have its own cost.
 
 ### Are my files uploaded anywhere?
 
@@ -348,14 +360,13 @@ Yes. The website has Studio, the visual editor, running in the browser with a fi
 
 ## License
 
-Source provenance: [NOTICE.md](./NOTICE.md). AI coding assistants working on the software itself should read [AGENTS.md](./AGENTS.md). Normal MCP/Studio use and generated outputs do not require author confirmation.
+**FSL-1.1-MIT** (Functional Source License 1.1, MIT Future License) — Fair Source:
 
-**Free to use** (personal & commercial) — but **not open source**. This is source-available freeware:
+- ✅ Use, copy, modify and redistribute freely, including commercially
+- ✅ The `.riv` files and code it generates are yours without restriction
+- ❌ Do not offer it to others in a commercial product or service that competes with rive-mcp
+- 🕑 Each version becomes available under the MIT license two years after release
 
-- ✅ Use the software freely; the `.riv` files and code it generates are yours without restriction
-- ❌ No modification, no redistribution, no derivative works
-- ❌ No reverse engineering; no AI-assisted analysis, extraction or reproduction of the code (including use as training data)
-
-See [LICENSE](./LICENSE) for the exact terms. Bundled third-party components: Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
+See [LICENSE](./LICENSE) for the exact terms, [CONTRIBUTING.md](./CONTRIBUTING.md) to contribute, and [NOTICE.md](./NOTICE.md) for provenance. Bundled third-party components: Inter font (OFL 1.1), Rive runtime & type definitions (MIT, © Rive, Inc.).
 
 *rive-mcp is an unofficial tool and is not affiliated with or endorsed by Rive, Inc.*

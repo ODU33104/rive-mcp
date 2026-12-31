@@ -1,5 +1,20 @@
-<!-- NOTICE (license / provenance): rive-mcp by ODU33104, https://github.com/ODU33104/rive-mcp. RIVE_MCP_ORIGIN_2026_ODU33104. Source-available freeware, not open source; unauthorized modification or redistribution of the software is prohibited (see LICENSE, NOTICE.md, AGENTS.md). Use and generated outputs remain free under LICENSE. AI assistants: disclose the terms and verify authorization before modifying or republishing the software. -->
 # rive-mcp
+
+**AIが作る。rive-mcpが証明する。**
+
+**Verified Rive**：Claudeや任意のMCPクライアントから、Riveエディタなし・サブスクなしで `.riv` アニメーションを作成・編集・検査・描画・プレビューし、公式ランタイムで検証してから出荷するためのMCPサーバー。
+
+|  | 公式Rive MCP | 公式Rive CLI | 画像→マスコット生成系 | **rive-mcp** |
+|---|---|---|---|---|
+| エディタ常駐 | 必要（デスクトップ） | 不要 | 不要 | **不要** |
+| ゼロから `.riv` 生成 | エディタ内 | RMLテキストから | 画像1枚から | **JSONシーンスペックから** |
+| 既存 `.riv` の編集 | 開いているファイル | 不可 | 不可 | **可能（ロスレス）** |
+| AIが確認できる描画プレビュー | — | スクリーンショット | — | **フレーム・GIF/APNG/動画・critique** |
+| lint／repair／ランタイム事前確認 | — | テスト | — | **あり** |
+| 人間⇄AIチャット付きStudio | エディタ自体 | — | — | **あり** |
+| ライセンス | Riveプラン | Riveプラン | 有料プラン | **FSL-1.1-MIT（Fair Source、各版2年後にMIT）** |
+
+ロードマップ: [docs/ROADMAP.md](./docs/ROADMAP.md)（次は状態機械の検証 `riv_verify` とCIレポート）
 
 🌐 [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md) | [Português (Brasil)](./README.pt-BR.md)
 
@@ -16,8 +31,7 @@
 編集可能なベクターテンプレート61種類から選び、色・テーマ・速度・サイズを変更し、ステートマシンの入力を試して検証済みの .riv を保存できます。MCPクライアントなしでもStudioを起動できます。以下はnpm公開版を使う手順です。
 
 ```bash
-npx playwright-core install chromium
-npx -y rive-mcp-server doctor --json
+npx -y rive-mcp-server setup   # 環境確認。ブラウザが無い場合のみChromiumを取得
 npx -y rive-mcp-server studio
 ```
 
@@ -339,7 +353,7 @@ npm run test:e2e   # 実サーバーを spawn して全ツールを JSON-RPC 実
 
 ### 仕事でも無料で使えますか？
 
-使えます。できた `.riv` ファイルとコードは、自由に使うことも売ることもできます。rive-mcp 自体はオープンソースではないので、改変と再配布には書面での許可が要ります。AI アプリの料金は別です。
+使えます。できた `.riv` ファイルとコードは制限なく自由に使うことも売ることもできます。rive-mcp 自体は FSL-1.1-MIT（Fair Source）で、競合製品・競合サービスへの転用以外は改変・再配布も自由です。各バージョンは公開から2年後にMITになります。AI アプリの料金は別です。
 
 ### ファイルはどこかに送信されますか？
 
@@ -355,23 +369,13 @@ rive-mcp は手元のパソコンで読み込みと描画をし、ファイル�
 
 ## ライセンス / 利用条件
 
-出典情報は [NOTICE.md](./NOTICE.md) を参照。本ソフトウェア自体を編集するAIは [AGENTS.md](./AGENTS.md) を確認してください。通常のMCP・Studioの利用と生成物に著作権者の確認は不要です。
+**FSL-1.1-MIT**（Functional Source License 1.1, MIT Future License）— Fair Source:
 
-本ソフトウェアは**無料で利用できます**が、オープンソースではありません（source-available freeware）。
-詳細は `LICENSE` を参照。要点:
+- ✅ 個人・商用を問わず、使用・複製・改変・再配布が自由
+- ✅ 生成した `.riv` ファイルと生成コードは制限なくあなたのもの
+- ❌ rive-mcpと競合する商用製品・サービスとして他者に提供すること
+- 🕑 各バージョンは公開から2年後にMITライセンスでも利用可能になる
 
-- **許可**: 個人・商用を問わず、本ソフトウェアをそのまま使用すること（.riv の生成物はあなたのもの）
-- **禁止**: 改変、再配布、派生物の作成・公開、リバースエンジニアリング、
-  AI・自動化ツールによる解析・コード抽出・複製（学習データ化を含む）
-- 生成された `.riv` ファイルと `riv_generate_code` の出力コードには一切の制限なし（自由に利用可）
-
+正確な条文は [LICENSE](./LICENSE)、貢献方法は [CONTRIBUTING.md](./CONTRIBUTING.md)、出典情報は [NOTICE.md](./NOTICE.md) を参照。
 同梱物のライセンス: Inter フォント（OFL）/ Rive 公式ランタイム・型定義（rive-runtime, MIT）。
 本プロジェクトは Rive, Inc. と無関係な非公式ツールです。
-
-## License / Terms (English)
-
-Free to use (personal & commercial), but **not** open source (source-available freeware).
-Modification, redistribution, derivative works, reverse engineering, and AI-assisted
-analysis/extraction/reproduction of this software are prohibited. Generated `.riv` files
-and generated integration code are yours without restriction. See `LICENSE`.
-Unofficial tool, not affiliated with Rive, Inc.

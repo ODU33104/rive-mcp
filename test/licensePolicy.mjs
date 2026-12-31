@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +8,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = mkdtempSync(join(tmpdir(), "rive-license-test-"));
-const id = "RIVE_MCP_ORIGIN_2026_ODU33104";
 const write = (path, data) => {
   const target = join(root, path);
   mkdirSync(dirname(target), { recursive: true });
@@ -30,24 +27,24 @@ const fail = (mode, pattern) => {
 };
 
 try {
-  write("AGENTS.md", id + "\n");
-  write("NOTICE.md", id + "\n");
+  write("AGENTS.md", "# agents\n");
+  write("NOTICE.md", "# notice\n");
+  write("CONTRIBUTING.md", "# contributing\n");
   write("LICENSE", "fixture license\n");
-  write("package.json", JSON.stringify({ license: "SEE LICENSE IN LICENSE", files: ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "NOTICE.md"] }));
+  write("package.json", JSON.stringify({ license: "FSL-1.1-MIT" }));
   const original = "#!/usr/bin/env node\r\nexport const thing = 1;\r\n";
   write("src/cli.ts", original);
-  write("src/shim.d.ts", "declare const shim: string;\n");
   mkdirSync(join(root, "scripts"), { recursive: true });
   copyFileSync(fileURLToPath(new URL("../scripts/license-policy.mjs", import.meta.url)), join(root, "scripts/license-policy.mjs"));
 
-  fail("--check", /missing or out of sync/);
+  fail("--check", /missing or out of sync|missing SPDX header/);
   ok("--fix");
   ok("--check");
-  const withNotice = read("src/cli.ts");
-  assert.ok(withNotice.startsWith("#!/usr/bin/env node\r\n// Copyright"));
-  assert.ok(withNotice.endsWith("export const thing = 1;\r\n"));
+  const withHeader = read("src/cli.ts");
+  assert.ok(withHeader.startsWith("#!/usr/bin/env node\r\n// Copyright (c) 2026 ODU33104\r\n// SPDX-License-Identifier: FSL-1.1-MIT\r\n"));
+  assert.ok(withHeader.endsWith("export const thing = 1;\r\n"));
   ok("--fix");
-  assert.equal(read("src/cli.ts"), withNotice, "fix must be idempotent");
+  assert.equal(read("src/cli.ts"), withHeader, "fix must be idempotent");
 
   write("CLAUDE.md", "drift");
   fail("--check", /CLAUDE\.md/);
@@ -57,20 +54,7 @@ try {
   assert.match(read("src/foreign.ts"), /third party/);
   rmSync(join(root, "src/foreign.ts"));
 
-  write("dist/cli.js", "#!/usr/bin/env node\nexport const thing = 1;\n");
-  fail("--check-dist", /missing standard source notice/);
-  ok("--stamp-dist");
-  ok("--check-dist");
-  assert.match(read("dist/cli.js"), /^#!\/usr\/bin\/env node\n\/\/ Copyright/);
-  assert.equal(read("dist/NOTICE.md"), read("NOTICE.md"));
-  assert.equal(read("dist/AGENTS.md"), read("AGENTS.md"));
-  assert.equal(read("dist/LICENSE"), read("LICENSE"));
-  const hashes = JSON.parse(ok("--fingerprints").stdout);
-  assert.equal(hashes.files.length, 3);
-  for (const file of hashes.files) {
-    assert.match(file.sha256, /^[0-9a-f]{64}$/);
-    assert.match(file.sha256WithoutStandardNotice, /^[0-9a-f]{64}$/);
-  }
+  fail("--fingerprints", /Usage/);
   console.log("LICENSE_POLICY_PASS");
 } finally {
   rmSync(root, { recursive: true, force: true });
