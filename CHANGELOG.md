@@ -4,7 +4,7 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
-## [Unreleased]
+## [0.16.1] - 2026-12-31
 
 ### Added
 
