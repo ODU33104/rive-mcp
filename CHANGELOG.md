@@ -4,6 +4,20 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [Unreleased]
+
+### Added
+
+- **`riv_verify`**: state-machine verification. Explores input combinations
+  (bounded, seeded, deterministic), records reached states, saves
+  representative frames plus an HTML/JSON report, and detects
+  unreachable/dead-end states, unconditional self-transitions, non-finite
+  values, flicker and performance-budget overruns. Also available as a CLI
+  (`rive-mcp verify <file.riv>`) returning exit code 0/1 for CI. Dynamic
+  exploration needs a browser; without one it is reported as skipped, never
+  silently passed. ViewModel properties are analysed statically but not yet
+  driven during exploration.
+
 ## [0.15.1] - Unreleased
 
 The "trust" release: same tools, fewer reasons to hesitate. See

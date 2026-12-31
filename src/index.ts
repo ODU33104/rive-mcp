@@ -44,6 +44,7 @@ import { prepareScene } from "./prepareScene.js";
 import { quickCreate, quickCreateBatch, quickCreateSchema } from "./quickCreate.js";
 import { doctor } from "./doctor.js";
 import { measurePerf, type PerfOptions } from "./rivPerf.js";
+import { verifyRiv, defaultVerifyOutDir } from "./rivVerify.js";
 import { loadScene, slimPlayReport } from "./rivScene.js";
 import { safePath } from "./pathGuard.js";
 
@@ -101,6 +102,7 @@ const TOOL_ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint:
   riv_setup: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   riv_quick_create: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   riv_doctor: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_verify: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -694,6 +696,50 @@ registerTool(
       findings: all ? findings : groupFindings(findings),
     };
     return { content: [{ type: "text", text: JSON.stringify(summary) }] };
+  })
+);
+
+
+// ---- riv_verify ----------------------------------------------------------
+registerTool(
+  "riv_verify",
+  {
+    title: "Verify a .riv state machine",
+    description: "Verify a .riv: explore state-machine input combinations (bounded, seeded), record reached states, save representative frames and an HTML/JSON report. Detects unreachable/dead-end states, unconditional self-transitions, non-finite values, flicker and perf-budget overruns.",
+    inputSchema: {
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default: first with a state machine)"),
+      stateMachine: z.string().optional().describe("State machine name (default first)"),
+      seed: z.number().int().optional().describe("Exploration seed (default 1); same seed, same plan"),
+      maxCases: z.number().int().min(1).max(512).optional().describe("Max input combinations to execute (default 64)"),
+      outDir: z.string().optional().describe("Report directory (default <name>.verify next to the .riv)"),
+      strict: z.boolean().optional().describe("Fail on warnings too (default false)"),
+      requireDynamic: z.boolean().optional().describe("Fail if dynamic exploration cannot run, e.g. no browser (default false)"),
+      minFps: z.number().positive().optional().describe("Performance budget: minimum fps (measured on this machine)"),
+      maxJsMsPerFrame: z.number().positive().optional().describe("Performance budget: maximum JS ms per frame"),
+    },
+  },
+  wrapRender(async (a: {
+    path: string; artboard?: string; stateMachine?: string; seed?: number; maxCases?: number;
+    outDir?: string; strict?: boolean; requireDynamic?: boolean; minFps?: number; maxJsMsPerFrame?: number;
+  }) => {
+    const { bytes, abs } = loadRiv(a.path);
+    const report = await verifyRiv(host, bytes, abs, {
+      artboard: a.artboard,
+      stateMachine: a.stateMachine,
+      seed: a.seed,
+      maxCases: a.maxCases,
+      outDir: safePath(a.outDir ?? defaultVerifyOutDir(abs)),
+      strict: a.strict,
+      requireDynamic: a.requireDynamic,
+      perfBudget: a.minFps !== undefined || a.maxJsMsPerFrame !== undefined
+        ? { minFps: a.minFps, maxJsMsPerFrame: a.maxJsMsPerFrame }
+        : undefined,
+    });
+    return {
+      content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
+      isError: !report.pass,
+    };
   })
 );
 
@@ -2496,6 +2542,31 @@ async function main() {
     console.log("Studio: "+handle.url);
     console.log("Open this private link, then choose Templates. Ctrl+C to stop.");
     if(cliWorkspace)console.log("The starter is temporary; download your creations before stopping.");
+    return;
+  }
+
+  if(process.argv[2]==="verify"){
+    const args=process.argv.slice(3);
+    const file=args.find(a=>!a.startsWith("--"));
+    const flag=(name:string)=>{const i=args.indexOf(name);return i>=0?args[i+1]:undefined;};
+    if(!file||args.includes("--help")){console.log("Usage: rive-mcp verify <file.riv> [--out dir] [--seed n] [--max-cases n] [--strict] [--require-dynamic] [--min-fps n] [--max-js-ms n] [--json]");process.exitCode=args.includes("--help")?0:1;return;}
+    const {bytes,abs}=loadRiv(file);
+    const num=(name:string)=>{const v=flag(name);return v===undefined?undefined:Number(v);};
+    const report=await verifyRiv(host,bytes,abs,{
+      seed:num("--seed"),maxCases:num("--max-cases"),
+      outDir:safePath(flag("--out")??defaultVerifyOutDir(abs)),
+      strict:args.includes("--strict"),requireDynamic:args.includes("--require-dynamic"),
+      perfBudget:flag("--min-fps")!==undefined||flag("--max-js-ms")!==undefined
+        ?{minFps:num("--min-fps"),maxJsMsPerFrame:num("--max-js-ms")}:undefined,
+    });
+    if(args.includes("--json")) console.log(JSON.stringify(report,null,2));
+    else{
+      console.log((report.pass?"PASS":"FAIL")+" "+abs+" (errors "+report.summary.errors+", warnings "+report.summary.warnings+", dynamic "+report.dynamic.status+")");
+      for(const f of report.findings) console.log(f.severity.toUpperCase()+" "+f.rule+": "+f.message);
+      if(report.outputs) console.log("Report: "+report.outputs.html);
+    }
+    process.exitCode=report.pass?0:1;
+    await host.close();
     return;
   }
   if(process.argv[2]==="doctor"||process.argv[2]==="setup"){

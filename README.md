@@ -74,7 +74,7 @@ To keep your own scene as a template, pass it to `riv_quick_create` with `scene`
 
 To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
-## Tools (38)
+## Tools (39)
 
 | Tool | What it does |
 |---|---|
@@ -82,6 +82,7 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_doctor` | Diagnose Node, browser, WASM, ports and runtime rendering. |
 | `riv_list` | Recursively find `.riv` files (size, format version) |
 | `riv_inspect` | Full metadata: artboards, animations (duration/fps/loop), state machines and inputs, plus data-binding structure (ViewModel definitions, instances with resolved values, enums, converters, bind wiring) when the file uses it |
+| `riv_verify` | Verify a state machine: explore input combinations (bounded, seeded), record reached states, save representative frames plus an HTML/JSON report; detects unreachable/dead-end states, unconditional self-transitions, non-finite values, flicker and perf-budget overruns. CLI: `rive-mcp verify <file.riv>` (exit 0/1 for CI) |
 | `riv_lint` | Static diagnostic: broken references, oversized embedded assets, unreachable state-machine states, unconditional self-transitions (infinite-loop risk), unused inputs, easing silently discarded on a track's last keyframe, **motion-quality rules** (all-linear "robotic" movement, teleporting objects, missing stagger, one-sided scale) |
 | `riv_perf` | Play a file in the headless browser and report fps, JavaScript time per frame, curves and draw calls, plus the shapes that are rebuilt on every frame. The numbers are estimates for your machine |
 | `riv_render_frame` | Render any moment to PNG (inline image + file) |
