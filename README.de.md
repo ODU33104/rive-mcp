@@ -61,7 +61,7 @@ Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register
 
 Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeben Sie `compose` an `riv_quick_create` mit 2 bis 4 Vorlagen. Jeder Eintrag kann eine eigene Anpassung und einen optionalen `name` haben; jede Vorlage wird als eigenes Artboard in derselben .riv geschrieben. Anpassungen auf oberster Ebene sind zusammen mit `compose` nicht erlaubt. In der Studio-Galerie lassen sich Favoriten und Presets nach `rive-mcp-gallery-settings.json` exportieren und wieder importieren; ungültige Werte und doppelte Schlüssel werden abgelehnt, bestehende gültige Presets bleiben erhalten und Konflikte werden gemeldet. Im Animate-Modus verschieben die Pfeiltasten Links und Rechts ausgewählte Keyframes um 1 Frame, mit Umschalt+Links bzw. Umschalt+Rechts um 10 Frames.
 
-## Tools (38)
+## Tools (41)
 
 | Tool | Funktion |
 |---|---|
@@ -69,8 +69,11 @@ Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeb
 | `riv_doctor` | Prüft Node, Browser, WASM, Ports und Rendering. |
 | `riv_list` | Rekursiv `.riv`-Dateien finden (Größe, Formatversion) |
 | `riv_inspect` | Vollständige Metadaten: Artboards, Animationen (Dauer, FPS, Schleife), State Machines und Inputs sowie, wenn die Datei sie nutzt, die Struktur des Data Binding (ViewModel-Definitionen, Instanzen mit aufgelösten Werten, Enums, Converter, Bind-Verdrahtung) |
+| `riv_verify` | Zustandsautomaten prüfen: Eingabekombinationen durchspielen (begrenzt, mit festem Seed), erreichte Zustände, repräsentative Bilder und einen HTML/JSON-Bericht speichern. CLI: `rive-mcp verify <file.riv>` (Exit-Code 0/1 für CI) |
+| `riv_contract` | Typisierten Vertragscode aus ViewModel- und Eingabedefinitionen erzeugen und inkompatible Änderungen zwischen Versionen finden. CLI: `rive-mcp contract <file.riv> [--check baseline.json]`. Siehe [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Statische Diagnose: defekte Referenzen, übergroße eingebettete Assets, nicht erreichbare States einer State Machine, bedingungslose Self-Transitions (Gefahr einer Endlosschleife), ungenutzte Inputs, Easing, das auf dem letzten Keyframe einer Spur stillschweigend verworfen wird, **Regeln zur Bewegungsqualität** (durchgehend lineare, „roboterhafte“ Bewegung, teleportierende Objekte, fehlendes Stagger, einseitige Skalierung) |
 | `riv_perf` | Spielt eine Datei im Headless-Browser ab und meldet fps, JavaScript-Zeit pro Frame, Kurven und Draw-Calls sowie die Formen, die in jedem Frame neu aufgebaut werden. Die Werte sind Schätzungen für den jeweiligen Rechner |
+| `riv_preview` | Eine `.riv` im Chat abspielen, mit Spulen, Eingaben und ViewModel-Werten (Clients mit MCP-Apps-Unterstützung). Andere Clients erhalten eine Textübersicht und ein Standbild |
 | `riv_render_frame` | Einen beliebigen Zeitpunkt als PNG rendern (Bild inline und als Datei) |
 | `riv_render_gif` | Eine Animation in ein Vorschau-GIF umwandeln |
 | `riv_render_apng` | Export als animiertes PNG: 24-Bit-Farbe mit Alpha-Transparenz (wird auf GitHub abgespielt) |
@@ -199,6 +202,21 @@ Ein Chromium-basierter Browser wird in dieser Reihenfolge automatisch erkannt (i
 Voraussetzung sind Node.js 20+ und ein Chromium-basierter Browser (Chrome, Edge oder Chromium). Wird keiner erkannt, setzen Sie die Umgebungsvariable `RIVE_MCP_CHROME` auf den Pfad der Programmdatei.
 
 Relative Pfade in Werkzeugargumenten werden gegen das Arbeitsverzeichnis aufgelöst, in dem der MCP-Server gestartet wurde. Im Zweifel verwenden Sie absolute Pfade.
+
+## Vorschau im Chat und Werkzeugprofile
+
+`riv_preview` öffnet einen Player direkt im Chat, wenn der Client [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) unterstützt: abspielen, spulen, Eingaben und ViewModel-Werte ändern, die Grafik anfassen. `riv_create`, `riv_quick_create` und `riv_critique` zeigen ihre Ergebnisse im selben Player. Andere Clients erhalten wie bisher Text und ein Standbild. Der Player lädt nichts aus dem Netz.
+
+Tool-Definitionen belegen bei jeder Anfrage Modellkontext. `RIVE_MCP_PROFILE` beschränkt sie auf das Nötige:
+
+| Profil | Tools | Zweck |
+|---|---|---|
+| `full` (Standard) | 41 | Alles |
+| `creator` | 29 | Gestalten, Assets importieren, exportieren, Studio |
+| `ci` | 13 | Prüfungen und Vergleiche; nichts, was eine `.riv` umschreibt |
+| `core` | 8 | Erstellen, bearbeiten, rendern, Vorschau, Kritik, Lint. Definitionen unter 4.000 Token |
+
+Beispiel: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` schaltet den Player im Chat ab, `on` erzwingt ihn.
 
 ## Das Studio: Zusammenarbeit von Mensch und KI
 

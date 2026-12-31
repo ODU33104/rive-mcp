@@ -4,6 +4,28 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [Unreleased]
+
+### Added
+
+- **`riv_preview`: a player inside the chat.** Clients that support MCP Apps
+  show the `.riv` with play, scrub, inputs, ViewModel values and pointer
+  input. Going back in time replays what you did, so the same moment always
+  shows the same picture. `riv_create`, `riv_quick_create` and `riv_critique`
+  open the same player; for `riv_critique`, clicking a filmstrip frame jumps
+  to that moment. Other clients get text and a still image. The runtime is
+  bundled and nothing is loaded from the network. Where WebAssembly is
+  blocked, frames rendered on your machine are shown instead.
+- **`RIVE_MCP_PROFILE=core|creator|ci|full`** limits which tools are exposed.
+  `core` has 8 tools and takes under 4,000 tokens. The default is still
+  `full`.
+- `RIVE_MCP_UI=on|off` forces the in-chat player on or off.
+- Structured output (`structuredContent` with an `outputSchema`) for
+  `riv_inspect`, `riv_dump`, `riv_preflight`, `riv_perf`, `riv_lint`,
+  `riv_verify`, `riv_contract`, `riv_diff` and `riv_doctor`. The text output is
+  unchanged.
+- The translated READMEs list `riv_verify` and `riv_contract`.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

@@ -74,7 +74,7 @@ To keep your own scene as a template, pass it to `riv_quick_create` with `scene`
 
 To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
-## Tools (39)
+## Tools (41)
 
 | Tool | What it does |
 |---|---|
@@ -86,6 +86,7 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_contract` | Generate typed contract code (TypeScript/Swift/Kotlin/Dart types, SwiftUI/Kotlin/React Native snippets) from ViewModel and state-machine input definitions; write the contract JSON and diff future versions against it to catch breaking changes. CLI: `rive-mcp contract <file.riv> [--check baseline.json]` (exit 0/1 for CI). See [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Static diagnostic: broken references, oversized embedded assets, unreachable state-machine states, unconditional self-transitions (infinite-loop risk), unused inputs, easing silently discarded on a track's last keyframe, **motion-quality rules** (all-linear "robotic" movement, teleporting objects, missing stagger, one-sided scale) |
 | `riv_perf` | Play a file in the headless browser and report fps, JavaScript time per frame, curves and draw calls, plus the shapes that are rebuilt on every frame. The numbers are estimates for your machine |
+| `riv_preview` | Play a `.riv` inside the chat, with scrubbing, inputs and ViewModel values (clients with MCP Apps support). Other clients get a text summary and a still image |
 | `riv_render_frame` | Render any moment to PNG (inline image + file) |
 | `riv_render_gif` | Turn an animation into a preview GIF |
 | `riv_render_apng` | Animated PNG export — 24-bit color + alpha transparency (plays on GitHub) |
@@ -213,6 +214,21 @@ A Chromium-based browser is auto-detected in this order (nothing to install if C
 Requires Node.js 20+ and a Chromium-based browser (Chrome, Edge or Chromium). If none is detected, set the `RIVE_MCP_CHROME` env var to the executable's path.
 
 Relative paths in tool arguments resolve against the working directory the MCP server was started in. Use absolute paths when in doubt.
+
+## Preview in chat and tool profiles
+
+`riv_preview` opens a player inside the chat when your client supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview): play, scrub, change inputs and ViewModel values, and touch the artwork. `riv_create`, `riv_quick_create` and `riv_critique` show the same player with their results. Clients without that support get text and a still image, as before. The runtime is bundled, so the player loads nothing from the network. If the client blocks WebAssembly, frames rendered on your machine are shown instead.
+
+Tool definitions take up model context on every request. Set `RIVE_MCP_PROFILE` to expose only what you need:
+
+| Profile | Tools | For |
+|---|---|---|
+| `full` (default) | 41 | Everything |
+| `creator` | 29 | Building artwork, importing assets, exporting, the Studio |
+| `ci` | 13 | Checks and diffs; nothing that rewrites a `.riv` |
+| `core` | 8 | Create, edit, render, preview, critique, lint. Under 4,000 tokens of definitions |
+
+For example `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` turns the in-chat player off, `on` forces it.
 
 ## The Studio: human ⇄ AI collaboration
 

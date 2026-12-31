@@ -61,7 +61,7 @@ Para guardar tu propia escena como plantilla, pásala a `riv_quick_create` con `
 
 Para combinar plantillas integradas en un solo archivo, pasa `compose` a `riv_quick_create` con de 2 a 4 plantillas. Cada entrada admite su propia personalización y un `name` opcional, y cada una se escribe como un artboard separado dentro del mismo .riv. La personalización de nivel superior no se puede combinar con `compose`. En la galería de Studio, los favoritos y los presets se pueden exportar a `rive-mcp-gallery-settings.json` y volver a importar; los valores no válidos y las claves duplicadas se rechazan, los presets válidos existentes se conservan y los conflictos se informan. En el modo Animate, con keyframes seleccionados, las flechas izquierda y derecha los mueven 1 fotograma, y Shift+izquierda y Shift+derecha los mueven 10 fotogramas.
 
-## Herramientas (38)
+## Herramientas (41)
 
 | Herramienta | Qué hace |
 |---|---|
@@ -69,8 +69,11 @@ Para combinar plantillas integradas en un solo archivo, pasa `compose` a `riv_qu
 | `riv_doctor` | Diagnostica Node, navegador, WASM, puertos y renderizado. |
 | `riv_list` | Busca de forma recursiva archivos `.riv` (tamaño y versión de formato) |
 | `riv_inspect` | Metadatos completos: artboards, animaciones (duración, fps, bucle), máquinas de estados y sus entradas, y la estructura de data binding (definiciones de ViewModel, instancias con valores resueltos, enums, converters y conexiones de bind) cuando el archivo la usa |
+| `riv_verify` | Verifica una máquina de estados: explora combinaciones de entradas (acotado, con semilla fija) y guarda los estados alcanzados, fotogramas representativos y un informe HTML/JSON. CLI: `rive-mcp verify <file.riv>` (código de salida 0/1 para CI) |
+| `riv_contract` | Genera código tipado a partir de las definiciones de ViewModel y entradas, y detecta cambios incompatibles entre versiones. CLI: `rive-mcp contract <file.riv> [--check baseline.json]`. Ver [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Diagnóstico estático: referencias rotas, recursos incrustados demasiado grandes, estados inalcanzables en la máquina de estados, autotransiciones incondicionales (riesgo de bucle infinito), entradas sin usar, easing descartado en silencio en el último fotograma clave de una pista y **reglas de calidad de movimiento** (movimiento "robótico" todo lineal, objetos que se teletransportan, falta de escalonado, escala asimétrica) |
 | `riv_perf` | Reproduce un archivo en el navegador sin interfaz y muestra los fps, el tiempo de JavaScript por fotograma, las curvas y las llamadas de dibujo, además de las formas que se reconstruyen en cada fotograma. Las cifras son estimaciones para el equipo en uso |
+| `riv_preview` | Reproduce un `.riv` dentro del chat, con recorrido temporal, entradas y valores de ViewModel (clientes compatibles con MCP Apps). Los demás reciben un resumen en texto y una imagen fija |
 | `riv_render_frame` | Renderiza cualquier instante a PNG (imagen en línea y archivo) |
 | `riv_render_gif` | Convierte una animación en un GIF de vista previa |
 | `riv_render_apng` | Exportación a PNG animado: color de 24 bits y transparencia alfa (se reproduce en GitHub) |
@@ -179,6 +182,21 @@ Se detecta automáticamente un navegador basado en Chromium en este orden (no ha
 Requiere Node.js 20 o superior y un navegador basado en Chromium (Chrome, Edge o Chromium). Si no se detecta ninguno, hay que establecer la variable de entorno `RIVE_MCP_CHROME` con la ruta del ejecutable.
 
 Las rutas relativas en los argumentos de las herramientas se resuelven respecto al directorio de trabajo en el que se inició el servidor MCP. Si tienes dudas, usa rutas absolutas.
+
+## Vista previa en el chat y perfiles de herramientas
+
+`riv_preview` abre un reproductor dentro del chat si el cliente admite [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview): reproducir, recorrer el tiempo, cambiar entradas y valores de ViewModel, y tocar el dibujo. `riv_create`, `riv_quick_create` y `riv_critique` muestran sus resultados en el mismo reproductor. Los demás clientes reciben texto y una imagen fija, como antes. El reproductor no carga nada de la red.
+
+Las definiciones de herramientas ocupan contexto del modelo en cada petición. `RIVE_MCP_PROFILE` expone solo las necesarias:
+
+| Perfil | Herramientas | Para |
+|---|---|---|
+| `full` (por defecto) | 41 | Todo |
+| `creator` | 29 | Crear, importar recursos, exportar, el Studio |
+| `ci` | 13 | Comprobaciones y comparaciones; nada que reescriba un `.riv` |
+| `core` | 8 | Crear, editar, renderizar, previsualizar, criticar, lint. Menos de 4.000 tokens de definiciones |
+
+Por ejemplo: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` desactiva el reproductor en el chat y `on` lo fuerza.
 
 ## El Studio: colaboración humano ⇄ IA
 

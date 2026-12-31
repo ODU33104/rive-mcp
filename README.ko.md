@@ -61,7 +61,7 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 
 내장 템플릿 2~4개를 하나의 .riv 파일로 묶으려면 `riv_quick_create`에 `compose`를 전달하고 템플릿을 지정하세요. 각 항목은 개별 맞춤 설정과 선택 사항인 `name`을 가질 수 있으며, 각 항목은 같은 .riv 안의 별도 아트보드가 됩니다. `compose`와 함께 최상위 맞춤 설정은 사용할 수 없습니다. Studio 갤러리에서는 즐겨찾기와 프리셋을 `rive-mcp-gallery-settings.json`으로 내보내고 다시 가져올 수 있습니다. 잘못된 값과 중복된 키는 거부되며, 기존의 유효한 프리셋은 유지되고 충돌은 보고됩니다. Animate 모드에서 키프레임을 선택한 상태로 ←/→ 키를 누르면 1프레임씩, Shift+←/→ 키를 누르면 10프레임씩 이동합니다.
 
-## 도구 (38)
+## 도구 (41)
 
 | 도구 | 기능 |
 |---|---|
@@ -69,8 +69,11 @@ rive-mcp는 Claude(또는 임의의 MCP 클라이언트)가 `.riv` 파일을 완
 | `riv_doctor` | Node, 브라우저, WASM, 포트 및 렌더링 진단. |
 | `riv_list` | 하위 폴더까지 `.riv` 파일을 찾습니다(크기, 포맷 버전) |
 | `riv_inspect` | 전체 메타데이터를 보여 줍니다. 아트보드, 애니메이션(길이/fps/루프), 스테이트 머신과 입력이 포함되며, 파일이 데이터 바인딩을 쓰면 그 구조(ViewModel 정의, 해석된 값을 가진 인스턴스, 열거형, 컨버터, 바인드 연결)도 보여 줍니다 |
+| `riv_verify` | 상태 머신 검증: 입력 조합을 제한된 범위와 고정 시드로 탐색하고, 도달한 상태, 대표 프레임, HTML/JSON 보고서를 저장합니다. CLI: `rive-mcp verify <file.riv>`(CI용 종료 코드 0/1) |
+| `riv_contract` | ViewModel과 입력 정의에서 타입이 있는 계약 코드를 생성하고, 버전 간 호환성을 깨는 변경을 찾습니다. CLI: `rive-mcp contract <file.riv> [--check baseline.json]`. [docs/contract.md](./docs/contract.md) 참고 |
 | `riv_lint` | 정적 진단: 깨진 참조, 지나치게 큰 내장 에셋, 도달할 수 없는 스테이트, 조건 없는 자기 전이(무한 루프 위험), 사용되지 않는 입력, 트랙 마지막 키프레임에서 이징이 조용히 무시되는 경우, **모션 품질 규칙**(전부 선형인 '기계적' 움직임, 순간 이동하는 오브젝트, 스태거 누락, 한쪽만 되는 스케일) |
 | `riv_perf` | 헤드리스 브라우저에서 파일을 재생하고 fps, 프레임당 JavaScript 시간, 커브와 드로우 호출 수, 매 프레임 다시 만들어지는 도형을 보고합니다. 수치는 사용 중인 컴퓨터 기준의 추정치입니다 |
+| `riv_preview` | 채팅 안에서 `.riv`를 재생합니다. 스크럽, 입력, ViewModel 값 변경 지원(MCP Apps 지원 클라이언트). 그 외에는 텍스트 요약과 정지 이미지를 반환합니다 |
 | `riv_render_frame` | 원하는 순간을 PNG로 렌더링합니다(인라인 이미지 + 파일) |
 | `riv_render_gif` | 애니메이션을 미리보기용 GIF로 변환합니다 |
 | `riv_render_apng` | 애니메이티드 PNG로 내보냅니다. 24비트 색상과 알파 투명도를 지원하며, GitHub에서도 재생됩니다 |
@@ -179,6 +182,21 @@ Chromium 기반 브라우저는 다음 순서로 자동 감지합니다(Chrome�
 Node.js 20 이상과 Chromium 기반 브라우저(Chrome, Edge, Chromium)가 필요합니다. 아무것도 감지되지 않으면 `RIVE_MCP_CHROME` 환경 변수에 실행 파일 경로를 설정하세요.
 
 도구 인자의 상대 경로는 MCP 서버를 시작한 작업 디렉터리 기준으로 풀립니다. 확신이 없으면 절대 경로를 쓰세요.
+
+## 채팅 내 미리보기와 도구 프로필
+
+클라이언트가 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)를 지원하면 `riv_preview`가 채팅 안에 플레이어를 엽니다. 재생, 스크럽, 입력과 ViewModel 값 변경, 그림 직접 조작이 가능합니다. `riv_create`, `riv_quick_create`, `riv_critique`의 결과도 같은 플레이어에 표시됩니다. 지원하지 않는 클라이언트에는 이전처럼 텍스트와 정지 이미지를 반환합니다. 플레이어는 네트워크에서 아무것도 불러오지 않습니다.
+
+도구 정의는 요청마다 모델 컨텍스트를 차지합니다. `RIVE_MCP_PROFILE`로 필요한 도구만 공개할 수 있습니다.
+
+| 프로필 | 도구 수 | 용도 |
+|---|---|---|
+| `full`(기본값) | 41 | 전체 |
+| `creator` | 29 | 제작, 에셋 가져오기, 내보내기, Studio |
+| `ci` | 13 | 검사와 비교. `.riv`를 다시 쓰는 도구는 없음 |
+| `core` | 8 | 생성, 편집, 렌더링, 미리보기, 비평, lint. 정의 4,000토큰 미만 |
+
+예: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off`는 채팅 내 플레이어를 끄고 `on`은 항상 표시합니다.
 
 ## Studio: 사람과 AI의 협업
 

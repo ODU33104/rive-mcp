@@ -2,7 +2,7 @@
 // Copyright (c) 2026 ODU33104
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp: エディタ不要・無料・ローカル完結の Rive (.riv) MCP サーバー
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { readFileSync, writeFileSync, statSync, readdirSync, existsSync, mkdirSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -48,6 +48,10 @@ import { verifyRiv, defaultVerifyOutDir } from "./rivVerify.js";
 import { buildContract, parseContract, diffContracts, generateContractCode, type ContractLanguage } from "./rivContract.js";
 import { loadScene, slimPlayReport } from "./rivScene.js";
 import { safePath } from "./pathGuard.js";
+import { resolveProfile } from "./toolProfiles.js";
+import {
+  PREVIEW_META, PREVIEW_MIME, PREVIEW_URI, fileChunk, previewFrames, previewHtml, supportsPreview, type PreviewDataInput,
+} from "./previewApp.js";
 
 const host = new RiveHost(PAGE_SCRIPT);
 
@@ -105,22 +109,64 @@ const TOOL_ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint:
   riv_doctor: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_verify: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_contract: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_preview: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_preview_data: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 
+const profile = resolveProfile(process.env.RIVE_MCP_PROFILE);
+if (profile.warning) console.error(`[rive-mcp] ${profile.warning}`);
+
+// 結果をチャット内プレーヤーでも見せるツール。UIの宣言は、表示できるクライアントだと分かってから足す
+const PREVIEW_TOOLS = new Set(["riv_preview", "riv_create", "riv_quick_create", "riv_critique"]);
+const previewTools: RegisteredTool[] = [];
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function registerTool(name: string, config: any, handler: any) {
+function registerTool(name: string, config: any, handler: any): RegisteredTool | undefined {
   const annotations = TOOL_ANNOTATIONS[name];
   if (!annotations) throw new Error(`Missing tool annotations for ${name}`);
-  return server.registerTool(name, { ...config, annotations }, handler);
+  // riv_preview_data は画面専用で、モデルには見せない。プロファイルでは riv_preview と一組で扱う
+  if (!profile.includes(name === "riv_preview_data" ? "riv_preview" : name)) return undefined;
+  const preview = PREVIEW_TOOLS.has(name);
+  const tool = server.registerTool(name, { ...config, annotations }, preview ? withPreviewTarget(handler) : handler);
+  if (preview) previewTools.push(tool);
+  return tool;
+}
+
+/** プレーヤーがどのファイルのどの場面を開くかを、結果の _meta に載せる（モデルの文脈には入らない） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withPreviewTarget(handler: any) {
+  return async (input: Record<string, unknown>, ...rest: unknown[]): Promise<ToolResult> => {
+    const result: ToolResult = await handler(input, ...rest);
+    const path = input.path ?? input.outPath;
+    if (result.isError || input.previewOnly || typeof path !== "string") return result;
+    const { artboard, stateMachine, animation, time } = input;
+    const target = { path: safePath(path), artboard, stateMachine, animation, time, ...(result._meta?.[PREVIEW_META] as object | undefined) };
+    return { ...result, _meta: { ...result._meta, [PREVIEW_META]: target } };
+  };
 }
 
 type ToolResult = {
   content: Array<
     | { type: "text"; text: string }
     | { type: "image"; data: string; mimeType: string }
+    | { type: "resource"; resource: { uri: string; mimeType: string; blob: string } }
   >;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
   isError?: boolean;
 };
+
+/** JSONを返すツール用。本文のJSONと同じものを構造化出力にも載せる */
+function jsonResult(body: object, indent?: number): ToolResult {
+  const text = JSON.stringify(body, null, indent);
+  return { content: [{ type: "text", text }], structuredContent: JSON.parse(text) };
+}
+
+// 項目を増やしても古いクライアントの検証で落ちないよう、書いていない項目も許す。
+// 深い階層は書かない（ツール定義は毎回モデルの文脈に載る）
+const output = (shape: z.ZodRawShape) => z.object(shape).passthrough();
+const list = () => z.array(z.any());
+const record = () => z.object({}).passthrough();
 
 function err(message: string): ToolResult {
   // page.evaluate のプレフィックスとスタックトレースを除去して本質だけ返す
@@ -264,6 +310,7 @@ registerTool(
     inputSchema: {
       path: z.string().describe(".riv path"),
     },
+    outputSchema: output({ file: z.string(), formatVersion: z.string().nullable(), artboardCount: z.number(), artboards: list() }),
   },
   wrap(async ({ path }: { path: string }) => {
     const { bytes, abs } = loadRiv(path);
@@ -277,23 +324,12 @@ registerTool(
     } catch {
       // 解析失敗時は黙って省略（riv_inspect本来の結果は返す）
     }
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              file: abs,
-              formatVersion: header ? `${header.major}.${header.minor}` : null,
-              ...info,
-              ...(dataBinding ? { dataBinding } : {}),
-            },
-            null,
-            2
-          ),
-        },
-      ],
-    };
+    return jsonResult({
+      file: abs,
+      formatVersion: header ? `${header.major}.${header.minor}` : null,
+      ...info,
+      ...(dataBinding ? { dataBinding } : {}),
+    }, 2);
   })
 );
 
@@ -609,6 +645,7 @@ registerTool(
       path: z.string().describe(".riv path"),
       full: z.boolean().optional().describe("Return every object (default summary + first 50)"),
     },
+    outputSchema: output({ version: z.string(), objectCount: z.number(), typeCounts: record(), parseError: z.any(), objects: list() }),
   },
   wrap(async ({ path, full }: { path: string; full?: boolean }) => {
     const { bytes } = loadRiv(path);
@@ -622,7 +659,7 @@ registerTool(
       parseError: dump.error ?? null,
       objects: full ? dump.objects : dump.objects.slice(0, 50),
     };
-    return { content: [{ type: "text", text: JSON.stringify(body, null, 1) }] };
+    return jsonResult(body, 1);
   })
 );
 
@@ -638,6 +675,7 @@ registerTool(
       versions: z.record(z.string(), z.string()).optional().describe("Target runtime versions as numeric dotted strings"),
       strict: z.boolean().optional().describe("Count unverified compatibility as a warning (default false)"),
     },
+    outputSchema: output({ file: record(), features: list(), targets: list(), summary: record(), runtimeCheck: record() }),
   },
   wrap(async ({ path, targets, versions, strict }: { path: string; targets?: string[]; versions?: Record<string, string>; strict?: boolean }) => {
     try {
@@ -645,7 +683,7 @@ registerTool(
       const validatedVersions = preflightVersions(versions, requested);
       const { bytes } = loadRiv(path);
       const report = await preflightRiv(bytes, requested, strict ?? false, (input) => host.inspect(input), validatedVersions);
-      return { content: [{ type: "text", text: JSON.stringify(report, null, 2) }] };
+      return jsonResult(report, 2);
     } catch (e) {
       return {
         isError: true,
@@ -674,11 +712,12 @@ registerTool(
       seconds: z.number().min(1).max(15).optional().describe("Measurement length (default 3)"),
       top: z.number().int().min(1).max(20).optional().describe("How many shapes to list (default 5)"),
     },
+    outputSchema: output({  }),
   },
   wrap(async ({ path, ...opts }: { path: string } & PerfOptions) => {
     const { bytes } = loadRiv(path);
     const report = await measurePerf(host, bytes, opts);
-    return { content: [{ type: "text", text: JSON.stringify(report) }] };
+    return jsonResult(report);
   })
 );
 
@@ -692,6 +731,7 @@ registerTool(
       path: z.string().describe(".riv path"),
       all: z.boolean().optional().describe("Return every finding. Default: one entry per rule with a count, a representative message and sample target names"),
     },
+    outputSchema: output({ errorCount: z.number(), warningCount: z.number(), infoCount: z.number(), findings: list() }),
   },
   wrap(async ({ path, all }: { path: string; all?: boolean }) => {
     const { bytes } = loadRiv(path);
@@ -702,7 +742,7 @@ registerTool(
       infoCount: findings.filter((f) => f.severity === "info").length,
       findings: all ? findings : groupFindings(findings),
     };
-    return { content: [{ type: "text", text: JSON.stringify(summary) }] };
+    return jsonResult(summary);
   })
 );
 
@@ -725,6 +765,7 @@ registerTool(
       minFps: z.number().positive().optional().describe("Performance budget: minimum fps (measured on this machine)"),
       maxJsMsPerFrame: z.number().positive().optional().describe("Performance budget: maximum JS ms per frame"),
     },
+    outputSchema: output({ pass: z.boolean(), findings: list(), summary: record(), dynamic: record(), outputs: z.any() }),
   },
   wrapRender(async (a: {
     path: string; artboard?: string; stateMachine?: string; seed?: number; maxCases?: number;
@@ -743,10 +784,7 @@ registerTool(
         ? { minFps: a.minFps, maxJsMsPerFrame: a.maxJsMsPerFrame }
         : undefined,
     });
-    return {
-      content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
-      isError: !report.pass,
-    };
+    return { ...jsonResult(report, 2), isError: !report.pass };
   })
 );
 
@@ -762,6 +800,7 @@ registerTool(
       outPath: z.string().optional().describe("Write the contract JSON to this path (commit it and diff future versions against it)"),
       baselinePath: z.string().optional().describe("Baseline contract JSON to diff against; breaking changes make the result an error"),
     },
+    outputSchema: output({ contract: record(), diff: record().optional(), code: z.string() }),
   },
   wrap(async (a: { path: string; language?: ContractLanguage | "all"; outPath?: string; baselinePath?: string }) => {
     const { bytes, abs } = loadRiv(a.path);
@@ -776,7 +815,7 @@ registerTool(
       diff = diffContracts(parseContract(readFileSync(safePath(a.baselinePath), "utf8")), contract);
     }
     const body = { contract, ...(diff ? { diff } : {}), code };
-    return { content: [{ type: "text", text: JSON.stringify(body, null, 2) }], isError: diff?.breaking ?? false };
+    return { ...jsonResult(body, 2), isError: diff?.breaking ?? false };
   })
 );
 
@@ -1013,6 +1052,8 @@ registerTool(
               }))
             : []),
         ],
+        // フィルムストリップのコマを押したとき、その時刻へ移るため
+        _meta: { [PREVIEW_META]: { times, ...(a.stateMachine ? {} : { animation: anim?.name }) } },
       };
     }
   )
@@ -1520,6 +1561,7 @@ registerTool(
       pathB: z.string().describe("Second .riv path"),
       maxDiffs: z.number().int().optional().describe("Max object diffs to list (default 30)"),
     },
+    outputSchema: output({ objectCount: record(), typeCountChanges: z.array(z.string()), objectDiffs: z.array(z.string()), truncated: z.boolean() }),
   },
   wrap(async ({ pathA, pathB, maxDiffs }: { pathA: string; pathB: string; maxDiffs?: number }) => {
     const a = readRiv(loadRiv(pathA).bytes, { tolerant: true });
@@ -1554,17 +1596,12 @@ registerTool(
         diffs.push(`#${i} ${oa.typeName}(${oa.properties.name ?? ""}): ${changed.join(", ")}`);
       }
     }
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify({
-          objectCount: { a: a.objects.length, b: b.objects.length },
-          typeCountChanges: typeDiff,
-          objectDiffs: diffs,
-          truncated: diffs.length >= limit,
-        }, null, 1),
-      }],
-    };
+    return jsonResult({
+      objectCount: { a: a.objects.length, b: b.objects.length },
+      typeCountChanges: typeDiff,
+      objectDiffs: diffs,
+      truncated: diffs.length >= limit,
+    }, 1);
   })
 );
 
@@ -2524,10 +2561,88 @@ registerTool("riv_doctor", {
     studioPort:z.number().int().min(1).max(65535).optional(),
     fix:z.boolean().optional().describe("Install Chromium if no browser is found"),
   },
+  outputSchema:output({status:z.string(),checks:list(),exitCode:z.number()}),
 }, wrap(async (args: any) => {
   const result=await doctor(args);
-  return {content:[{type:"text",text:JSON.stringify(result,null,2)}]};
+  return jsonResult(result,2);
 }));
+
+// ---- riv_preview (MCP Apps) ---------------------------------------------
+registerTool(
+  "riv_preview",
+  {
+    title: "Show a .riv in the chat",
+    description: "Show a .riv to the user: an interactive player (inputs, scrubbing) in chat apps that support MCP Apps, a still image elsewhere.",
+    inputSchema: {
+      path: z.string().describe(".riv path"),
+      artboard: z.string().optional().describe("Artboard (default first)"),
+      stateMachine: z.string().optional().describe("State machine (default first; overrides animation)"),
+      animation: z.string().optional().describe("Animation"),
+      time: z.number().min(0).max(60).optional().describe("Start paused at this time, seconds"),
+    },
+  },
+  wrapRender(async (a: { path: string; artboard?: string; stateMachine?: string; animation?: string; time?: number }) => {
+    const { bytes, abs } = loadRiv(a.path);
+    const info = await host.inspect(bytes);
+    const ab = a.artboard ? info.artboards.find((x) => x.name === a.artboard) : info.artboards[0];
+    if (!ab) throw new Error(a.artboard ? `Artboard not found: ${a.artboard}` : `No artboards in ${abs}`);
+    if (a.stateMachine && !ab.stateMachines.some((x) => x.name === a.stateMachine)) throw new Error(`State machine not found: ${a.stateMachine}`);
+    if (!a.stateMachine && a.animation && !ab.animations.some((x) => x.name === a.animation)) throw new Error(`Animation not found: ${a.animation}`);
+    const stateMachine = a.stateMachine ?? (a.animation ? undefined : ab.stateMachines[0]?.name);
+    const r = await host.renderFrames(bytes, {
+      artboard: ab.name, stateMachine, animation: stateMachine ? undefined : a.animation ?? ab.animations[0]?.name,
+      startTime: a.time ?? 0.4, frameCount: 1, width: Math.min(480, Math.max(1, Math.round(ab.width))), format: "png",
+    });
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            file: abs, artboard: ab.name, size: [ab.width, ab.height], showing: stateMachine ?? a.animation ?? ab.animations[0]?.name ?? null,
+            animations: ab.animations.map((x) => x.name),
+            stateMachines: ab.stateMachines.map((x) => ({ name: x.name, inputs: x.inputs.map((i) => `${i.name}:${i.type}`) })),
+          }),
+        },
+        { type: "image", data: r.frames[0], mimeType: "image/png" },
+      ],
+    };
+  })
+);
+
+const previewData = registerTool(
+  "riv_preview_data",
+  {
+    title: "Preview data",
+    description: "Used by the preview view to read the .riv or server-rendered frames.",
+    inputSchema: {
+      mode: z.enum(["file", "frames"]),
+      path: z.string(),
+      offset: z.number().int().min(0).optional(),
+      artboard: z.string().optional(),
+      stateMachine: z.string().optional(),
+      animation: z.string().optional(),
+      inputs: z.array(z.object({ input: z.string(), value: z.union([z.boolean(), z.number(), z.null()]).optional() })).max(20).optional(),
+    },
+    _meta: { ui: { resourceUri: PREVIEW_URI, visibility: ["app"] } },
+  },
+  wrap(async (a: PreviewDataInput) => {
+    const { bytes } = loadRiv(a.path);
+    return { content: a.mode === "file" ? fileChunk(bytes, a.offset) : await previewFrames(host, bytes, a) };
+  })
+);
+if (previewData) {
+  const view = server.registerResource("rive-preview", PREVIEW_URI, { title: "Rive preview", mimeType: PREVIEW_MIME }, async () => ({
+    contents: [{ uri: PREVIEW_URI, mimeType: PREVIEW_MIME, text: previewHtml(PACKAGE_VERSION), _meta: { ui: { prefersBorder: true } } }],
+  }));
+  // 表示できないクライアントには、画面専用のツールもUIの宣言も見せない。
+  // update() は変更通知を送るため使わず、一覧を最初に渡す前に値だけ変える
+  previewData.enabled = view.enabled = false;
+  server.server.oninitialized = () => {
+    if (!supportsPreview(server.server.getClientCapabilities())) return;
+    previewData.enabled = view.enabled = true;
+    for (const tool of previewTools) tool._meta = { ...tool._meta, ui: { resourceUri: PREVIEW_URI }, "ui/resourceUri": PREVIEW_URI };
+  };
+}
 
 // ---- startup -----------------------------------------------------------
 let cliWorkspace:string|undefined;

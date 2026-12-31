@@ -132,6 +132,7 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 | `riv_contract` | ViewModelと状態機械inputの定義から型付き契約を生成（TypeScript/Swift/Kotlin/Dartの型、SwiftUI/Kotlin/React Nativeの組み込みコード）。契約JSONを保存して次版と比較し、破壊的変更を検出。CLI `rive-mcp contract <file.riv> [--check baseline.json]` はCI用に終了コード0/1を返す。[docs/contract.md](./docs/contract.md) |
 | `riv_lint` | 静的診断: 壊れた参照、巨大な埋め込みアセット、到達不能な state、条件無しの自己遷移（無限ループの恐れ）、未使用input、トラック最終キーフレームで無効化されるeasing、**モーション品質ルール**（全区間linearの機械的な動き・瞬間移動・同時出現のstagger不足・片側だけのscale）を検出 |
 | `riv_perf` | ファイルをヘッドレスブラウザで再生し、fps・1 フレームあたりの JavaScript の時間・曲線数・描画回数と、毎フレーム作り直されている図形を報告。数値は手元のマシンでの目安 |
+| `riv_preview` | チャットの中で `.riv` を再生。スクラブ、入力、ViewModel の値の変更ができる（MCP Apps 対応クライアント）。それ以外では要約と静止画を返す |
 | `riv_render_frame` | 任意時刻の1フレームを PNG レンダリング（インライン画像 + ファイル保存） |
 | `riv_render_gif` | アニメーションをプレビュー GIF に変換 |
 | `riv_render_apng` | アニメーションPNG（APNG）書き出し — 24bit色+アルファ透過（GitHub上でも再生される） |
@@ -235,6 +236,21 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 （typeKey / propertyKey は rive-runtime 公式リポジトリの型定義 `vendor/rive-defs/defs.json` から解決）。
 フォーマット知見は `docs/riv-format.md` を参照。
 生成ファイルは公式ランタイムでの読み込み・レンダリング・State Machine 駆動まで E2E テストで検証済み。
+
+## チャット内プレビューとツールの絞り込み
+
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) に対応したクライアントでは、`riv_preview` がチャットの中にプレイヤーを開きます。再生、スクラブ、入力や ViewModel の値の変更、絵への直接操作ができます。`riv_create`・`riv_quick_create`・`riv_critique` の結果も同じプレイヤーに出ます。対応していないクライアントには、これまでどおり文章と静止画を返します。ランタイムは同梱なので、プレイヤーは外部から何も読み込みません。クライアントが WebAssembly を止めている場合は、手元で描いたコマを表示します。
+
+ツールの定義は、毎回モデルの文脈を使います。環境変数 `RIVE_MCP_PROFILE` で必要な分だけに絞れます。
+
+| プロファイル | ツール数 | 用途 |
+|---|---|---|
+| `full`（既定） | 41 | すべて |
+| `creator` | 29 | 制作、素材の取り込み、書き出し、Studio |
+| `ci` | 13 | 検査と差分。`.riv` を書き換えるツールは含まない |
+| `core` | 8 | 作成・編集・描画・プレビュー・講評・lint。定義は4,000トークン未満 |
+
+例: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`。`RIVE_MCP_UI=off` でチャット内プレイヤーを出さなくなり、`on` で必ず出します。
 
 ## Studio（Web UI）での人間↔AI協働
 
