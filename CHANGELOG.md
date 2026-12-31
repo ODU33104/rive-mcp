@@ -28,6 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 ### Fixed
 
 - Studio gallery: choosing "Create editable project" (or downloading again) right after a download no longer fails with HTTP 429. The request now waits for the previous validation to finish.
+- Studio gallery: the result of importing settings no longer disappears when a preview finishes loading a moment later.
 
 ## [0.17.1] - 2026-12-31
 
