@@ -72,7 +72,7 @@ Para guardar sua própria cena como modelo, envie-a ao `riv_quick_create` com `s
 
 Para combinar modelos integrados em um único arquivo, passe `compose` para `riv_quick_create` com de 2 a 4 modelos. Cada item aceita sua própria personalização e um `name` opcional, e cada um é gravado como um artboard separado no mesmo .riv. Personalização no nível superior não pode ser combinada com `compose`. Na galeria do Studio, favoritos e predefinições podem ser exportados para `rive-mcp-gallery-settings.json` e importados de volta; valores inválidos e chaves duplicadas são rejeitados, predefinições válidas existentes são mantidas e os conflitos são informados. No modo Animate, com keyframes selecionados, as setas Esquerda e Direita os movem 1 quadro, e Shift+Esquerda e Shift+Direita os movem 10 quadros.
 
-## Ferramentas (41)
+## Ferramentas (42)
 
 | Ferramenta | O que faz |
 |---|---|
@@ -98,6 +98,7 @@ Para combinar modelos integrados em um único arquivo, passe `compose` para `riv
 | `riv_import_svg` | **SVG → formas bézier do Rive** (exportações do Figma/Illustrator, ícones, ilustrações): vértices cúbicos completos, caminhos com múltiplos contornos, gradientes, traços, transformações aninhadas. Assim a IA monta arte profissional em vez de desenhar com primitivas. Os fragmentos entram no riv_create via imports |
 | `riv_asset_search` | Busca entre os **cerca de 200 mil ícones de design profissional do Iconify** e importa um deles diretamente como formas do Rive (requer rede) |
 | `riv_lottie_import` | **JSON Lottie/bodymovin → fragmento de cena do Rive**: traz a enorme biblioteca de assets gratuitos da LottieFiles, animados profissionalmente, tanto *arte* quanto *coreografia*: transformações com keyframes e curvas bézier de easing exatas (não aproximadas por predefinições), morphing de caminhos (keyframes por vértice), camadas de shape, null e precomp, gradientes, efeito trim-path de desenho, janelas de visibilidade. Trechos sem suporte (camadas de texto, máscaras, mattes…) são contados, não descartados em silêncio |
+| `riv_from_gif` | **GIF animado → .riv editável e interativo**: transforma o GIF em peças vetoriais com keyframes, escolhe um loop de repouso e adiciona uma reação ao toque, `lookX`/`lookY`, uma chave que separa as peças e cores de ViewModel que podem ser trocadas. Cada quadro é comparado com o GIF no runtime oficial; se o desenho não puder ser reproduzido, a ferramenta recusa e explica o motivo em vez de devolver algo quebrado. Funciona melhor com animações chapadas, em estilo cartoon |
 | `riv_decompile` | **.riv → spec de cena editável**: estude ou remixe arquivos profissionais (caminhos bézier, gradientes, solos, trim paths, animações com easings nomeados); tipos sem suporte são contados, não descartados em silêncio |
 | `riv_critique` | **Pacote de revisão em uma chamada que torna o movimento visível para um VLM**: um filmstrip (frames da esquerda para a direita), uma sobreposição de onion skin (rastros de movimento), um relatório de movimento (vetor de deslocamento líquido por objeto animado), métricas objetivas (razão bézier, flags de paleta, distribuição de easings), achados do lint e uma checklist fixa de pontuação em 7 eixos, incluindo coerência espacial e direcional (cada objeto em movimento avança na direção da frente da sua arte? a perspectiva é consistente?) |
 | `riv_edit` | Edição sem perdas de arquivos `.riv` existentes: define propriedades, troca textos nomeados, remove subárvores, **adiciona, substitui e remove keyframes**. Com `scope`, só grava se nenhum pixel mudar fora das animações, do intervalo ou da área indicados |
@@ -202,8 +203,8 @@ As definições de ferramentas ocupam contexto do modelo em cada requisição. `
 
 | Perfil | Ferramentas | Para |
 |---|---|---|
-| `full` (padrão) | 41 | Tudo |
-| `creator` | 29 | Criar, importar assets, exportar, o Studio |
+| `full` (padrão) | 42 | Tudo |
+| `creator` | 30 | Criar, importar assets, exportar, o Studio |
 | `ci` | 13 | Verificações e comparações; nada que reescreva um `.riv` |
 | `core` | 8 | Criar, editar, renderizar, prévia, crítica, lint. Menos de 4.000 tokens de definições |
 

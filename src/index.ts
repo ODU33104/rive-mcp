@@ -35,6 +35,7 @@ import { buildPrototypeScene, attachRasterAssets, ROLE_MOTION, type Role } from 
 import { overlayLabels } from "./uiOverlay.js";
 import { computeMetrics, CRITIQUE_CHECKLIST, composeFilmstrip, composeOnionSkin, encodePng, motionReport, summarizeMetrics } from "./critique.js";
 import { importSvg } from "./svgImport.js";
+import { rivFromGif, type FromGifInput } from "./gifTool.js";
 import { importLottie } from "./lottieImport.js";
 import { exportLottie } from "./lottieExport.js";
 import { decompileRiv } from "./rivDecompile.js";
@@ -85,6 +86,7 @@ const TOOL_ANNOTATIONS: Record<string, { readOnlyHint: boolean; destructiveHint:
   riv_design_tokens: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_critique: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_import_svg: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  riv_from_gif: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   riv_asset_search: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   riv_lottie_import: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   riv_export_lottie: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -118,7 +120,7 @@ const profile = resolveProfile(process.env.RIVE_MCP_PROFILE);
 if (profile.warning) console.error(`[rive-mcp] ${profile.warning}`);
 
 // 結果をチャット内プレーヤーでも見せるツール。UIの宣言は、表示できるクライアントだと分かってから足す
-const PREVIEW_TOOLS = new Set(["riv_preview", "riv_create", "riv_quick_create", "riv_critique"]);
+const PREVIEW_TOOLS = new Set(["riv_preview", "riv_create", "riv_from_gif", "riv_quick_create", "riv_critique"]);
 const previewTools: RegisteredTool[] = [];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,17 +130,17 @@ function registerTool(name: string, config: any, handler: any): RegisteredTool |
   // riv_preview_data は画面専用で、モデルには見せない。プロファイルでは riv_preview と一組で扱う
   if (!profile.includes(name === "riv_preview_data" ? "riv_preview" : name)) return undefined;
   const preview = PREVIEW_TOOLS.has(name);
-  const tool = server.registerTool(name, { ...config, annotations }, preview ? withPreviewTarget(handler) : handler);
+  const tool = server.registerTool(name, { ...config, annotations }, preview ? withPreviewTarget(handler, name === "riv_from_gif") : handler);
   if (preview) previewTools.push(tool);
   return tool;
 }
 
 /** プレーヤーがどのファイルのどの場面を開くかを、結果の _meta に載せる（モデルの文脈には入らない） */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function withPreviewTarget(handler: any) {
+function withPreviewTarget(handler: any, outputOnly = false) {
   return async (input: Record<string, unknown>, ...rest: unknown[]): Promise<ToolResult> => {
     const result: ToolResult = await handler(input, ...rest);
-    const path = input.path ?? input.outPath;
+    const path = outputOnly ? input.outPath : input.path ?? input.outPath;
     if (result.isError || input.previewOnly || typeof path !== "string") return result;
     const { artboard, stateMachine, animation, time } = input;
     const target = { path: safePath(path), artboard, stateMachine, animation, time, ...(result._meta?.[PREVIEW_META] as object | undefined) };
@@ -1100,6 +1102,28 @@ registerTool(
     if (!text) return err("Provide svgPath or svg");
     const out = await svgToSpecFile(text, outSpec, idPrefix);
     return { content: [{ type: "text", text: out.text }, { type: "image", data: out.image, mimeType: "image/png" }] };
+  })
+);
+
+// ---- riv_from_gif ------------------------------------------------------
+registerTool(
+  "riv_from_gif",
+  {
+    title: "Turn a GIF into an interactive Rive file",
+    description: "Turn an animated GIF into an editable, interactive .riv: vector pieces with keyframes, an idle loop, tap/look/pull-apart inputs and recolorable ViewModel colors. Compares the result with the GIF frame by frame and refuses artwork it cannot reproduce. Best for flat, cartoon-style animation, not footage. A plain background becomes transparent. Can take up to a minute.",
+    inputSchema: {
+      path: z.string().describe("Path to the .gif"),
+      outPath: z.string().describe("Output .riv path"),
+      outSpec: z.string().optional().describe("Also write the editable scene spec (.json) for riv_create"),
+      idleStart: z.number().min(0).optional().describe("Start of the part to loop while idle, in seconds (default: the calmest part)"),
+      idleEnd: z.number().min(0).optional().describe("End of that part"),
+      force: z.boolean().optional().describe("Write the result even if it does not match the GIF well"),
+      overwrite: z.boolean().optional().describe("Replace existing output files (default false)"),
+    },
+  },
+  wrap(async (input: FromGifInput) => {
+    const r = await rivFromGif(host, input);
+    return { content: [{ type: "text", text: r.text }, { type: "image", data: r.image, mimeType: "image/png" }] };
   })
 );
 

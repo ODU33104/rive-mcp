@@ -33,6 +33,11 @@ function channelsFor(colorType: number): number {
 }
 
 export function normalizePngPixels(bytes: Uint8Array): NormalizedPngPixels {
+  const { width, height, rgba } = decodePng(bytes);
+  return { width, height, rgbaSha256: sha256Bytes(rgba) };
+}
+
+export function decodePng(bytes: Uint8Array): { width: number; height: number; rgba: Buffer } {
   const png = Buffer.from(bytes);
   if (png.length < 33 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) {
     throw new Error("not a PNG file");
@@ -163,5 +168,5 @@ export function normalizePngPixels(bytes: Uint8Array): NormalizedPngPixels {
     }
   }
 
-  return { width, height, rgbaSha256: sha256Bytes(rgba) };
+  return { width, height, rgba };
 }

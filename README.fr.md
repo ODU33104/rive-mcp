@@ -72,7 +72,7 @@ Pour conserver votre propre scène comme modèle, transmettez-la à `riv_quick_c
 
 Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compose` à `riv_quick_create` avec 2 à 4 modèles. Chaque entrée accepte sa propre personnalisation et un `name` facultatif, et chacune est écrite comme un artboard distinct dans le même .riv. La personnalisation de premier niveau ne peut pas être combinée avec `compose`. Dans la galerie du Studio, les favoris et les préréglages peuvent être exportés vers `rive-mcp-gallery-settings.json` puis réimportés ; les valeurs invalides et les clés en double sont rejetées, les préréglages valides existants sont conservés et les conflits sont signalés. En mode Animate, avec des images clés sélectionnées, les touches gauche et droite les déplacent d’une image, et Maj+gauche et Maj+droite de 10 images.
 
-## Outils (41)
+## Outils (42)
 
 | Outil | Rôle |
 |---|---|
@@ -98,6 +98,7 @@ Pour regrouper des modèles intégrés dans un seul fichier, transmettez `compos
 | `riv_import_svg` | **SVG vers formes Bézier Rive** (exports Figma et Illustrator, icônes, illustrations) : sommets cubiques complets, tracés à plusieurs contours, dégradés, traits, transformations imbriquées. L'IA peut ainsi composer des illustrations de qualité professionnelle au lieu de dessiner avec des primitives. Les fragments s'insèrent dans riv_create via `imports` |
 | `riv_asset_search` | Recherche parmi les **~200 000 icônes d'Iconify, conçues par des professionnels**, et importe directement l'une d'elles comme formes Rive (réseau requis) |
 | `riv_lottie_import` | **JSON Lottie/bodymovin vers fragment de scène Rive** : donne accès à la vaste bibliothèque gratuite de LottieFiles, aussi bien pour les illustrations que pour la chorégraphie. Sont repris : transformations animées avec courbes de Bézier exactes (et non approximées par des préréglages), morphing de tracés (images clés par sommet), calques de forme, nuls et précomps, dégradés, effet de tracé (trim path), fenêtres de visibilité. Les éléments non pris en charge (calques de texte, masques, mattes, …) sont comptés et signalés, jamais supprimés en silence |
+| `riv_from_gif` | **GIF animé vers .riv modifiable et interactif** : retrace le GIF en pièces vectorielles avec images clés, choisit une boucle de repos et ajoute une réaction au toucher, `lookX`/`lookY`, un interrupteur qui écarte les pièces et des couleurs de ViewModel modifiables. Chaque image est comparée au GIF dans le runtime officiel ; un dessin impossible à reproduire est refusé avec la raison, jamais renvoyé abîmé. Idéal pour les animations en aplats, de style dessin animé |
 | `riv_decompile` | **.riv vers spécification de scène modifiable** : étudier ou remixer des fichiers professionnels (tracés de Bézier, dégradés, solos, tracés partiels, animations avec easings nommés). Les types non pris en charge sont comptés et signalés, jamais ignorés en silence |
 | `riv_critique` | **Paquet de revue en un seul appel qui rend le mouvement visible pour un VLM** : une bande-film (images de gauche à droite), une superposition en pelure d'oignon (traînées de mouvement), un rapport de mouvement (vecteur de déplacement net pour chaque objet animé), des métriques objectives (ratio de Bézier, indicateurs de palette, distribution des easings), les résultats du lint et une grille fixe de notation sur 7 axes, dont la cohérence spatiale et directionnelle (chaque élément en mouvement va-t-il vers l'avant de son illustration ? la perspective est-elle cohérente ?) |
 | `riv_edit` | Édition sans perte de fichiers `.riv` existants : définir des propriétés, remplacer un texte nommé, supprimer des sous-arbres, **ajouter, remplacer ou supprimer des images clés**. Avec `scope`, rien n'est écrit si un seul pixel change en dehors des animations, de la plage de temps ou de la zone indiquées |
@@ -202,8 +203,8 @@ Les définitions d'outils occupent le contexte du modèle à chaque requête. `R
 
 | Profil | Outils | Pour |
 |---|---|---|
-| `full` (par défaut) | 41 | Tout |
-| `creator` | 29 | Créer, importer des ressources, exporter, le Studio |
+| `full` (par défaut) | 42 | Tout |
+| `creator` | 30 | Créer, importer des ressources, exporter, le Studio |
 | `ci` | 13 | Contrôles et comparaisons ; rien qui réécrive un `.riv` |
 | `core` | 8 | Créer, modifier, rendre, prévisualiser, critiquer, lint. Moins de 4 000 tokens de définitions |
 

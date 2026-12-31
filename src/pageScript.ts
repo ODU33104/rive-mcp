@@ -224,6 +224,7 @@ function makeScene(file, opts) {
   const capture = (format) => {
     if (format === "rgba") {
       const data = getCtx().getImageData(0, 0, width, height).data;
+      if (Uint8Array.prototype.toBase64) return Uint8Array.prototype.toBase64.call(new Uint8Array(data.buffer));
       let bin = "";
       const CHUNK = 0x8000;
       for (let i = 0; i < data.length; i += CHUNK) {

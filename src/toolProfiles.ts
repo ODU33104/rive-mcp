@@ -17,7 +17,7 @@ const PROFILES: Record<Exclude<ProfileName, "full">, string[]> = {
   creator: [
     ...CORE,
     "riv_list", "riv_dump", "riv_play_state_machine", "riv_render_gif", "riv_render_apng", "riv_render_video",
-    "riv_design_tokens", "riv_import_svg", "riv_asset_search", "riv_lottie_import", "riv_slice_image",
+    "riv_design_tokens", "riv_import_svg", "riv_from_gif", "riv_asset_search", "riv_lottie_import", "riv_slice_image",
     "riv_rig_character", "riv_extract_assets", "riv_ui_detect", "riv_ui_prototype", "riv_optimize", "riv_repair",
     "riv_studio", "riv_studio_notes", "riv_generate_code", "riv_doctor",
   ],
