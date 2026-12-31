@@ -189,7 +189,8 @@ try {
   const tools = await rpc("tools/list", {});
   const names = tools.tools.map((t) => t.name).sort();
   console.log("tools:", names.join(", "));
-  check("tools/list has 38 tools", names.length === 38 && names.includes("riv_perf") && names.includes("riv_quick_create") && names.includes("riv_doctor"), names.join(","));
+  const registered = readFileSync(join(root, "src/index.ts"), "utf8").split(/\r?\nregisterTool\(/).length - 1;
+  check(`tools/list has all ${registered} registered tools`, names.length === registered && names.includes("riv_perf") && names.includes("riv_quick_create") && names.includes("riv_doctor"), names.join(","));
 
   // New tool entry points: exercise real stdio registration, schema, and results.
   const quick = await callTool("riv_quick_create", {template:"loading-spinner",previewOnly:true,quality:"strict"});

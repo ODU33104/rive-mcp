@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { badgeSvg, collectFiles, commentMarkdown, globToRegExp, summarize } from "../scripts/action-verify.mjs";
+import { badgeSvg, collectFiles, commentMarkdown, globToRegExp, npxCommand, reportName, summarize } from "../scripts/action-verify.mjs";
 
 let passed = 0;
 const check = (name, cond) => {
@@ -49,13 +49,25 @@ console.log(JSON.stringify(report));
 `);
 const run = spawnSync("node", [join(process.cwd(), "scripts/action-verify.mjs")], {
   cwd: dir, encoding: "utf8",
-  env: { ...process.env, INPUT_FILES: "**/*.riv", INPUT_COMMENT: "false",
+  env: { ...process.env, INPUT_FILES: "**/*.riv", INPUT_COMMENT: "false", GITHUB_OUTPUT: join(dir, "gh-output"),
     RIVE_MCP_VERIFY_CMD: "node mock.mjs {file} {out}" },
 });
 check("action script exit 0", run.status === 0);
 check("action outputs", existsSync(join(dir, "rive-verify-report/summary.md")) &&
   existsSync(join(dir, "rive-verify-report/badge.svg")) &&
   existsSync(join(dir, "rive-verify-report/badge.json")));
+check("action pass output", readFileSync(join(dir, "gh-output"), "utf8").includes("pass=true"));
+// 落ちるべきファイルで本当に落ちるか（Windows で何もせず成功していたことがある）
+const failing = spawnSync("node", [join(process.cwd(), "scripts/action-verify.mjs")], {
+  cwd: dir, encoding: "utf8",
+  env: { ...process.env, INPUT_FILES: "**/*.riv", INPUT_COMMENT: "false", GITHUB_OUTPUT: join(dir, "gh-output-fail"),
+    RIVE_MCP_VERIFY_CMD: "node missing.mjs {file} {out}" },
+});
+check("action fails when verify does not run", failing.status === 1 && readFileSync(join(dir, "gh-output-fail"), "utf8").includes("pass=false"));
+check("broken contract check is a failure", summarize([{ ...results[0], contractError: "boom" }]).pass === false);
+check("report names do not collide", reportName("a/x.riv", ["a/x.riv", "b/x.riv"]) === "a__x" && reportName("a/x.riv", ["a/x.riv"]) === "x");
+const npx = npxCommand();
+check("npx starts without a shell", spawnSync(npx[0], [...npx.slice(1), "--version"], { encoding: "utf8" }).status === 0);
 check("collectFiles", collectFiles(["**/*.riv"], dir).join() === "assets/ok.riv");
 
 // Studio 検証パネルの配線（静的確認）

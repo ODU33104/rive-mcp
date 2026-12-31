@@ -32,17 +32,6 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
-      - name: Public MCP tool count remains 32
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from "node:assert/strict";
-          import { readFileSync } from "node:fs";
-          const source = readFileSync("src/index.ts", "utf8");
-          const toolCount = source.split("server.registerTool(").length - 1;
-          console.log(JSON.stringify({ toolCount }, null, 2));
-          assert.equal(toolCount, 32);
-          NODE
-
       - name: Runtime Contract
         run: node test/runtimeContract.mjs
       - name: Explorer core

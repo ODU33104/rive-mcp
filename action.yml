@@ -8,9 +8,9 @@ inputs:
     required: false
     default: "**/*.riv"
   version:
-    description: rive-mcp-server version to run with npx.
+    description: rive-mcp-server version to run with npx (empty uses the version of this action).
     required: false
-    default: "0.16.0"
+    default: ""
   strict:
     description: Treat warnings as failures.
     required: false
@@ -35,6 +35,10 @@ inputs:
     description: Directory with baseline contract JSON files (<name>.contract.json). Breaking contract changes fail the check.
     required: false
     default: ""
+  artifact-name:
+    description: Name of the uploaded report artifact. Use different names when the action runs more than once in a workflow.
+    required: false
+    default: rive-verify-report
   comment:
     description: Post or update a result comment on the pull request.
     required: false
@@ -57,7 +61,7 @@ runs:
   steps:
     - uses: actions/setup-node@v4
       with:
-        node-version: 20
+        node-version: 22
     - id: verify
       shell: bash
       env:
@@ -75,7 +79,7 @@ runs:
     - uses: actions/upload-artifact@v4
       if: always()
       with:
-        name: rive-verify-report
+        name: ${{ inputs.artifact-name }}
         path: ${{ steps.verify.outputs.report-dir }}
         if-no-files-found: ignore
 

@@ -2498,7 +2498,7 @@ Craft knowledge for the parts you author by hand:
 // ---- first experience (v0.13 foundation) --------------------------------
 registerTool("riv_quick_create", {
   title:"Create and validate a Rive animation from a template or scene",
-  description: "Create a validated .riv from one template (customizable) or scene; preview or save. batch+outDir builds many templates with a contact sheet. register saves a scene as a custom my-* template.",
+  description: "Create a validated .riv from one template (customizable) or scene; preview or save. batch+outDir builds many templates with a contact sheet. register saves a scene as a custom my-* template (no text or file references).",
   inputSchema:quickCreateSchema.shape,
 }, wrap(async (args: any) => {
   if(args.batch||args.outDir){

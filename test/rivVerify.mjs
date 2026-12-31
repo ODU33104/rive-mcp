@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // riv_verify のブラウザ不要部分: 静的グラフ解析、決定的な探索計画、
 // ちらつき/異常値検出、レポート生成（動的探索はモック host で検証）。
-import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,11 @@ import {
   findNonFinite,
   verifyRiv,
 } from "../dist/rivVerify.js";
-import { readRiv } from "../dist/rivBinary.js";
+import { loadDefs, readRiv, writeRawRiv } from "../dist/rivBinary.js";
+import { isRefTarget } from "../dist/rivRefs.js";
+import { lintRiv } from "../dist/rivLint.js";
+import { createRiv } from "../dist/rivWriter.js";
+import { removeAtPositions } from "../dist/rivEdit.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 let passed = 0;
@@ -102,6 +106,68 @@ check("flicker detection", () => {
 check("non-finite detection", () => {
   assert.deepEqual(findNonFinite({ x: [1, Number.NaN], y: Infinity }), ["x[1]", "y"]);
   assert.deepEqual(findNonFinite({ x: 1 }), []);
+});
+
+// 公式エディタが書き出した .riv をエラーにしない（v0.17.0 までは全ファイルが不合格だった）
+const official = [...readdirSync(join(root, "samples/ref")).filter((f) => f.endsWith(".riv")).map((f) => `samples/ref/${f}`), "samples/vehicles.riv"];
+check(`official editor files have no errors (${official.length})`, () => {
+  assert.ok(official.length >= 11);
+  for (const file of official) {
+    const bytes = readFileSync(join(root, file));
+    const errors = [...lintRiv(bytes), ...analyzeGraph(parseStateMachines(readRiv(bytes, { tolerant: true }).objects))].filter((f) => f.severity === "error");
+    assert.deepEqual(errors.map((f) => `${file}: ${f.rule} ${f.message}`), []);
+  }
+});
+
+const scene = {
+  artboards: [{ name: "A", width: 100, height: 100, shapes: [
+    { id: "g", type: "ellipse", x: 50, y: 50, width: 20, height: 20, fill: { color: "#ff0000" } },
+    { id: "h", type: "ellipse", x: 20, y: 50, width: 20, height: 20, fill: { color: "#00ff00" } },
+  ] }],
+};
+const withParents = (edit) => {
+  const dump = readRiv(createRiv(scene).bytes);
+  const shapes = dump.objects.filter((o) => o.typeName === "Shape");
+  const start = dump.objects.findIndex((o) => o.typeName === "Artboard");
+  const setParent = (o, id) => { o.raw.find((p) => p.key === 5).value = id; };
+  edit(shapes, (o) => dump.objects.indexOf(o) - start, setParent);
+  return lintRiv(writeRawRiv(dump)).filter((f) => f.rule === "invalid-parent-order");
+};
+check("parent loops are errors, parents listed later are not", () => {
+  assert.equal(withParents(([a], id, set) => set(a, id(a))).length, 1);
+  assert.equal(withParents(([a, b], id, set) => { set(a, id(b)); set(b, id(a)); }).length, 1);
+  assert.equal(withParents(([a, b], id, set) => set(a, id(b))).length, 0);
+});
+
+check("Event subtypes are valid event targets", () => {
+  for (const t of ["Event", "OpenUrlEvent", "AudioEvent"]) assert.ok(isRefTarget(t, "event"), t);
+  assert.ok(!isRefTarget("Node", "event"));
+});
+
+check("a listener on a nested artboard keeps pointing at the event inside it", () => {
+  const key = (type, prop) => loadDefs().types[type].properties[prop].key;
+  const obj = (typeName, props = {}) => ({ typeName, properties: { ...props }, raw: Object.entries(props).map(([k, value]) => ({
+    key: k === "targetId" ? key("StateMachineListener", k) : k === "eventId" ? key("StateMachineListenerSingle", k) : key("NestedArtboard", k), value })) });
+  const build = () => [
+    obj("Backboard"),
+    obj("Artboard"), obj("Node"), obj("NestedArtboard", { artboardId: 1 }), obj("StateMachineListenerSingle", { targetId: 2, eventId: 2 }),
+    obj("Artboard"), obj("Node"), obj("Event"),
+  ];
+  const read = (o) => o.find((x) => x.typeName === "StateMachineListenerSingle").raw.map((p) => p.value);
+  // 親の Node を消す: 対象の番号だけ詰まり、入れ子の中のイベント番号は変わらない
+  assert.deepEqual(read(removeAtPositions(build(), 1, 5, new Set([2]))), [1, 2]);
+  // 入れ子の Node を消す: 親のリスナーのイベント番号が詰まる
+  assert.deepEqual(read(removeAtPositions(build(), 5, 8, new Set([6]))), [2, 1]);
+});
+
+check("an unused duplicate state is a warning, a lost state is an error", () => {
+  const st = (index, name, type = "AnimationState") => ({ index, name, type, terminal: type !== "AnimationState" });
+  const go = (names) => analyzeGraph([{ artboard: "A", name: "SM", inputs: [], layers: [{ name: "L",
+    states: [st(0, "Entry", "EntryState"), ...names.map((n, i) => st(i + 1, n))],
+    transitions: [{ source: 0, target: 1, hasCondition: false, hasExitTime: false, conditionInputs: [], conditionValues: [] }] }] }])
+    .find((f) => f.rule === "unreachable-state").severity;
+  assert.equal(go(["gold", "gold"]), "warning");
+  assert.equal(go(["gold", "silver"]), "error");
 });
 
 for (const sample of ["samples/vehicles.riv", "samples/showcase.riv"]) {

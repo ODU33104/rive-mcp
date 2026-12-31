@@ -38,7 +38,7 @@ All identities and scenarios come from #32. The acquisition script verifies the 
 
 ## Baseline result
 
-Runtime: `@rive-app/canvas-advanced 2.38.5`.
+Runtime: `@rive-app/canvas-advanced 2.61.0` (re-measured in v0.17.1; the observations did not change from 2.38.5).
 
 | Fixture | Static properties | With modeled writer | Multi-writer | Dynamic observation | Observed property changes | Observed-supported | Competing | Unattributed | Ambiguous |
 | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |

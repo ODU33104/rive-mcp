@@ -3,8 +3,9 @@
 // GitHub Action 本体: .riv を集めて riv_verify を実行し、集計レポート・
 // バッジ・PRコメントを作る。action.yml（composite）から呼ばれる。
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const env = process.env;
 const truthy = (v) => ["true", "1", "yes"].includes(String(v ?? "").toLowerCase());
@@ -33,7 +34,9 @@ export function collectFiles(patterns, root = process.cwd()) {
     for (const name of readdirSync(dir)) {
       if (name === "node_modules" || name === ".git") continue;
       const p = join(dir, name);
-      if (statSync(p).isDirectory()) walk(p);
+      const st = statSync(p, { throwIfNoEntry: false }); // 切れたシンボリックリンクは飛ばす
+      if (!st) continue;
+      if (st.isDirectory()) walk(p);
       else {
         const rel = relative(root, p).split("\\").join("/");
         if (regexes.some((r) => r.test(rel))) found.push(rel);
@@ -44,13 +47,27 @@ export function collectFiles(patterns, root = process.cwd()) {
   return found.sort();
 }
 
+/** レポートの置き場所。同じファイル名が複数あるときだけフォルダ名も付ける */
+export function reportName(file, files) {
+  const clash = files.filter((f) => basename(f) === basename(file)).length > 1;
+  return (clash ? file.split("/").join("__") : basename(file)).replace(/\.riv$/, "");
+}
+
+/** Windows の npx は .cmd なので直接は起動できない。node から npx 本体を呼ぶ */
+export function npxCommand(platform = process.platform, node = process.execPath) {
+  return platform === "win32" ? [node, join(dirname(node), "node_modules", "npm", "bin", "npx-cli.js")] : ["npx"];
+}
+
+// 既定では、この Action と同じリリースのパッケージを使う
+const ownVersion = () => JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
 // ---- 集計と表示 ----
 export function summarize(results) {
   const errors = results.reduce((n, r) => n + (r.report?.summary.errors ?? 1), 0);
   const warnings = results.reduce((n, r) => n + (r.report?.summary.warnings ?? 0), 0);
   const states = results.reduce((n, r) => n + (r.report?.dynamic.observedStates.length ?? 0), 0);
   const contractBreaking = results.reduce((n, r) => n + (r.contractDiff?.changes.filter((c) => c.breaking).length ?? 0), 0);
-  return { pass: results.every((r) => r.report?.pass) && contractBreaking === 0, errors, warnings, states, files: results.length, contractBreaking };
+  return { pass: results.every((r) => r.report?.pass && !r.contractError) && contractBreaking === 0, errors, warnings, states, files: results.length, contractBreaking };
 }
 
 export function badgeSvg(pass) {
@@ -78,6 +95,8 @@ export function commentMarkdown(results, sum) {
   const findings = results.flatMap((r) =>
     (r.report?.findings ?? []).filter((f) => f.severity !== "info").map((f) => `- \`${r.file}\` **${f.severity}** \`${f.rule}\`: ${f.message}`));
   if (findings.length) lines.push("", "### Findings", "", ...findings.slice(0, 50));
+  const contractErrors = results.filter((r) => r.contractError).map((r) => `- \`${r.file}\` contract check did not run: ${r.contractError}`);
+  if (contractErrors.length) lines.push("", "### Contract check errors", "", ...contractErrors);
   const contractChanges = results.flatMap((r) =>
     (r.contractDiff?.changes ?? []).map((c) => `- \`${r.file}\` ${c.breaking ? "**BREAKING**" : "ok"} \`${c.kind}\`: ${c.message}`));
   if (contractChanges.length) lines.push("", "### Contract changes (riv_contract)", "", ...contractChanges.slice(0, 50));
@@ -111,11 +130,11 @@ async function main() {
   const setOutput = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
   setOutput("report-dir", reportDir);
   if (files.length === 0) {
-    console.log("No .riv files matched; nothing to verify.");
+    console.log(`::warning::No .riv files matched ${patterns.join(", ")}; nothing was verified.`);
     setOutput("pass", "true");
     return;
   }
-  const version = env.INPUT_VERSION || "0.16.0";
+  const version = env.INPUT_VERSION || ownVersion();
   const extra = [];
   if (truthy(env.INPUT_STRICT)) extra.push("--strict");
   if (truthy(env.INPUT_REQUIRE_DYNAMIC)) extra.push("--require-dynamic");
@@ -124,27 +143,35 @@ async function main() {
 
   const results = [];
   for (const file of files) {
-    const outDir = join(reportDir, basename(file, ".riv"));
+    const name = reportName(file, files);
+    const outDir = join(reportDir, name);
     // テストでは RIVE_MCP_VERIFY_CMD でコマンドを差し替える（{file} {out} を置換）
     const cmd = env.RIVE_MCP_VERIFY_CMD
       ? env.RIVE_MCP_VERIFY_CMD.replaceAll("{file}", file).replaceAll("{out}", outDir).split(" ")
-      : ["npx", "-y", `rive-mcp-server@${version}`, "verify", file, "--out", outDir, "--json", ...extra];
+      : [...npxCommand(), "-y", `rive-mcp-server@${version}`, "verify", file, "--out", outDir, "--json", ...extra];
     const run = spawnSync(cmd[0], cmd.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     let report = null;
-    try { report = JSON.parse(run.stdout); } catch { console.log(run.stdout); console.error(run.stderr); }
+    try { report = JSON.parse(run.stdout); } catch { console.log(run.stdout ?? ""); console.error(run.stderr || run.error?.message || "riv_verify returned no report"); }
     let contractDiff = null;
+    let contractError = null;
     const baselineDir = env.INPUT_CONTRACT_BASELINES;
     if (baselineDir) {
-      const baseline = join(baselineDir, basename(file, ".riv") + ".contract.json");
-      if (existsSync(baseline)) {
-        const crun = spawnSync("npx", ["-y", `rive-mcp-server@${version}`, "contract", file, "--check", baseline, "--json"],
+      const baseline = join(baselineDir, name + ".contract.json");
+      if (!existsSync(baseline)) console.log(`No contract baseline for ${file} (${baseline})`);
+      else {
+        const npx = npxCommand();
+        const crun = spawnSync(npx[0], [...npx.slice(1), "-y", `rive-mcp-server@${version}`, "contract", file, "--check", baseline, "--json"],
           { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-        try { contractDiff = JSON.parse(crun.stdout).diff ?? null; } catch { console.log(crun.stdout); console.error(crun.stderr); }
+        try { contractDiff = JSON.parse(crun.stdout).diff ?? null; } catch { /* 下で失敗として扱う */ }
+        if (!contractDiff) {
+          contractError = (crun.stderr || crun.error?.message || "no diff in the output").trim().split("\n").pop();
+          console.error(crun.stderr || contractError);
+        }
         if (contractDiff?.breaking) console.log(`BREAKING contract changes in ${file}`);
       }
     }
-    results.push({ file, report, exitCode: run.status, contractDiff });
-    console.log(`${report?.pass && !contractDiff?.breaking ? "PASS" : "FAIL"} ${file}`);
+    results.push({ file, report, exitCode: run.status, contractDiff, contractError });
+    console.log(`${report?.pass && !contractDiff?.breaking && !contractError ? "PASS" : "FAIL"} ${file}`);
   }
 
   const sum = summarize(results);
@@ -159,6 +186,7 @@ async function main() {
   if (!sum.pass || (truthy(env.INPUT_FAIL_ON_WARNING) && sum.warnings > 0)) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// パスの書き方（Windows のドライブ・シンボリックリンク）が違っても自分自身だと分かるように実体で比べる
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((e) => { console.error(e); process.exitCode = 1; });
 }

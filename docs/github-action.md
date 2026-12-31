@@ -2,7 +2,8 @@
 
 `riv_verify` をCIに入れると、到達できない状態や壊れた遷移がある `.riv` で
 チェックが落ちます。結果はPRコメントに付き、HTML/JSONレポート・代表
-フレーム・バッジは `rive-verify-report` artifact に入ります。
+フレーム・バッジは `rive-verify-report` artifact に入ります
+（1つのworkflowで2回以上使うときは `artifact-name` 入力で名前を分けます）。
 
 ## 使い方
 
@@ -27,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ODU33104/rive-mcp@v0.16.1
+      - uses: ODU33104/rive-mcp@v0.17.1
         with:
           files: "**/*.riv"
           # strict: "true"          # warning も失敗にする
@@ -43,12 +44,14 @@ jobs:
 | 入力 | 既定 | 説明 |
 |---|---|---|
 | `files` | `**/*.riv` | 検証するファイルのglob（カンマ/改行区切り） |
-| `version` | `0.16.0` | npxで実行する rive-mcp-server のバージョン |
+| `version` | Actionと同じバージョン | npxで実行する rive-mcp-server のバージョン |
+| `artifact-name` | `rive-verify-report` | レポートを入れるartifactの名前 |
 | `strict` | `false` | warningも失敗にする |
 | `require-dynamic` | `false` | 動的探索ができない場合に失敗にする |
 | `fail-on-warning` | `false` | warningが1件でもあればチェックを落とす |
 | `min-fps` / `max-js-ms` | 空 | 性能予算（空なら無効） |
 | `comment` | `true` | PRに結果コメントを投稿・更新する |
+| `contract-baselines` | 空 | 契約の基準JSON（`名前.contract.json`）を置いたディレクトリ。破壊的変更があると失敗にする |
 
 出力は `pass`（全ファイル合格なら `true`）と `report-dir` です。
 

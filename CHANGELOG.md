@@ -4,6 +4,35 @@ All notable changes to rive-mcp are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) as far as a pre-1.0 project can.
 
+## [0.17.1] - 2026-12-31
+
+### Fixed
+
+- **`riv_verify` and `riv_lint` no longer fail healthy editor-made files.**
+  Rive resolves parents after every object is loaded, so an object may come
+  before its parent. That order was reported as `invalid-parent-order`, which
+  failed every file exported from the Rive editor that we tried, including the
+  official samples. Only real parent loops are reported now.
+- Listener events that point into a nested artboard, and references to
+  Event subtypes, are followed correctly by lint, edit, optimize and repair.
+  Removing or reordering objects in a nested artboard keeps the events of the
+  artboards that use it.
+- Two states sharing an animation, one of them unreachable, is a warning
+  instead of an error.
+- A file that cannot be parsed gives a one-line reason instead of a stack
+  trace.
+- **GitHub Action**: works on Windows runners, no longer overwrites the report
+  of another file with the same name in a different folder, uses the
+  rive-mcp version the action was released with, and shows why a contract
+  check could not run.
+
+### Added
+
+- GitHub Action input `artifact-name`, for running the action more than once
+  in a workflow.
+- CI on Linux and Windows for every pull request. It also runs the action on
+  the sample files and checks that a broken file is rejected.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added

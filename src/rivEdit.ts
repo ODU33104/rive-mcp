@@ -52,7 +52,7 @@ const DELETE_FORBIDDEN = new Set([
 
 // rivWriter の resolveProp を再利用したいが循環依存を避けて簡易実装
 import { loadDefs } from "./rivBinary.js";
-import { eachLocalRef, localPositions, refKeys } from "./rivRefs.js";
+import { eachLocalRef, eachOuterEventRef, localPositions, refKeys } from "./rivRefs.js";
 function requireProp(typeName: string, propName: string): { key: number; type: string } {
   const d = loadDefs();
   if (!d) throw new Error("defs.json not loaded");
@@ -107,6 +107,9 @@ function artboardBoundsForPosition(objects: RivObject[], pos: number): { abStart
   return { abStartPos, abEndPos };
 }
 
+const artboardIndexOf = (objects: RivObject[], abStartPos: number): number =>
+  objects.slice(0, abStartPos).filter((o) => o.typeName === "Artboard").length;
+
 // removePositions（アートボード内の配列position集合）を除去し、残存オブジェクトのローカル参照値を再マップする。
 // KeyedObject/KeyedProperty/KeyFrame* は他オブジェクトから参照されないため、除去自体に参照の巻き添えは無い。
 export function removeAtPositions(
@@ -125,6 +128,10 @@ export function removeAtPositions(
     if (removePositions.has(owner) || v < 0 || v >= locals.length) return;
     raw.value = v - removedBefore[v];
   });
+  eachOuterEventRef(objects, artboardIndexOf(objects, abStartPos), (raw) => {
+    const v = raw.value as number;
+    if (v >= 0 && v < locals.length) raw.value = v - removedBefore[v];
+  });
   return objects.filter((_, i) => !removePositions.has(i));
 }
 
@@ -140,6 +147,9 @@ function insertAt(
   const localThreshold = localPositions(objects, abStartPos, atPos).length;
   const added = localPositions(newObjs, 0, newObjs.length).length;
   eachLocalRef(objects, abStartPos, abEndPos, (_, raw) => {
+    if ((raw.value as number) >= localThreshold) raw.value = (raw.value as number) + added;
+  });
+  eachOuterEventRef(objects, artboardIndexOf(objects, abStartPos), (raw) => {
     if ((raw.value as number) >= localThreshold) raw.value = (raw.value as number) + added;
   });
   return [...objects.slice(0, atPos), ...newObjs, ...objects.slice(atPos)];

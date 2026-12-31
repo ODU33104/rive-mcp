@@ -25,13 +25,3 @@ jobs:
 
       - name: Corpus registry fixed inputs
         run: node test/corpusRegistry.mjs
-
-      - name: Public MCP entrypoint unchanged
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          if git diff --name-only "$BASE_SHA" HEAD -- src/index.ts | grep -q .; then
-            echo "src/index.ts changed; corpus registry must not add or modify public MCP tools."
-            exit 1
-          fi

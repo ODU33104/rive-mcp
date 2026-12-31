@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { testBrowser } from "./browserPath.mjs";
 import { startStudio, stopStudio } from "../dist/studio.js";
 import { createRiv } from "../dist/rivWriter.js";
 
@@ -29,7 +30,7 @@ writeFileSync(rivPath, createRiv(scene).bytes);
 writeFileSync(scenePath, JSON.stringify(scene, null, 2));
 const h = startStudio({ rivPath, scenePath, port: 8993 });
 await h.ready;
-const exe = process.env.RIVE_MCP_CHROME || undefined;
+const exe = testBrowser();
 const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
 const errors = [];
 let failed = 0;
@@ -42,7 +43,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: "ja-JP" });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(h.url);
-  await page.waitForFunction(() => document.getElementById("status").textContent === "ready");
+  await page.waitForFunction(() => document.getElementById("status")?.textContent === "ready");
   await page.waitForTimeout(2500);
   const select = (kind, id) => page.evaluate(([kind, id]) => {
     const ab = abSpec();
@@ -60,7 +61,7 @@ try {
   const reloaded = async (change) => {
     const n = await page.evaluate(() => bootSeqForTest());
     await change();
-    await page.waitForFunction((n) => bootSeqForTest() > n && document.getElementById("status").textContent === "ready", n, { timeout: 8000 });
+    await page.waitForFunction((n) => bootSeqForTest() > n && document.getElementById("status")?.textContent === "ready", n, { timeout: 8000 });
     await page.waitForTimeout(150);
   };
   await page.evaluate(() => { window.bootSeqForTest = () => bootSeq; });

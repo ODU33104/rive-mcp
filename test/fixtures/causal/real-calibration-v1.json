@@ -5,7 +5,7 @@
   "basis": {
     "integrationHead": "69ea152db6cd1192fab36a4437ac266bc755b0ef",
     "runtime": "@rive-app/canvas-advanced",
-    "runtimeVersion": "2.38.5"
+    "runtimeVersion": "2.61.0"
   },
   "fixtures": [
     {

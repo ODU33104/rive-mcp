@@ -69,9 +69,43 @@ export function localPositions(objects: RivObject[], start: number, end: number)
 
 export function isRefTarget(typeName: string, target: Exclude<RefTarget, undefined>): boolean {
   if (target === "interpolator") return typeName.endsWith("Interpolator");
-  const types = loadDefs()!.types as Record<string, { extends?: string | null } | undefined>;
-  for (let t: string | null | undefined = typeName; t; t = types[t]?.extends) if (t === "Event") return true;
+  // 定義の extends は型名ではなく定義ファイルのパス（例: "event.json"）
+  const types = loadDefs()!.types as Record<string, { extends?: string | null; file?: string } | undefined>;
+  byFile ??= new Map(Object.entries(types).map(([name, t]) => [t!.file ?? "", name]));
+  for (let t: string | undefined = typeName; t; t = byFile.get(types[t]?.extends ?? "-")) if (t === "Event") return true;
   return false;
+}
+let byFile: Map<string, string> | null = null;
+
+/**
+ * 入れ子アートボードを対象にしたリスナーの eventId は、入れ子の「中」のローカル index を指す。
+ * その eventId を持つオブジェクトの位置 → 入れ子アートボードの番号
+ */
+function nestedEventOwners(objects: RivObject[], start: number, end: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const locals = localPositions(objects, start, end);
+  let nested: number | undefined;
+  for (let i = start; i < end; i++) {
+    const o = objects[i];
+    if (o.typeName.startsWith("StateMachineListener")) {
+      const target = objects[locals[(o.properties.targetId as number) ?? 0]];
+      nested = target?.typeName.startsWith("NestedArtboard") ? ((target.properties.artboardId as number) ?? -1) : undefined;
+    }
+    if (nested !== undefined && (o.typeName === "StateMachineListenerSingle" || o.typeName === "ListenerInputTypeEvent")) out.set(i, nested);
+  }
+  return out;
+}
+
+/** 別のアートボードのリスナーから、abIndex 番目のアートボードの中のイベントを指している場所 */
+export function eachOuterEventRef(objects: RivObject[], abIndex: number, visit: (raw: { key: number; value: unknown }) => void): void {
+  const eventKeys = new Set([...refKeys()].filter(([, r]) => r.name === "eventId").map(([k]) => k));
+  const starts = objects.flatMap((o, i) => (o.typeName === "Artboard" ? [i] : []));
+  starts.forEach((start, ai) => {
+    for (const [pos, nested] of nestedEventOwners(objects, start, starts[ai + 1] ?? objects.length)) {
+      if (nested !== abIndex) continue;
+      for (const raw of objects[pos].raw) if (eventKeys.has(raw.key) && typeof raw.value === "number") visit(raw);
+    }
+  });
 }
 
 /** ローカル index を値に持つすべての場所（KeyFrameId の value は、対象が参照プロパティの場合だけ） */
@@ -83,6 +117,7 @@ export function eachLocalRef(
 ): void {
   const refs = refKeys();
   const idValueKey = loadDefs()!.types.KeyFrameId?.properties?.value?.key;
+  const outerEvents = nestedEventOwners(objects, start, end);
   let keyed: { name: string; target: RefTarget } | undefined;
   for (let i = start; i < end; i++) {
     const o = objects[i];
@@ -90,6 +125,7 @@ export function eachLocalRef(
     for (const raw of o.raw) {
       if (typeof raw.value !== "number") continue;
       const ref = refs.get(raw.key);
+      if (ref?.name === "eventId" && outerEvents.has(i)) continue;
       if (ref) visit(i, raw, ref);
       else if (o.typeName === "KeyFrameId" && keyed && raw.key === idValueKey) visit(i, raw, keyed);
     }

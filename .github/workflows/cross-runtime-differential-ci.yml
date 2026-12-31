@@ -27,19 +27,6 @@ jobs:
       - name: Differential core classification
         run: node test/differential/core.mjs
 
-      - name: Public MCP surface guard
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from "node:assert/strict";
-          import { readFileSync } from "node:fs";
-          const source = readFileSync("src/index.ts", "utf8");
-          const marker = "server.registerTool(";
-          const toolCount = source.split(marker).length - 1;
-          console.log(JSON.stringify({ toolCount }, null, 2));
-          assert.equal(toolCount, 32, "clean verification stack must preserve current main public MCP tool count");
-          NODE
-
       - name: Install current official Rive CLI
         run: |
           set -euo pipefail

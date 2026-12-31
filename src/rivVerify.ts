@@ -242,8 +242,12 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
       for (const state of layer.states) {
         if (state.terminal) continue;
         if ((incoming.get(state.index) ?? 0) === 0) {
+          // 同じアニメーションの状態に別の経路で届くなら、見た目は失われない（エディタに残った重複）
+          const duplicate = layer.states.some(
+            (other) => other !== state && other.type === "AnimationState" && other.name === state.name && (incoming.get(other.index) ?? 0) > 0
+          );
           findings.push({
-            severity: "error",
+            severity: state.type === "AnimationState" && duplicate ? "warning" : "error",
             rule: "unreachable-state",
             target: state.name,
             message: `StateMachine "${sm.name}" / layer "${layer.name}" の state "${state.name}" へ遷移する経路がありません`,
@@ -425,7 +429,12 @@ export async function verifyRiv(
   const seed = opts.seed ?? 1;
   const maxCases = opts.maxCases ?? 64;
   const strict = opts.strict ?? false;
-  const dump = readRiv(bytes, { tolerant: true });
+  let dump: ReturnType<typeof readRiv>;
+  try {
+    dump = readRiv(bytes, { tolerant: true });
+  } catch (e) {
+    throw new Error(`This file cannot be read as .riv (${e instanceof Error ? e.message : String(e)})`);
+  }
   const machines = parseStateMachines(dump.objects);
   const sm =
     machines.find(

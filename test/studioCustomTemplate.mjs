@@ -6,6 +6,7 @@ import { join,dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { chromium } from "playwright-core";
+import { testBrowser } from "./browserPath.mjs";
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const work=join(root,"local","studio-custom-template-test");
 rmSync(work,{recursive:true,force:true});mkdirSync(work,{recursive:true});
@@ -70,7 +71,7 @@ try{
   assert.equal(created.status,200);assert.equal(created.headers.get("X-Rive-Validation"),"runtime");
   assert.equal(Buffer.from(await created.arrayBuffer()).subarray(0,4).toString(),"RIVE");
   // ---- real browser ----
-  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  browser=await chromium.launch({headless:true,executablePath:testBrowser(),args:["--no-sandbox"]});
   const editor=await browser.newPage({acceptDownloads:true});
   const errors=[];editor.on("pageerror",e=>errors.push(e.message));
   await editor.goto(studio.url);await editor.waitForURL(origin+"/");
@@ -97,7 +98,7 @@ try{
   assert.equal(readFileSync(await download.path()).subarray(0,4).toString(),"RIVE");
   await page.waitForFunction(()=>!document.querySelector("#openProject").disabled);
   await page.locator("#openProject").click();
-  await page.locator("#openProjectLink").waitFor({state:"visible"});
+  await page.locator("#openProjectLink").waitFor({state:"visible"}).catch(async e=>{throw Error("project link stayed hidden, status: "+await page.locator("#status").textContent(),{cause:e});});
   const childUrl=new URL(await page.locator("#openProjectLink").getAttribute("href"));
   const childState=await (await fetch(childUrl.origin+"/state",{headers:{Authorization:"Bearer "+childUrl.hash.slice(1)}})).json();
   assert.ok(childState.rivPath&&existsSync(childState.rivPath));

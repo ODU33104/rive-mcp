@@ -241,7 +241,8 @@ const permanentProjection = {
   schemaVersion: "rive-mcp.real-viewmodel-causal-observation-expectation/v1",
   oracle: false,
   fixture: result.fixture,
-  backend: result.backend,
+  // The package version changes every release without affecting the observation.
+  backend: { id: result.backend.id, runtimeVersion: result.backend.runtimeVersion },
   sourceDefinedExpected: {
     propertyPath: result.expected.propertyPath,
     initial: result.expected.initial,

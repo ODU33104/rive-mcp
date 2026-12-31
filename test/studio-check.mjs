@@ -1,4 +1,5 @@
 // Studio の実動作検証: 起動 → 実ブラウザで開いて描画確認 → 再ビルドAPI確認
+import { testBrowser } from "./browserPath.mjs";
 import { writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { startStudio, stopStudio } from "../dist/studio.js";
@@ -37,8 +38,7 @@ const handle = startStudio({
 console.log("studio at", handle.url);
 
 // 実ブラウザ検証
-const exe = process.env.LOCALAPPDATA + "\\ms-playwright\\chromium-1232\\chrome-win64\\chrome.exe";
-const browser = await chromium.launch({ headless: true, executablePath: exe });
+const browser = await chromium.launch({ headless: true, executablePath: testBrowser() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
 await page.goto(handle.url);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // Record actual local Studio interactions in Chromium, not mocked animation.
 import {chromium} from "playwright-core";
+import {testBrowser} from "../test/browserPath.mjs";
 import {startStudio,stopStudio} from "../dist/studio.js";
 import {mkdtempSync,mkdirSync,copyFileSync,rmSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -14,7 +15,7 @@ copyFileSync(new URL("../samples/vehicles.riv",import.meta.url),starter);
 const probe=createServer();await new Promise(r=>probe.listen(0,"127.0.0.1",r));const port=probe.address().port;await new Promise(r=>probe.close(r));
 const studio=startStudio({rivPath:starter,port});let browser,context;
 try{
- await studio.ready;browser=await chromium.launch({headless:true});
+ await studio.ready;browser=await chromium.launch({headless:true,executablePath:testBrowser()});
  context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:join(dir,"recordings"),size:{width:1440,height:900}},acceptDownloads:true,locale:"en-US"});
  const page=await context.newPage();await page.goto(studio.url);await page.locator("#templatesBtn").waitFor({state:"visible"});await page.goto("http://127.0.0.1:"+port+"/templates");
  const ready=()=>page.waitForFunction(()=>!document.querySelector("#download").disabled);

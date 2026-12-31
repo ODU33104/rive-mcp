@@ -1,0 +1,72 @@
+name: CI
+
+# すべての PR と main で回す短い検査。画面を使う長い検査は first-experience.yml
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run license:check
+      - run: npm run check:studio-i18n
+      - run: npm run test:license
+      - run: npm run test:path-guard
+      - run: npm run test:phase1
+      - run: npm run test:phase2
+      - run: npm run test:new-types
+      - run: npm run test:lottie
+      - run: npm run test:motion
+      - run: npm run test:browser-setup
+      - run: npm run test:contract
+      - run: npm run test:verify
+      - run: npm run test:action
+      # このリポジトリの Action を、このコミットのコードで実際に動かす
+      - name: Verified Rive (good file)
+        id: good
+        uses: ./
+        env:
+          RIVE_MCP_VERIFY_CMD: node dist/index.js verify {file} --out {out} --json
+        with:
+          files: samples/vehicles.riv, samples/ref/*.riv
+          comment: "false"
+          artifact-name: rive-verify-report-${{ matrix.os }}
+      - name: The action verified every file
+        shell: bash
+        run: |
+          test "${{ steps.good.outputs.pass }}" = "true"
+          test "$(find "${{ steps.good.outputs.report-dir }}" -name '*.html' | wc -l)" -ge 11
+      - name: Verified Rive (broken file)
+        id: broken
+        continue-on-error: true
+        uses: ./
+        env:
+          RIVE_MCP_VERIFY_CMD: node dist/index.js verify {file} --out {out} --json
+        with:
+          files: test/fixtures/action/broken.riv
+          comment: "false"
+          artifact-name: rive-verify-broken-${{ matrix.os }}
+      - name: The action rejected the broken file
+        shell: bash
+        run: test "${{ steps.broken.outcome }}" = "failure"

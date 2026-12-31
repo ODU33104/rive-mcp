@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { chromium } from "playwright-core";
+import { testBrowser } from "./browserPath.mjs";
 import { startStudio,stopStudio } from "../dist/studio.js";
 import { galleryLocales } from "../dist/studioGalleryHtml.js";
 import { templateIds } from "../dist/templates.js";
@@ -43,7 +44,7 @@ try{
   for(const v of Object.values(galleryLocales)){assert.deepEqual(Object.keys(v).sort(),keys);assert.ok(Object.values(v).every(Boolean));}
   const preview=await post("/api/templates/preview",{template:"mascot-idle",color:"#3A80EF"});
   assert.equal(preview.status,200);assert.equal(preview.headers.get("X-Rive-Validation"),"structural");assert.equal(Buffer.from(await preview.arrayBuffer()).subarray(0,4).toString(),"RIVE");
-  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  browser=await chromium.launch({headless:true,executablePath:testBrowser(),args:["--no-sandbox"]});
   const editor=await browser.newPage({acceptDownloads:true});
   const errors=[];editor.on("pageerror",e=>errors.push(e.message));
   await editor.goto(studio.url);await editor.waitForURL(origin+"/");
@@ -111,7 +112,7 @@ try{
     await page.locator("#restoreSettings").click();assert.equal(await page.locator("#mood").inputValue(),"elegant");
     const badFile=join(importDir,"bad.json");writeFileSync(badFile,JSON.stringify({format:"other",version:1}));
     await page.locator("#importFile").setInputFiles(badFile);
-    await page.waitForFunction(text=>document.querySelector("#status").textContent!==text,conflictText);
+    await page.waitForFunction(text=>{const now=document.querySelector("#status").textContent;return now!==text&&!/^(Loading|読み込み|Cargando)/.test(now);},conflictText);
     assert.match(await page.locator("#status").textContent(),/Could not import|取り込めませんでした|No se pudo|Import/);
     const shotDir=fileURLToPath(new URL("../local/",import.meta.url));mkdirSync(shotDir,{recursive:true});
     await page.locator("#transferRow").screenshot({path:join(shotDir,"gallery-transfer-row.png")});
