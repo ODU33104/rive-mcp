@@ -213,7 +213,7 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
           severity: "error",
           rule: "non-finite-input",
           target: input.name,
-          message: `StateMachine "${sm.name}" の input "${input.name}" の初期値が有限ではありません (${input.initial})`,
+          message: `StateMachine "${sm.name}": the initial value of input "${input.name}" is not a finite number (${input.initial})`,
         });
       }
     }
@@ -228,14 +228,14 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
             severity: "error",
             rule: "unconditional-self-transition",
             target: layer.states[t.source]?.name,
-            message: `StateMachine "${sm.name}" / layer "${layer.name}" の state "${layer.states[t.source]?.name ?? t.source}" に条件・exitTimeの無い自己遷移があります（無限ループの恐れ）`,
+            message: `StateMachine "${sm.name}" / layer "${layer.name}": state "${layer.states[t.source]?.name ?? t.source}" goes back to itself with no condition or exit time and may loop forever`,
           });
         }
         if (!layer.states[t.target]) {
           findings.push({
             severity: "error",
             rule: "broken-transition-target",
-            message: `StateMachine "${sm.name}" / layer "${layer.name}" の遷移先 state#${t.target} が存在しません`,
+            message: `StateMachine "${sm.name}" / layer "${layer.name}": a transition leads to state #${t.target}, which is not there`,
           });
         }
       }
@@ -250,15 +250,16 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
             severity: state.type === "AnimationState" && duplicate ? "warning" : "error",
             rule: "unreachable-state",
             target: state.name,
-            message: `StateMachine "${sm.name}" / layer "${layer.name}" の state "${state.name}" へ遷移する経路がありません`,
+            message: `StateMachine "${sm.name}" / layer "${layer.name}": no transition leads to state "${state.name}"`,
           });
         }
-        if ((outgoing.get(state.index) ?? 0) === 0) {
+        // 動きが 1 つしかない層（ただのループ）には、出る遷移が無くて当たり前
+        if ((outgoing.get(state.index) ?? 0) === 0 && layer.states.filter((s) => !s.terminal).length > 1) {
           findings.push({
             severity: "warning",
             rule: "dead-end-state",
             target: state.name,
-            message: `StateMachine "${sm.name}" / layer "${layer.name}" の state "${state.name}" から出る遷移がありません（行き止まり）`,
+            message: `StateMachine "${sm.name}" / layer "${layer.name}": no transition leaves state "${state.name}" (dead end)`,
           });
         }
       }
@@ -337,7 +338,7 @@ export function planCases(
   let truncationReason: string | null = null;
   if (totalCombinations > cap) {
     truncated = true;
-    truncationReason = `入力の組み合わせ ${totalCombinations} 件が上限 ${cap} 件を超えるため、seed=${seed} で決定的に標本抽出しました`;
+    truncationReason = `${totalCombinations} input combinations exceed the limit of ${cap}, so a fixed sample was taken with seed=${seed}`;
     const rand = mulberry32(seed);
     const pool = [...all];
     picked = [];
@@ -396,7 +397,7 @@ export function renderReportHtml(report: VerifyReport): string {
     )
     .join("\n");
   return `<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><title>riv_verify: ${esc(basename(report.file))}</title>
+<html lang="en"><head><meta charset="utf-8"><title>riv_verify: ${esc(basename(report.file))}</title>
 <style>body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.5}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.4rem .6rem;text-align:left}figure{display:inline-block;margin:.5rem;vertical-align:top}img{max-width:320px;border:1px solid #ccc}.pass{color:#137333}.fail{color:#b3261e}</style>
 </head><body>
 <h1>riv_verify: ${esc(basename(report.file))}</h1>
@@ -450,13 +451,13 @@ export async function verifyRiv(
     findings.push({
       severity: "warning",
       rule: "no-state-machine",
-      message: "状態機械がありません。静的解析と lint のみで判定します",
+      message: "The file has no state machine. Only the static checks and lint were run",
     });
   } else if (!sm) {
     findings.push({
       severity: "error",
       rule: "state-machine-not-found",
-      message: `指定された状態機械が見つかりません: ${opts.stateMachine ?? ""} ${opts.artboard ?? ""}`.trim(),
+      message: `State machine not found: ${opts.stateMachine ?? ""} ${opts.artboard ?? ""}`.trim(),
     });
   }
 
@@ -475,7 +476,7 @@ export async function verifyRiv(
               severity: "error",
               rule: "non-finite-viewmodel-value",
               target: v.propertyName,
-              message: `ViewModel "${inst.viewModelName}" の "${v.propertyName ?? v.localPropertyIndex}" が有限ではありません (${v.value})`,
+              message: `ViewModel "${inst.viewModelName}": "${v.propertyName ?? v.localPropertyIndex}" is not a finite number (${v.value})`,
             });
           }
         }
@@ -485,7 +486,7 @@ export async function verifyRiv(
           severity: "info",
           rule: "viewmodel-not-driven",
           message:
-            "ViewModel プロパティは静的解析のみで、動的探索では駆動していません（状態機械 input のみ探索）",
+            "ViewModel properties were only checked statically. The dynamic run drives state machine inputs, not ViewModels",
         });
       }
     }
@@ -510,7 +511,7 @@ export async function verifyRiv(
       severity: "error",
       rule: `lint:${rule}`,
       target: g.target,
-      message: g.count > 1 ? `${g.message}（他 ${g.count - 1} 件、計 ${g.count} 件）` : g.message,
+      message: g.count > 1 ? `${g.message} (and ${g.count - 1} more, ${g.count} in total)` : g.message,
     });
   }
 
@@ -522,11 +523,11 @@ export async function verifyRiv(
   const results: VerifyCaseResult[] = [];
   const observed = new Set<string>();
   let dynamicStatus: "executed" | "skipped" = "skipped";
-  let dynamicReason: string | null = host ? null : "ブラウザ（公式ランタイム）が利用できません";
+  let dynamicReason: string | null = machines.length === 0 ? "the file has no state machine" : !sm ? "the state machine was not found" : host ? null : "no browser is available to run the official runtime";
   let perf: VerifyReport["dynamic"]["perf"] = null;
 
   if (host && sm && !(opts.browserAvailable ?? detectBrowser().found)) {
-    dynamicReason = "Chromium系ブラウザが見つかりません";
+    dynamicReason = "no Chromium-based browser was found";
   } else if (host && sm) {
     try {
       const seenSignatures = new Set<string>();
@@ -554,7 +555,7 @@ export async function verifyRiv(
               findings.push({
                 severity: "error",
                 rule: "non-finite-runtime-value",
-                message: `case ${c.id} で実行時の値が有限ではありません: ${bad}`,
+                message: `case ${c.id}: a value is not a finite number at runtime: ${bad}`,
               });
             }
           }
@@ -565,7 +566,7 @@ export async function verifyRiv(
             findings.push({
               severity: "warning",
               rule: "flicker",
-              message: `case ${c.id} で静止中に2つの絵が交互に繰り返されています（ちらつきの疑い）`,
+              message: `case ${c.id}: two pictures keep alternating while nothing should move (possible flicker)`,
             });
           }
           let frameFile: string | undefined;
@@ -582,7 +583,7 @@ export async function verifyRiv(
           findings.push({
             severity: "error",
             rule: "runtime-error",
-            message: `case ${c.id} の実行に失敗しました: ${message.split("\n")[0]}`,
+            message: `case ${c.id} failed to run: ${message.split("\n")[0]}`,
           });
         }
       }
@@ -598,7 +599,7 @@ export async function verifyRiv(
           findings.push({
             severity: "error",
             rule: "perf-budget",
-            message: `fps ${run.fps} が予算 ${opts.perfBudget.minFps} を下回っています（このマシンでの目安）`,
+            message: `fps ${run.fps} is below the budget of ${opts.perfBudget.minFps} (an estimate on this machine)`,
           });
         }
         if (
@@ -608,7 +609,7 @@ export async function verifyRiv(
           findings.push({
             severity: "error",
             rule: "perf-budget",
-            message: `1フレームのJS ${run.jsMsPerFrame}ms が予算 ${opts.perfBudget.maxJsMsPerFrame}ms を超えています（このマシンでの目安）`,
+            message: `JS takes ${run.jsMsPerFrame}ms per frame, over the budget of ${opts.perfBudget.maxJsMsPerFrame}ms (an estimate on this machine)`,
           });
         }
       }
@@ -618,11 +619,12 @@ export async function verifyRiv(
     }
   }
 
-  if (dynamicStatus === "skipped") {
+  // 状態機械が無い・見つからないことは上で報告済みなので、必須のときだけ重ねて出す
+  if (dynamicStatus === "skipped" && (sm || opts.requireDynamic)) {
     findings.push({
       severity: opts.requireDynamic ? "error" : "warning",
       rule: "dynamic-skipped",
-      message: `動的探索を実行できませんでした: ${dynamicReason ?? "理由不明"}`,
+      message: `The dynamic run was skipped: ${dynamicReason ?? "unknown reason"}`,
     });
   }
 

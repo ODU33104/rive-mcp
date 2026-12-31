@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { badgeSvg, collectFiles, commentMarkdown, globToRegExp, npxCommand, reportName, summarize } from "../scripts/action-verify.mjs";
+import { badgeSvg, collectFiles, commentMarkdown, failureReason, globToRegExp, npxCommand, reportName, summarize } from "../scripts/action-verify.mjs";
 
 let passed = 0;
 const check = (name, cond) => {
@@ -34,6 +34,12 @@ check("summarize", sum.pass === false && sum.errors === 2 && sum.warnings === 1 
 const md = commentMarkdown(results, sum);
 check("comment names the artifact", md.includes("`rive-verify-report` artifact") && commentMarkdown(results, sum, "my-report").includes("`my-report` artifact"));
 check("comment markdown", md.includes("<!-- rive-mcp-verify -->") && md.includes("a.riv") && md.includes("unreachable-state"));
+check("errors come before warnings", md.indexOf("unreachable-state") < md.indexOf("dead-end"));
+const crash = "npm warn deprecated x\n[rive-mcp] fatal: Error: This file cannot be read as .riv (cut short)\n    at verifyRiv (x.js:1:1)";
+check("failure reason drops the stack", failureReason(crash) === "This file cannot be read as .riv (cut short)" &&
+  failureReason("npm warn y\nError: This file cannot be read as .riv (z)") === "This file cannot be read as .riv (z)" && failureReason("", new Error("spawn ENOENT")) === "spawn ENOENT");
+const unread = [{ file: "c.riv", report: null, runError: failureReason(crash) }];
+check("comment says why a file could not be read", commentMarkdown(unread, summarize(unread)).includes("`c.riv` **error** This file cannot be read as .riv (cut short)"));
 check("badge svg", badgeSvg(true).includes("passing") && badgeSvg(false).includes("failing"));
 
 // スクリプト実走（モック verify）

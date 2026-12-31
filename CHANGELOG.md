@@ -70,6 +70,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   end of the animation, and shapes with no fill and no stroke give a warning.
 - **The contract did not cover Rive Events.** Renaming or removing an event
   that the app listens to passed the check. It is a breaking change now.
+  Baselines written by earlier versions keep passing; write a new baseline to
+  start tracking events.
+- **Messages from `riv_lint`, `riv_verify`, `riv_perf` and a few other tools
+  were in Japanese only.** They are in English now. Rule names are unchanged.
+- The GitHub Action's comment said FAIL without a reason when a file could not
+  be read. It now shows the reason, and errors come before warnings.
+- `riv_verify` warned about a dead end on every layer that has just one
+  animation, and warned twice when a file has no state machine.
 - **`riv_verify` and `riv_lint` missed many damaged files.** They now report
   files that were cut short, stray zero bytes, numbers that are NaN or
   infinite, and references to an animation, input, artboard, text style or
@@ -81,8 +89,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 - **A file whose objects are each other's parent hung the server.** It is
   refused before it is opened, and inspecting or playing a file now has a
   60-second limit.
-  Baselines written by earlier versions keep passing; write a new baseline to
-  start tracking events.
 - `riv_edit` with `op: "setKeyframes"`:
   - `mode: "add"` appended keyframes after the last one. A keyframe in the
     middle of a track had no effect, or broke the motion around it. Keyframes

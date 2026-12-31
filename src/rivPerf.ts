@@ -44,18 +44,18 @@ export async function measurePerf(host: RiveHost, bytes: Buffer, opts: PerfOptio
 
   const advice: string[] = [];
   if (run.jsMsPerFrame > 12) {
-    advice.push(`1コマのJSが ${run.jsMsPerFrame}ms（60fpsの枠は16.7ms）。下の上位から頂点と重ね塗りを減らすか、Web Workerで描いてください（riv_generate_code worker:true）`);
+    advice.push(`JS takes ${run.jsMsPerFrame}ms per frame (60 fps allows 16.7ms). Reduce vertices and overdraw, starting from the top of the list below, or draw in a Web Worker (riv_generate_code worker:true)`);
   }
   if (rebuiltTotal > 1000 && rebuilt[0]) {
-    advice.push(`頂点キーで毎コマ形を作り直す頂点が ${rebuiltTotal} 個。"${rebuilt[0].name}" から、揺れを親やボーンの変形に置き換えるか頂点を減らしてください`);
+    advice.push(`${rebuiltTotal} vertices are rebuilt every frame by vertex keys. Starting with "${rebuilt[0].name}", move the parent or a bone instead, or use fewer vertices`);
   }
   const heavyBlend = blend.filter((l) => l.vertices >= 1000);
   if (heavyBlend.length) {
     const l = heavyBlend[0];
-    advice.push(`入力 "${l.input}" の blendDirect が "${l.targets[0].name}" など ${l.vertices} 頂点を動かします。動かない部分は対象のグループから外してください`);
+    advice.push(`blendDirect on input "${l.input}" moves ${l.vertices} vertices, including "${l.targets[0].name}". Take the parts that do not move out of the target group`);
   }
-  if (run.perFrame.clip > 20) advice.push(`clip が毎コマ ${run.perFrame.clip} 回。クリッピングをまとめると軽くなります`);
-  if (run.perFrame.gradient > 100) advice.push(`グラデーション生成が毎コマ ${run.perFrame.gradient} 回。小さい図形は単色にできます`);
+  if (run.perFrame.clip > 20) advice.push(`${run.perFrame.clip} clips per frame. Combining clips makes it lighter`);
+  if (run.perFrame.gradient > 100) advice.push(`${run.perFrame.gradient} gradients are created per frame. Small shapes can use a solid color`);
 
   return {
     scene: active.label,
@@ -72,6 +72,6 @@ export async function measurePerf(host: RiveHost, bytes: Buffer, opts: PerfOptio
       top: l.targets.slice(0, 3),
     })),
     advice,
-    note: "fps と ms はこの PC のヘッドレス実行での目安（入力は初期値のまま）。実機の値ではありません",
+    note: "fps and ms are estimates from a headless run on this computer with inputs at their initial values. They are not measurements from a real device",
   };
 }

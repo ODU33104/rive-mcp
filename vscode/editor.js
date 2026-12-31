@@ -37,7 +37,7 @@ export function check(bytes, language) {
     const rest = targets.length - MAX_TARGETS;
     return {
       severity: g.severity, rule: g.rule, count: g.count,
-      text: ja ? g.message : RULES[g.rule] ?? g.rule,
+      text: RULES[g.rule]?.[ja ? 1 : 0] ?? g.message,
       targets: rest > 0 ? names + (ja ? ` 他${rest}件` : ` and ${rest} more`) : names,
     };
   });

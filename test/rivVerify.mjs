@@ -65,6 +65,12 @@ check("broken graph is detected", () => {
   assert.ok(rules.includes("non-finite-input"), rules.join(","));
 });
 
+check("a layer with one looping state is not a dead end", () => {
+  const loop = structuredClone(broken);
+  for (const sm of loop) for (const l of sm.layers) { l.states = l.states.filter((s, i, all) => s.terminal || s === all.find((x) => !x.terminal)); l.transitions = []; }
+  assert.ok(!analyzeGraph(loop).some((f) => f.rule === "dead-end-state"));
+});
+
 check("plan is deterministic for same seed", () => {
   const sm = {
     artboard: "Main",
@@ -229,7 +235,10 @@ for (const sample of ["samples/vehicles.riv", "samples/showcase.riv"]) {
   const skipped = await verifyRiv(null, bytes, sample, { seed: 7, maxCases: 2 });
   check(`${sample}: dynamic skipped without browser`, () => {
     assert.equal(skipped.dynamic.status, "skipped");
-    assert.ok(skipped.findings.some((f) => f.rule === "dynamic-skipped"));
+    // 状態機械が無いファイルでは no-state-machine だけを出し、同じことを 2 回言わない
+    const rules = skipped.findings.map((f) => f.rule);
+    assert.equal(rules.includes("dynamic-skipped"), skipped.stateMachines.length > 0, rules.join(","));
+    assert.equal(rules.includes("no-state-machine"), skipped.stateMachines.length === 0, rules.join(","));
   });
 }
 
