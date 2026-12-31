@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
-import { look, surface, panel, vgrad } from "./kit.js";
+import { look, surface, panel, star, vgrad } from "./kit.js";
 import { pose, toggleSM } from "./sm.js";
 
 const S0 = 0.86, Y0 = 10;
@@ -27,24 +27,29 @@ export const build: UiBuilder = (ctx) => {
   const page = { parent: "stage" };
   scene.shapes!.push(
     rect("backline1", -34, -67, 80, 12, 6, { ...page, fill: { color: sf.line } }),
-    rect("page-card1", -40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
-    rect("page-card2", 40, -19, 68, 46, 10, { ...page, fill: { color: k.tint2 } }),
+    rect("page-card1", -40, -19, 68, 46, 10, { ...page, fill: vgrad(k.pink, k.hue(60), 46) }),
+    rect("page-card2", 40, -19, 68, 46, 10, { ...page, fill: vgrad(k.mint, k.sky, 46) }),
     rect("backline2", 0, 20, 148, 10, 5, { ...page, fill: { color: sf.line } }),
-    rect("page-button", 0, 67, 92, 18, 9, { ...page, fill: vgrad(k.hi, k.lo, 18) }),
+    rect("page-button", 0, 50, 92, 18, 9, { ...page, fill: vgrad(k.hi, k.lo, 18) }),
     rect("backdrop", 0, 0, 180, 160, 22, { ...page, fill: { color: "#3A4366" }, opacity: 0 }),
   );
-  panel(scene, { id: "dialog-panel", parent: "dialog", width: 124, height: 112, cornerRadius: 20, look: k, theme });
+  panel(scene, { id: "dialog-panel", parent: "dialog", width: 136, height: 132, cornerRadius: 22, look: k, theme });
   scene.shapes!.push(
-    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: 0, y: -32, width: 34, height: 34, fill: vgrad(k.hi, k.lo, 34) },
+    rect("hero", 0, -34, 122, 50, 16, { parent: "dialog", fill: vgrad(k.hi, k.lo, 50) }),
+    { ...star("hero-star1", "dialog-text", 7, k.gold), x: -42, y: -42 },
+    { ...star("hero-star2", "dialog-text", 5, "#FFFFFF"), x: -31, y: -23 },
+    { ...star("hero-star3", "dialog-text", 7, k.gold), x: 42, y: -28 },
+    { ...star("hero-star4", "dialog-text", 5, "#FFFFFF"), x: 32, y: -46 },
+    { type: "ellipse" as const, id: "icon", parent: "dialog-text", x: 0, y: -34, width: 36, height: 36, fill: { color: "#FFFFFF" } },
     {
-      type: "polygon" as const, id: "tick", parent: "dialog-text", x: 0, y: -32, closed: false,
+      type: "polygon" as const, id: "tick", parent: "dialog-text", x: 0, y: -34, closed: false,
       points: [{ x: -8, y: 0 }, { x: -2, y: 6 }, { x: 9, y: -6 }],
-      stroke: { color: "#FFFFFF", thickness: 4.5, cap: "round" as const, join: "round" as const },
+      stroke: { color: k.main, thickness: 5, cap: "round" as const, join: "round" as const },
     },
-    rect("heading", 0, -4, 74, 11, 5.5, { parent: "dialog-text", fill: { color: sf.ink } }),
-    rect("line1", 0, 12, 92, 7, 3.5, { parent: "dialog-text", fill: { color: sf.line } }),
-    rect("cancel", -27, 36, 46, 22, 11, { parent: "dialog-buttons", fill: { color: sf.line } }),
-    rect("ok", 26, 36, 50, 22, 11, { parent: "dialog-buttons", fill: vgrad(k.hi, k.lo, 22) }),
+    rect("heading", 0, 5, 78, 11, 5.5, { parent: "dialog-text", fill: { color: sf.ink } }),
+    rect("line1", 0, 20, 98, 7, 3.5, { parent: "dialog-text", fill: { color: sf.line } }),
+    rect("cancel", -30, 44, 52, 24, 12, { parent: "dialog-buttons", fill: { color: sf.line } }),
+    rect("ok", 30, 44, 52, 24, 12, { parent: "dialog-buttons", fill: vgrad(k.hi, k.lo, 24) }),
   );
 
   const BACKDROP = 0.2; // light enough that the screen behind stays readable

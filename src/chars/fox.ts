@@ -7,6 +7,7 @@ import { Kit, bun, petal, type Pt } from "./kit.js";
 
 const N = 348, FEET = 79;
 const HUG: [number, number] = [150, 262];
+const GRIP: [number, number] = [160, 252];
 const BRUSH: Pt[] = [[-13, 8], [-27, -26], [-32, -62], [-14, -92], [10, -102], [28, -78], [33, -44], [22, -12], [10, 10]];
 const TIP: Pt[] = [[-30.5, -68], [-14, -92], [10, -102], [27, -80], [30, -64], [20, -70], [11, -60], [1, -70], [-9, -60], [-19, -71]];
 
@@ -54,6 +55,11 @@ export function drawFox(k: Kit, scene: "idle" | "act"): void {
   const face = k.group("face", head, 0, 24);
   k.muzzle(face, { y: 0, cheekDx: 45, cheekY: 5, w: 6, nose: "#6B4038", noseW: 9, blushW: 25, open: scene === "idle" ? undefined : k.m.make(() => 0) });
 
+  for (const [side, s] of [["L", -1], ["R", 1]] as const) {
+    const p = k.group(`paw${side}`, mascot, s * 12, 41, { rotation: s * -14 });
+    k.part(`pawShape${side}`, p, bun(19, 22, { low: 0.3 }), k.soft(sock, sockDeep, 22), { outline: false, edge: true });
+  }
+
   // Same tail once more, in front of the face; the two trade places at the far end of the swing.
   if (scene === "idle") {
     const hug = k.group("tailHug", mascot, 31, 34, { rotation: 38 });
@@ -61,10 +67,11 @@ export function drawFox(k: Kit, scene: "idle" | "act"): void {
       k.part("hugBrush", hug, BRUSH, k.soft(shade, fur, 110, 0.2), { smooth: true });
       k.mark("hugTip", hug, TIP, white, { smooth: true });
     });
-  }
-  for (const [side, s] of [["L", -1], ["R", 1]] as const) {
-    const p = k.group(`paw${side}`, mascot, s * 12, 41, { rotation: s * -14 });
-    k.part(`pawShape${side}`, p, bun(19, 22, { low: 0.3 }), k.soft(sock, sockDeep, 22), { outline: false, edge: true });
+    // Two dark paws in the middle of an orange tail read as a snout, so the hug has its own pair at the upper edge.
+    for (const [side, s] of [["L", -1], ["R", 1]] as const) {
+      const p = k.group(`grip${side}`, mascot, s * 33 - 3, s * 2 + 6, { rotation: s * -8 });
+      k.part(`gripShape${side}`, p, bun(20, 22, { low: 0.3 }), k.soft(sock, sockDeep, 22), { outline: false, edge: true });
+    }
   }
 }
 
@@ -98,9 +105,12 @@ export function buildChar(scene: SceneSpec, pal: Record<string, string>, speed: 
   k.animate("earL", "rotation", m.sum(m.drag(bobs, 0.9, 2.6, 0.24), m.scale(hug, -12), m.pose([[60, 0], [66, -15, "out"], [76, 0], [82, -9, "out"], [92, 0]])));
   k.animate("earR", "rotation", m.sum(m.drag(bobs, 0.7, 2.2, 0.26), m.scale(hug, 12), m.pose([[100, 0], [106, 15, "out"], [116, 0]])));
   k.animate("leaf", "rotation", m.sum(m.wave(3, 5, 0.2), m.drag(bobs, 1.3, 2.8, 0.2), m.scale(nuzzle, 6)));
+  const grip = m.pose([[GRIP[0], -0.7], [GRIP[0] + 9, 0, "back"], [GRIP[1] - 5, 0], [GRIP[1], -0.7]]);
   for (const [side, s] of [["L", -1], ["R", 1]] as const) {
-    k.animate(`paw${side}`, "y", m.sum(m.wave(4, 0.8, s * 0.08 - 0.2), m.pose([[126, 0], [142, 5], [166, -9, "back"], [250, -9], [272, 0]])));
-    k.animate(`paw${side}`, "x", m.sum(m.pose([[142, 0], [166, s * 8 - 6], [250, s * 8 - 6], [272, 0]]), m.scale(nuzzle, 1.6)));
+    k.animate(`paw${side}`, "y", m.wave(4, 0.8, s * 0.08 - 0.2));
+    k.animate(`grip${side}`, "x", m.scale(nuzzle, 1.6));
+    for (const p of ["scaleX", "scaleY"] as const) k.animate(`grip${side}`, p, grip);
+    k.toggle(`grip${side}`, 0, [GRIP]);
   }
   k.finish();
 }
