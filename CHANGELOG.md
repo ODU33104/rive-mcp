@@ -19,6 +19,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   contract baselines on pull requests. See
   [docs/contract.md](./docs/contract.md).
 
+### Fixed
+
+- Browser detection now finds the Chromium that `doctor --fix` / `setup`
+  installs. Current Playwright layouts (`chrome-linux64`,
+  `chrome-headless-shell-*`) were missed, so `riv_verify` and rendering
+  reported no browser right after a successful setup. Detection now scans
+  the Playwright cache (including `PLAYWRIGHT_BROWSERS_PATH`) instead of
+  matching a fixed list of directory names.
+
 ## [0.16.1] - 2026-12-31
 
 ### Added

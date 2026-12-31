@@ -16,22 +16,52 @@ export interface BrowserDetection {
 
 const SETUP_HINT = "Run: npx -y rive-mcp-server doctor --fix";
 
+// Executable names inside a Playwright browser directory. The subdirectory
+// name varies by Playwright version and OS (chrome-linux, chrome-linux64,
+// chrome-win64, chrome-mac, chrome-headless-shell-linux64, ...), so scan
+// whatever subdirectories exist instead of hard-coding them.
+const PLAYWRIGHT_EXE_NAMES = [
+  "chrome.exe",
+  "chrome",
+  "chrome-headless-shell.exe",
+  "chrome-headless-shell",
+  "headless_shell",
+  "Chromium.app/Contents/MacOS/Chromium",
+];
+
+function listDirs(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
 function playwrightChromium(env: NodeJS.ProcessEnv): string | null {
   const roots = [
+    env.PLAYWRIGHT_BROWSERS_PATH,
     env.LOCALAPPDATA && join(env.LOCALAPPDATA, "ms-playwright"),
     env.HOME && join(env.HOME, ".cache", "ms-playwright"),
     env.HOME && join(env.HOME, "Library", "Caches", "ms-playwright"),
   ].filter(Boolean) as string[];
   for (const root of roots) {
     if (!existsSync(root)) continue;
-    const revs = readdirSync(root)
-      .filter((d) => /^chromium-\d+$/.test(d))
-      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
-    for (const rev of revs) {
-      for (const sub of ["chrome-win", "chrome-win64", "chrome-linux", "chrome-mac"]) {
-        for (const exe of ["chrome.exe", "chrome", "Chromium.app/Contents/MacOS/Chromium"]) {
-          const p = join(root, rev, sub, exe);
-          if (existsSync(p)) return p;
+    const entries = listDirs(root);
+    // Full Chromium first, then the headless shell; newest revision first.
+    for (const prefix of ["chromium-", "chromium_headless_shell-"]) {
+      const revs = entries
+        .filter((d) => new RegExp(`^${prefix}\\d+$`).test(d))
+        .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)));
+      for (const rev of revs) {
+        const subs = listDirs(join(root, rev))
+          .sort((a, b) => Number(b.includes("64")) - Number(a.includes("64")) || a.localeCompare(b));
+        for (const sub of subs) {
+          for (const exe of PLAYWRIGHT_EXE_NAMES) {
+            const p = join(root, rev, sub, exe);
+            if (existsSync(p)) return p;
+          }
         }
       }
     }
