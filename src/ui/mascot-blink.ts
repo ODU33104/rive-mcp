@@ -5,7 +5,7 @@ import type { UiBuilder } from "./types.js";
 import { keyProbe } from "./sm.js";
 import { type Curve, simulate, springFor, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
-import { buildMascotShapes } from "./mascot-shared.js";
+import { REST, buildMascotShapes, eyeDrop, eyeSwap } from "./mascot-shared.js";
 
 // Trigger-type: one blink (close 0.09 s, hold at least two output frames, open 0.12 s) with a tiny head nod that starts 0.03 s later.
 const MIX_MS = 60;
@@ -33,11 +33,15 @@ export const build: UiBuilder = (ctx) => {
   const lid = sample(LEAD + open + 0.12, (t0) => { const t = t0 - LEAD; return t < 0 ? 1 : t < 0.09 ? 1 - (1 - CLOSED) * sm(t / 0.09) : t < open ? CLOSED : t < open + 0.12 ? CLOSED + (1 - CLOSED) * sm((t - open) / 0.12) : 1; });
   // Head dips once and returns; the second target is set before the first is reached, so the dip stays small.
   const nod = simulate({ from: HEAD_Y, steps: [{ at: LEAD + 0.03, to: HEAD_Y + 2.6 }, { at: LEAD + 0.12, to: HEAD_Y }], spring: springFor({ overshoot: 0.05, settle: 0.34 }) });
-  for (const e of ["eyesL", "eyesR"]) { curves.push(lid); tracks.push(bakeTrack(e, "scaleY", lid, o)); }
+  for (const e of ["eyesL", "eyesR"]) { curves.push(lid); tracks.push(bakeTrack(e, "scaleY", lid, o), bakeTrack(e, "y", eyeDrop(lid), o)); }
+  tracks.push(...eyeSwap(lid, "eyeRest", speed));
   curves.push(nod); tracks.push(bakeTrack("head", "y", nod, o));
 
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
-  const idle = [hold("eyesL", "scaleY", 1), hold("eyesR", "scaleY", 1), hold("head", "y", HEAD_Y)];
+  const idle = [
+    ...["eyesL", "eyesR"].flatMap((e) => [hold(e, "scaleY", 1), hold(e, "y", REST.eyeY), hold(e, "opacity", 1)]),
+    hold("eyeRestL", "opacity", 0), hold("eyeRestR", "opacity", 0), hold("head", "y", HEAD_Y),
+  ];
   const dur = durationFrames(curves, o);
   scene.animations!.push(
     { name: "blink", fps: 60, duration: dur, loop: "oneShot", tracks },

@@ -5,7 +5,7 @@ import type { UiBuilder } from "./types.js";
 import { keyProbe } from "./sm.js";
 import { type Curve, SPRING, springFor, simulate, follow, map, squash, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { TrackSpec, KeyframeSpec } from "../rivWriter.js";
-import { buildMascotShapes } from "./mascot-shared.js";
+import { REST, buildMascotShapes, eyeDrop, eyeSwap } from "./mascot-shared.js";
 
 // Trigger-type: crouch (anticipation) -> jump with stretch -> landing squash -> springs settle.
 // The body is the lead; head, ears and tail are springs chasing it, so they trail and flap after it.
@@ -26,12 +26,8 @@ function combine(cs: Curve[], fn: (v: number[]) => number): Curve {
 
 export const build: UiBuilder = (ctx) => {
   const { scene, speed } = ctx;
-  buildMascotShapes(scene, ctx.palette, ctx.theme);
-  scene.shapes!.push(
-    { id: "happy-mouth", type: "ellipse", parent: "head", x: 0, y: 24, width: 14, height: 10, fill: { color: "#503347" }, opacity: 0 },
-    { id: "happy-tongue", type: "ellipse", parent: "head", x: 0, y: 26, width: 8, height: 4, fill: { color: "#F5A0A2" }, opacity: 0 },
-  );
-  const o = { fps: 60, speed, tolerance: 0.0008 };
+  buildMascotShapes(scene, ctx.palette, ctx.theme, 0.92); // smaller than its siblings: the jump needs headroom
+  const o = { fps: 60, speed, tolerance: 0.0015 };
   const curves: Curve[] = [], tracks: TrackSpec[] = [];
   const add = (target: string, prop: TrackSpec["property"], c: Curve) => { curves.push(c); tracks.push(bakeTrack(target, prop, c, o)); };
 
@@ -56,22 +52,28 @@ export const build: UiBuilder = (ctx) => {
   add("head", "scaleX", headScale);
   add("head", "scaleY", headScale);
   const flap = springFor({ overshoot: 0.35, settle: 0.6 });
-  add("earL", "rotation", follow(rel, flap, { gain: 0.42, delay: 0.03 }));
-  add("earR", "rotation", follow(rel, flap, { gain: -0.42, delay: 0.05 }));
-  add("tail", "rotation", follow(rel, springFor({ overshoot: 0.4, settle: 0.7 }), { gain: 0.7, delay: 0.07 }));
+  const from = (c: Curve, rest: number) => map(c, (x) => rest + x);
+  add("earL", "rotation", from(follow(rel, flap, { gain: 0.42, delay: 0.03 }), -REST.ear));
+  add("earR", "rotation", from(follow(rel, flap, { gain: -0.42, delay: 0.05 }), REST.ear));
+  add("tail", "rotation", from(follow(rel, springFor({ overshoot: 0.4, settle: 0.7 }), { gain: 0.7, delay: 0.07 }), REST.tail));
 
-  // Smiling eyes and open mouth fade in with the jump and out at the end; settle > 0.28 s and no overshoot keep 0..1.
-  const FADE = springFor({ settle: 0.3 });
+  // The eyes shut into smiles and the mouth opens with the jump, and both return at the end; no overshoot keeps 0..1.
+  const FADE = springFor({ settle: 0.2 });
   const on = (to: number, rest: number, tIn: number, tOut: number) => simulate({ from: rest, steps: [{ at: tIn, to }, { at: tOut, to: rest }], spring: FADE });
-  for (const e of ["eyesL", "eyesR"]) add(e, "scaleY", on(0.3, 1, t0 + 0.1, t0 + 0.95));
-  for (const m of ["happy-mouth", "happy-tongue"]) add(m, "opacity", on(1, 0, t0 + 0.1, t0 + 0.95));
+  const lid = on(0.12, 1, t0 + 0.03, t0 + 0.95);
+  for (const e of ["eyesL", "eyesR"]) { add(e, "scaleY", lid); add(e, "y", eyeDrop(lid)); }
+  tracks.push(...eyeSwap(lid, "eyeJoy", speed));
+  const jaw = on(1, 0.02, t0 + 0.05, t0 + 0.95);
+  add("jaw", "scaleY", jaw);
+  add("jaw", "opacity", map(jaw, (v) => Math.min(1, Math.max(0, (v - 0.02) * 5))));
 
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
   const idle: TrackSpec[] = [
     hold("mascot", "y", GROUND), hold("mascot", "scaleX", 1), hold("mascot", "scaleY", 1),
     hold("head", "y", HEAD_Y), hold("head", "scaleX", 1), hold("head", "scaleY", 1),
-    hold("earL", "rotation", 0), hold("earR", "rotation", 0), hold("tail", "rotation", 0),
-    hold("eyesL", "scaleY", 1), hold("eyesR", "scaleY", 1), hold("happy-mouth", "opacity", 0), hold("happy-tongue", "opacity", 0),
+    hold("earL", "rotation", -REST.ear), hold("earR", "rotation", REST.ear), hold("tail", "rotation", REST.tail),
+    ...["eyesL", "eyesR"].flatMap((e) => [hold(e, "scaleY", 1), hold(e, "y", REST.eyeY), hold(e, "opacity", 1)]),
+    hold("eyeJoyL", "opacity", 0), hold("eyeJoyR", "opacity", 0), hold("jaw", "scaleY", 0.02), hold("jaw", "opacity", 0),
   ];
   const dur = durationFrames(curves, o);
   scene.animations!.push(
