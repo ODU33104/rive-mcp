@@ -76,8 +76,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
   were in Japanese only.** They are in English now. Rule names are unchanged.
 - The GitHub Action's comment said FAIL without a reason when a file could not
   be read. It now shows the reason, and errors come before warnings.
-- `riv_verify` warned about a dead end on every layer that has just one
-  animation, and warned twice when a file has no state machine.
+- `riv_verify` warned about a dead end on layers with just one animation and
+  on states that Any State can leave, and warned twice when a file has no
+  state machine.
 - **`riv_verify` and `riv_lint` missed many damaged files.** They now report
   files that were cut short, stray zero bytes, numbers that are NaN or
   infinite, and references to an animation, input, artboard, text style or

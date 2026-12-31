@@ -239,6 +239,7 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
           });
         }
       }
+      const leavesByAny = (from: number) => layer.transitions.some((t) => layer.states[t.source]?.type === "AnyState" && t.target !== from);
       for (const state of layer.states) {
         if (state.terminal) continue;
         if ((incoming.get(state.index) ?? 0) === 0) {
@@ -253,8 +254,8 @@ export function analyzeGraph(machines: VerifyStateMachine[]): VerifyFinding[] {
             message: `StateMachine "${sm.name}" / layer "${layer.name}": no transition leads to state "${state.name}"`,
           });
         }
-        // 動きが 1 つしかない層（ただのループ）には、出る遷移が無くて当たり前
-        if ((outgoing.get(state.index) ?? 0) === 0 && layer.states.filter((s) => !s.terminal).length > 1) {
+        // 動きが 1 つしかない層（ただのループ）には、出る遷移が無くて当たり前。Any State から別の状態へ移れるなら行き止まりではない
+        if ((outgoing.get(state.index) ?? 0) === 0 && layer.states.filter((s) => !s.terminal).length > 1 && !leavesByAny(state.index)) {
           findings.push({
             severity: "warning",
             rule: "dead-end-state",

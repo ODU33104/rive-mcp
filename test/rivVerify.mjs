@@ -71,6 +71,18 @@ check("a layer with one looping state is not a dead end", () => {
   assert.ok(!analyzeGraph(loop).some((f) => f.rule === "dead-end-state"));
 });
 
+check("a state that Any State can leave is not a dead end", () => {
+  const any = structuredClone(broken);
+  const layer = any[0].layers[0];
+  const t = { hasCondition: true, hasExitTime: false, conditionInputs: ["on"], conditionValues: [] };
+  layer.states = [...layer.states.slice(0, 3), { index: 3, name: "Any", type: "AnyState", terminal: true }];
+  const deadEnds = () => analyzeGraph(any).filter((f) => f.rule === "dead-end-state").map((f) => f.target);
+  layer.transitions = [{ ...t, source: 0, target: 1 }, { ...t, source: 3, target: 2 }, { ...t, source: 2, target: 1 }];
+  assert.deepEqual(deadEnds(), []);
+  layer.transitions = [{ ...t, source: 0, target: 1 }, { ...t, source: 3, target: 1 }, { ...t, source: 2, target: 1 }];
+  assert.deepEqual(deadEnds(), ["idle"]);
+});
+
 check("plan is deterministic for same seed", () => {
   const sm = {
     artboard: "Main",

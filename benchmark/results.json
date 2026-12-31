@@ -287,7 +287,7 @@
     },
     "riveMcp": {
      "verdict": "accepted",
-     "output": "warning dead-end-state"
+     "output": ""
     }
    },
    {
@@ -304,7 +304,7 @@
     },
     "riveMcp": {
      "verdict": "accepted",
-     "output": "warning dead-end-state"
+     "output": ""
     }
    },
    {
@@ -372,7 +372,7 @@
     },
     "riveMcp": {
      "verdict": "accepted",
-     "output": "warning dead-end-state"
+     "output": ""
     }
    },
    {
@@ -389,7 +389,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -423,7 +423,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error runtime-error; warning dead-end-state"
+     "output": "error runtime-error"
     }
    },
    {
@@ -440,7 +440,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; error lint:stray-bytes; error runtime-error; warning dead-end-state"
+     "output": "error lint:broken-reference; error lint:stray-bytes; error runtime-error"
     }
    },
    {
@@ -457,7 +457,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -474,7 +474,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error broken-transition-target; error runtime-error; error unreachable-state; warning dead-end-state"
+     "output": "error broken-transition-target; error runtime-error; error unreachable-state"
     }
    },
    {
@@ -491,7 +491,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -508,7 +508,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -525,7 +525,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+     "output": "error lint:invalid-parent-order; error runtime-error"
     }
    },
    {
@@ -542,7 +542,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:non-finite-value; warning dead-end-state"
+     "output": "error lint:non-finite-value"
     }
    },
    {
@@ -763,7 +763,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error runtime-error; warning dead-end-state"
+     "output": "error runtime-error"
     }
    },
    {
@@ -780,7 +780,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:stray-bytes; warning dead-end-state"
+     "output": "error lint:stray-bytes"
     }
    },
    {
@@ -797,7 +797,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -814,7 +814,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error broken-transition-target; error runtime-error; error unreachable-state; warning dead-end-state"
+     "output": "error broken-transition-target; error runtime-error; error unreachable-state"
     }
    },
    {
@@ -831,7 +831,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -848,7 +848,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -865,7 +865,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:invalid-parent-order; error runtime-error; warning dead-end-state"
+     "output": "error lint:invalid-parent-order; error runtime-error"
     }
    },
    {
@@ -882,7 +882,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:non-finite-value; warning dead-end-state"
+     "output": "error lint:non-finite-value"
     }
    },
    {
@@ -1496,7 +1496,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:parse-error; error parse-error; error runtime-error; warning dead-end-state"
+     "output": "error lint:parse-error; error parse-error; error runtime-error"
     }
    },
    {
@@ -1513,7 +1513,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -1530,7 +1530,7 @@
     },
     "riveMcp": {
      "verdict": "reported",
-     "output": "error lint:broken-reference; warning dead-end-state"
+     "output": "error lint:broken-reference"
     }
    },
    {
@@ -1694,7 +1694,7 @@
     "expect": "accepted",
     "officialCli": {
      "verdict": "accepted",
-     "output": "[01:56:03.296] rive  verified (0 bytes, 15ms, 0 errors, 0 warnings)\r\n[01:56:03.303] rive  not signed in, so no .riv file is saved. To publish one for an app or a web page, or open the project in the Rive Editor, run: rive login"
+     "output": "[02:01:41.710] rive  verified (0 bytes, 22ms, 0 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "accepted",
@@ -1707,7 +1707,7 @@
     "expect": "accepted",
     "officialCli": {
      "verdict": "accepted",
-     "output": "[01:56:03.561] rive  verified (0 bytes, 16ms, 0 errors, 0 warnings)"
+     "output": "[02:01:41.956] rive  verified (0 bytes, 14ms, 0 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "accepted",
@@ -1720,7 +1720,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:03.820] error   scene.rml:7:1  [rml] Rectangle has no property \"widht\"; did you mean \"width\"?\r\n[01:56:03.823] rive  build failed (0 bytes, 12ms, 1 errors, 0 warnings)"
+     "output": "[02:01:42.217] error   scene.rml:7:1  [rml] Rectangle has no property \"widht\"; did you mean \"width\"?\r\n[02:01:42.219] rive  build failed (0 bytes, 9ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1733,7 +1733,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:04.052] error   scene.rml:7:1  [rml] unknown element <Rectangel>; did you mean <Rectangle>?\r\n[01:56:04.054] rive  build failed (0 bytes, 24ms, 1 errors, 0 warnings)"
+     "output": "[02:01:42.435] error   scene.rml:7:1  [rml] unknown element <Rectangel>; did you mean <Rectangle>?\r\n[02:01:42.437] rive  build failed (0 bytes, 24ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1746,7 +1746,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:04.282] error   scene.rml:9:1  [rml] SolidColor expects attribute colorValue to be ARGB hex: 8 digits like FF282828, or 6 for opaque, no # or 0x.\r\n[01:56:04.285] rive  build failed (0 bytes, 16ms, 1 errors, 0 warnings)"
+     "output": "[02:01:42.650] error   scene.rml:9:1  [rml] SolidColor expects attribute colorValue to be ARGB hex: 8 digits like FF282828, or 6 for opaque, no # or 0x.\r\n[02:01:42.653] rive  build failed (0 bytes, 18ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1759,7 +1759,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:04.545] error   scene.rml:7:1  [rml] ParametricPath expects attribute height to be a float value.\r\n[01:56:04.548] rive  build failed (0 bytes, 21ms, 1 errors, 0 warnings)"
+     "output": "[02:01:42.865] error   scene.rml:7:1  [rml] ParametricPath expects attribute height to be a float value.\r\n[02:01:42.868] rive  build failed (0 bytes, 21ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1772,7 +1772,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:04.854] error   scene.rml:12:1  [rml] duplicate id \"0:14\", first used on line 6; every authored id must be unique\r\n[01:56:04.857] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
+     "output": "[02:01:43.114] error   scene.rml:12:1  [rml] duplicate id \"0:14\", first used on line 6; every authored id must be unique\r\n[02:01:43.116] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1785,7 +1785,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:05.072] error   scene.rml:33:1  [rml] objectId=\"0:99\" matches no id in this file\r\n[01:56:05.074] rive  build failed (0 bytes, 12ms, 1 errors, 0 warnings)"
+     "output": "[02:01:43.361] error   scene.rml:33:1  [rml] objectId=\"0:99\" matches no id in this file\r\n[02:01:43.364] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1798,7 +1798,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:05.318] error   scene.rml:25:1  [rml] animationId=\"0:99\" matches no id in this file\r\n[01:56:05.320] rive  build failed (0 bytes, 11ms, 1 errors, 0 warnings)"
+     "output": "[02:01:43.624] error   scene.rml:25:1  [rml] animationId=\"0:99\" matches no id in this file\r\n[02:01:43.626] rive  build failed (0 bytes, 21ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1811,7 +1811,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:05.550] error   scene.rml:21:1  [rml] stateToId=\"0:99\" matches no id in this file\r\n[01:56:05.552] rive  build failed (0 bytes, 19ms, 1 errors, 0 warnings)"
+     "output": "[02:01:43.839] error   scene.rml:21:1  [rml] stateToId=\"0:99\" matches no id in this file\r\n[02:01:43.841] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1824,7 +1824,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "reported",
-     "output": "[01:56:05.768] error   scene.rml:22:1  [rml] inputId=\"0:99\" matches no id in this file\r\n[01:56:05.770] rive  build failed (0 bytes, 23ms, 1 errors, 0 warnings)"
+     "output": "[02:01:44.086] error   scene.rml:22:1  [rml] inputId=\"0:99\" matches no id in this file\r\n[02:01:44.089] rive  build failed (0 bytes, 15ms, 1 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1837,7 +1837,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "accepted",
-     "output": "[01:56:06.068] rive  verified (0 bytes, 30ms, 0 errors, 0 warnings)"
+     "output": "[02:01:44.322] rive  verified (0 bytes, 23ms, 0 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1850,7 +1850,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "accepted",
-     "output": "[01:56:06.331] rive  verified (0 bytes, 25ms, 0 errors, 0 warnings)"
+     "output": "[02:01:44.556] rive  verified (0 bytes, 16ms, 0 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
@@ -1863,7 +1863,7 @@
     "expect": "reported",
     "officialCli": {
      "verdict": "accepted",
-     "output": "[01:56:06.578] rive  verified (0 bytes, 15ms, 0 errors, 0 warnings)"
+     "output": "[02:01:44.790] rive  verified (0 bytes, 20ms, 0 errors, 0 warnings)"
     },
     "riveMcp": {
      "verdict": "reported",
