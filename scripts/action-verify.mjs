@@ -49,7 +49,8 @@ export function summarize(results) {
   const errors = results.reduce((n, r) => n + (r.report?.summary.errors ?? 1), 0);
   const warnings = results.reduce((n, r) => n + (r.report?.summary.warnings ?? 0), 0);
   const states = results.reduce((n, r) => n + (r.report?.dynamic.observedStates.length ?? 0), 0);
-  return { pass: results.every((r) => r.report?.pass), errors, warnings, states, files: results.length };
+  const contractBreaking = results.reduce((n, r) => n + (r.contractDiff?.changes.filter((c) => c.breaking).length ?? 0), 0);
+  return { pass: results.every((r) => r.report?.pass) && contractBreaking === 0, errors, warnings, states, files: results.length, contractBreaking };
 }
 
 export function badgeSvg(pass) {
@@ -77,6 +78,9 @@ export function commentMarkdown(results, sum) {
   const findings = results.flatMap((r) =>
     (r.report?.findings ?? []).filter((f) => f.severity !== "info").map((f) => `- \`${r.file}\` **${f.severity}** \`${f.rule}\`: ${f.message}`));
   if (findings.length) lines.push("", "### Findings", "", ...findings.slice(0, 50));
+  const contractChanges = results.flatMap((r) =>
+    (r.contractDiff?.changes ?? []).map((c) => `- \`${r.file}\` ${c.breaking ? "**BREAKING**" : "ok"} \`${c.kind}\`: ${c.message}`));
+  if (contractChanges.length) lines.push("", "### Contract changes (riv_contract)", "", ...contractChanges.slice(0, 50));
   lines.push("", "Full HTML/JSON reports, representative frames and the badge are in the `rive-verify-report` artifact of this run.");
   return lines.join("\n") + "\n";
 }
@@ -128,8 +132,19 @@ async function main() {
     const run = spawnSync(cmd[0], cmd.slice(1), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     let report = null;
     try { report = JSON.parse(run.stdout); } catch { console.log(run.stdout); console.error(run.stderr); }
-    results.push({ file, report, exitCode: run.status });
-    console.log(`${report?.pass ? "PASS" : "FAIL"} ${file}`);
+    let contractDiff = null;
+    const baselineDir = env.INPUT_CONTRACT_BASELINES;
+    if (baselineDir) {
+      const baseline = join(baselineDir, basename(file, ".riv") + ".contract.json");
+      if (existsSync(baseline)) {
+        const crun = spawnSync("npx", ["-y", `rive-mcp-server@${version}`, "contract", file, "--check", baseline, "--json"],
+          { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+        try { contractDiff = JSON.parse(crun.stdout).diff ?? null; } catch { console.log(crun.stdout); console.error(crun.stderr); }
+        if (contractDiff?.breaking) console.log(`BREAKING contract changes in ${file}`);
+      }
+    }
+    results.push({ file, report, exitCode: run.status, contractDiff });
+    console.log(`${report?.pass && !contractDiff?.breaking ? "PASS" : "FAIL"} ${file}`);
   }
 
   const sum = summarize(results);

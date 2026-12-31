@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: 'Isolate', ctxCopyName: 'Copy name',
   treeNothingToCollapse: 'Nothing to collapse — no row here has children',
   accData: 'Data', accDataHint: 'State machine inputs', accAssets: 'Assets',
-  accAssetsHint: 'Drop an image on the stage to replace an embedded asset', accAnimations: 'Animations', verifyTab: 'Verify', verifyRun: 'Run verification', verifyHint: 'Explore every state-machine state and report unreachable states and broken transitions.', verifyRunning: 'Verifying…', verifyStates: 'States reached', accAgent: 'Agent',
+  accAssetsHint: 'Drop an image on the stage to replace an embedded asset', accAnimations: 'Animations', verifyTab: 'Verify', verifyRun: 'Run verification', verifyHint: 'Explore every state-machine state and report unreachable states and broken transitions.', verifyRunning: 'Verifying…', verifyStates: 'States reached', contractTab: 'Contract', contractRun: 'Show contract', contractHint: 'Typed contract generated from ViewModel and input definitions. Save it and diff future versions to catch breaking changes.', contractRunning: 'Generating…', accAgent: 'Agent',
   stStage: 'Stage', stGraph: 'State Machine',
   dockConsole: 'Console', dockProblems: 'Problems', dockChanges: 'Changes', dockScene: 'Scene JSON',
   probNone: 'No problems found', probRun: 'Check',

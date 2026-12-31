@@ -15,7 +15,7 @@ export const dict: Record<string, string> = {
   ctxIsolate: 'これだけ表示', ctxCopyName: '名前をコピー',
   treeNothingToCollapse: '折りたためる階層がありません（子を持つ行がありません）',
   accData: 'データ', accDataHint: 'ステートマシンの入力', accAssets: 'アセット',
-  accAssetsHint: '埋め込み画像はステージにドロップすると差し替わります', accAnimations: 'アニメーション', verifyTab: '検証', verifyRun: '検証を実行', verifyHint: '状態機械を全探索し、到達できない状態や壊れた遷移を報告します。', verifyRunning: '検証中…', verifyStates: '到達した状態', accAgent: 'エージェント',
+  accAssetsHint: '埋め込み画像はステージにドロップすると差し替わります', accAnimations: 'アニメーション', verifyTab: '検証', verifyRun: '検証を実行', verifyHint: '状態機械を全探索し、到達できない状態や壊れた遷移を報告します。', verifyRunning: '検証中…', verifyStates: '到達した状態', contractTab: '契約', contractRun: '契約を表示', contractHint: 'ViewModelとinputの定義から型付き契約を生成します。保存して次版と比較すると破壊的変更を検出できます。', contractRunning: '生成中…', accAgent: 'エージェント',
   stStage: 'ステージ', stGraph: 'ステートマシン',
   dockConsole: 'コンソール', dockProblems: '問題', dockChanges: '変更', dockScene: 'シーンJSON',
   probNone: '問題は見つかっていません', probRun: '検査',
