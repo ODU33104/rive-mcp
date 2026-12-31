@@ -10,8 +10,7 @@
   },
   "backend": {
     "id": "rive-mcp-native",
-    "version": "0.6.1",
-    "runtimeVersion": "2.38.5"
+    "runtimeVersion": "2.61.0"
   },
   "sourceDefinedExpected": {
     "propertyPath": "hasReached",

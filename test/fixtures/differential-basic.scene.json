@@ -1,0 +1,30 @@
+{
+  "artboard": { "name": "Artboard", "width": 500, "height": 500 },
+  "backgroundColor": "#1D1D1D",
+  "shapes": [
+    { "id": "Triangle", "type": "triangle", "x": 250, "y": 250, "width": 220, "height": 200, "fill": { "color": "#57A5E0" } }
+  ],
+  "animations": [
+    {
+      "name": "Spin",
+      "fps": 60,
+      "duration": 120,
+      "loop": "loop",
+      "tracks": [
+        {
+          "target": "Triangle",
+          "property": "rotation",
+          "keyframes": [
+            { "frame": 0, "value": 0, "easing": "linear" },
+            { "frame": 120, "value": 360, "easing": "linear" }
+          ]
+        }
+      ]
+    }
+  ],
+  "stateMachine": {
+    "name": "State Machine 1",
+    "states": [{ "name": "Spin", "animation": "Spin" }],
+    "transitions": [{ "from": "entry", "to": "Spin" }]
+  }
+}

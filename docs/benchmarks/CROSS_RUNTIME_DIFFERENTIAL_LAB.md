@@ -58,16 +58,17 @@ Permanent fixture:
 - `test/fixtures/differential-basic/rive.yaml`
 - `test/fixtures/differential-basic/scene.rml`
 - `test/fixtures/differential-basic/scenario.json`
+- `test/fixtures/differential-basic.scene.json`
 
-The fixture is compiled once with Official Rive CLI `--once`. The source tree hash and the exact compiled `.riv` hash are both retained.
+Up to CLI 1.3 the fixture was compiled once with `--once`. CLI 1.16 removed that flag, and writing a `.riv` with `--publish` needs a signed-in account, so CI now checks the RML with `--verify` and builds the native side's `.riv` from `differential-basic.scene.json`, the same scene written by rive-mcp. The source tree hash and the exact `.riv` hash are both retained.
 
-Measured stable identities:
+Identities measured with CLI 1.3 (the compiled projection hash no longer applies):
 
 - source artifact: `sha256:f93bb9bd6b63dc23304ddeed2cbe6ba31a61c15871a67bf87b6f9779fa4cb97d`
 - compiled projection: `sha256:b65ae8e0ab837d0c59247683464cdbcaa4f6c50a771598b301994fc00adf5ac9`
 - Scenario: `sha256:57318082da96516f5acc1176f00bf18fbfdd6967b60c743f21f4f082d0773517`
 
-The Official CLI backend executes the source project because PR #19 truthfully supports RML directories, not standalone compiled `.riv`. The native backend executes the exact compiled projection. The test asserts that CLI execution does not mutate that compiled projection.
+The Official CLI backend executes the source project because PR #19 truthfully supports RML directories, not standalone compiled `.riv`. The native backend executes the `.riv` written by rive-mcp. The test asserts that CLI execution does not mutate that compiled projection.
 
 ## Observation model
 
@@ -286,7 +287,7 @@ This is evidence of different observable output for the measured runtime/backend
 
 - The first permanent fixture exercises deterministic time advance and screenshot output, not positive Data Binding input.
 - NativeBackend's PR #19 adapter intentionally does not expose data/pointer/key Scenario steps.
-- RiveCliBackend currently executes the source RML project while NativeBackend executes the exact compiled projection; both source and compiled hashes are retained to make that projection explicit.
+- RiveCliBackend currently executes the source RML project while NativeBackend executes the `.riv` written by rive-mcp; both source and compiled hashes are retained to make that projection explicit.
 - The CLI backend exposes CLI 1.3.0 but no separate embedded renderer/runtime version.
 - PNG normalization intentionally fails closed for unsupported encodings instead of approximating them.
 - No tolerance-based perceptual equivalence is applied. Any decoded RGBA difference is a real observable pixel difference; future policy can layer tolerances on top without changing the raw evidence.

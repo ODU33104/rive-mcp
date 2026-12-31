@@ -17,6 +17,7 @@ import { RiveCliBackend } from "../../dist/backends/riveCliBackend.js";
 import { identifyEvidenceSubject } from "../../dist/evidence/manifest.js";
 import { runDifferentialPair } from "../../dist/differential/lab.js";
 import { sha256Bytes } from "../../dist/evidence/hash.js";
+import { createRiv } from "../../dist/rivWriter.js";
 
 function run(binary, args) {
   return new Promise((resolve, reject) => {
@@ -37,6 +38,7 @@ function run(binary, args) {
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const fixtureRoot = join(root, "test", "fixtures", "differential-basic");
+const sceneSpecPath = join(root, "test", "fixtures", "differential-basic.scene.json");
 const workspace = mkdtempSync(join(tmpdir(), "rive-cross-runtime-"));
 const corpusDir = join(root, "test", "tmp", "cross-runtime-differential");
 rmSync(corpusDir, { recursive: true, force: true });
@@ -47,10 +49,15 @@ const projectDir = join(workspace, "differential-basic");
 cpSync(fixtureRoot, projectDir, { recursive: true });
 
 const binary = process.env.RIVE_CLI_BIN ?? "rive";
-const build = await run(binary, [projectDir, "--once", "--quiet"]);
-assert.equal(build.code, 0, build.stderr || build.stdout);
+const check = await run(binary, [projectDir, "--verify"]);
+assert.equal(check.code, 0, check.stderr || check.stdout);
 
-const compiledRiv = join(projectDir, "build", "differential-basic.riv");
+// CLI 1.16 dropped --once, and writing a .riv (--publish) now needs a signed-in
+// account. The native side therefore runs the same scene written by rive-mcp.
+const compiledRiv = join(workspace, "differential-basic.riv");
+const scene = createRiv(JSON.parse(readFileSync(sceneSpecPath, "utf8")));
+assert.deepEqual(scene.warnings, []);
+writeFileSync(compiledRiv, scene.bytes);
 const sourceSubject = identifyEvidenceSubject({ kind: "directory", path: projectDir });
 const compiledSubject = identifyEvidenceSubject({ kind: "riv", path: compiledRiv });
 const scenario = JSON.parse(readFileSync(join(projectDir, "scenario.json"), "utf8"));
