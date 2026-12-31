@@ -61,7 +61,7 @@ Para guardar tu propia escena como plantilla, pásala a `riv_quick_create` con `
 
 Para combinar plantillas integradas en un solo archivo, pasa `compose` a `riv_quick_create` con de 2 a 4 plantillas. Cada entrada admite su propia personalización y un `name` opcional, y cada una se escribe como un artboard separado dentro del mismo .riv. La personalización de nivel superior no se puede combinar con `compose`. En la galería de Studio, los favoritos y los presets se pueden exportar a `rive-mcp-gallery-settings.json` y volver a importar; los valores no válidos y las claves duplicadas se rechazan, los presets válidos existentes se conservan y los conflictos se informan. En el modo Animate, con keyframes seleccionados, las flechas izquierda y derecha los mueven 1 fotograma, y Shift+izquierda y Shift+derecha los mueven 10 fotogramas.
 
-## Herramientas (38)
+## Herramientas (41)
 
 | Herramienta | Qué hace |
 |---|---|
@@ -69,8 +69,11 @@ Para combinar plantillas integradas en un solo archivo, pasa `compose` a `riv_qu
 | `riv_doctor` | Diagnostica Node, navegador, WASM, puertos y renderizado. |
 | `riv_list` | Busca de forma recursiva archivos `.riv` (tamaño y versión de formato) |
 | `riv_inspect` | Metadatos completos: artboards, animaciones (duración, fps, bucle), máquinas de estados y sus entradas, y la estructura de data binding (definiciones de ViewModel, instancias con valores resueltos, enums, converters y conexiones de bind) cuando el archivo la usa |
+| `riv_verify` | Verifica una máquina de estados: explora combinaciones de entradas (acotado, con semilla fija) y guarda los estados alcanzados, fotogramas representativos y un informe HTML/JSON. CLI: `rive-mcp verify <file.riv>` (código de salida 0/1 para CI) |
+| `riv_contract` | Genera código tipado a partir de las definiciones de ViewModel y entradas, y detecta cambios incompatibles entre versiones. CLI: `rive-mcp contract <file.riv> [--check baseline.json]`. Ver [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Diagnóstico estático: referencias rotas, recursos incrustados demasiado grandes, estados inalcanzables en la máquina de estados, autotransiciones incondicionales (riesgo de bucle infinito), entradas sin usar, easing descartado en silencio en el último fotograma clave de una pista y **reglas de calidad de movimiento** (movimiento "robótico" todo lineal, objetos que se teletransportan, falta de escalonado, escala asimétrica) |
 | `riv_perf` | Reproduce un archivo en el navegador sin interfaz y muestra los fps, el tiempo de JavaScript por fotograma, las curvas y las llamadas de dibujo, además de las formas que se reconstruyen en cada fotograma. Las cifras son estimaciones para el equipo en uso |
+| `riv_preview` | Reproduce un `.riv` dentro del chat, con recorrido temporal, entradas y valores de ViewModel (clientes compatibles con MCP Apps). Los demás reciben un resumen en texto y una imagen fija |
 | `riv_render_frame` | Renderiza cualquier instante a PNG (imagen en línea y archivo) |
 | `riv_render_gif` | Convierte una animación en un GIF de vista previa |
 | `riv_render_apng` | Exportación a PNG animado: color de 24 bits y transparencia alfa (se reproduce en GitHub) |
@@ -86,13 +89,13 @@ Para combinar plantillas integradas en un solo archivo, pasa `compose` a `riv_qu
 | `riv_lottie_import` | **JSON de Lottie/bodymovin → fragmento de escena de Rive**: da acceso a la gran biblioteca gratuita de LottieFiles, con arte animado profesionalmente y también su coreografía. Incluye transformaciones con fotogramas clave y curvas Bézier exactas (no aproximadas con preajustes), morphing de trazados (fotogramas clave por vértice), capas de forma, nulas y precomp, degradados, trim paths (trazado progresivo) y ventanas de visibilidad. Lo no compatible (capas de texto, máscaras, mattes…) se cuenta y no se descarta en silencio |
 | `riv_decompile` | **.riv → especificación de escena editable**: estudia o remezcla archivos profesionales (trazados Bézier, degradados, solos, trim paths, animaciones con easings con nombre). Los tipos no compatibles se cuentan y no se descartan en silencio |
 | `riv_critique` | **Paquete de revisión en una sola llamada que hace visible el movimiento para un VLM**: una tira de fotogramas (de izquierda a derecha), una superposición de onion skin (estelas de movimiento), un informe de movimiento (vector de desplazamiento neto por objeto animado), métricas objetivas (proporción de Bézier, marcas de paleta, distribución de easings), hallazgos de lint y una lista fija de puntuación de 7 ejes, que incluye la coherencia espacial y direccional (¿cada elemento que se mueve avanza hacia el frente de su propio arte?, ¿la perspectiva es coherente?) |
-| `riv_edit` | Edición sin pérdidas de archivos `.riv` existentes: establece propiedades, sustituye texto con nombre, elimina subárboles y **añade, reemplaza o elimina fotogramas clave** |
+| `riv_edit` | Edición sin pérdidas de archivos `.riv` existentes: establece propiedades, sustituye texto con nombre, elimina subárboles y **añade, reemplaza o elimina fotogramas clave**. Con `scope`, solo se guarda si no cambia ni un píxel fuera de las animaciones, el intervalo o la zona indicados |
 | `riv_optimize` | Reduce un `.riv` sin cambiar su salida visual: elimina interpoladores, eventos y pistas vacías sin referencias que quedan de ediciones anteriores, y reduce los fotogramas clave redundantes en tramos estrictamente lineales (Douglas-Peucker, respetando el easing: los segmentos cubic y hold nunca se tocan). Incluye un informe del plan con `dryRun` (`limit` define cuántas entradas se listan) |
 | `riv_repair` | Corrige los hallazgos de lint que se pueden arreglar con seguridad, uno por uno. Cada candidato se compara píxel a píxel con el original, y un cambio que altere el render se omite indicando el motivo. Cubre entradas sin usar, easing muerto, referencias rotas e interpoladores sin usar. `dryRun` muestra el plan sin escribir nada. Escribe en `out`; sin `out`, se crea `<nombre>.repaired.riv` junto al origen |
 | `riv_export_lottie` | Exporta una animación de un `.riv` a JSON de Lottie. Las características que no se pueden convertir aparecen como `lost`, y las aproximadas como `approximated`. La comparación de píxeles se informa como no verificada |
 | `riv_preflight` | Comprueba qué entornos de ejecución pueden usar un `.riv`. Detecta las funciones que usa el archivo y devuelve `ok` / `warn` / `unsupported` / `unknown` para cada destino (web, iOS, Android, Flutter, Unity, React Native). La tabla de compatibilidad solo cubre combinaciones con una fuente documentada; el resto queda como `unknown`. También intenta cargar el archivo en el runtime WASM oficial incluido |
 | `riv_extract_assets` | Extrae las imágenes y fuentes incrustadas de un `.riv` |
-| `riv_visual_diff` | Diferencia de píxeles entre dos archivos `.riv`, con una imagen de diferencias resaltada |
+| `riv_visual_diff` | Diferencia de píxeles entre dos archivos `.riv`, con una imagen de diferencias resaltada. Con `scope`, falla si cambió algo fuera de la parte indicada |
 | `riv_ab_compare` | Renderiza dos archivos `.riv` en las mismas condiciones y los combina en un único GIF/APNG, lado a lado o apilados, con etiquetas para la revisión humana. Mientras riv_visual_diff mide una diferencia a nivel de píxel, esta herramienta sirve para comparar a simple vista dos cosas distintas que se reproducen una junto a otra |
 | `riv_dump` | Volcado de la estructura binaria de bajo nivel (typeKeys, propiedades y jerarquía) |
 | `riv_slice_image` | Recorta partes de un personaje de un PNG mediante polígonos (para el rigging por recortes) |
@@ -179,6 +182,21 @@ Se detecta automáticamente un navegador basado en Chromium en este orden (no ha
 Requiere Node.js 20 o superior y un navegador basado en Chromium (Chrome, Edge o Chromium). Si no se detecta ninguno, hay que establecer la variable de entorno `RIVE_MCP_CHROME` con la ruta del ejecutable.
 
 Las rutas relativas en los argumentos de las herramientas se resuelven respecto al directorio de trabajo en el que se inició el servidor MCP. Si tienes dudas, usa rutas absolutas.
+
+## Vista previa en el chat y perfiles de herramientas
+
+`riv_preview` abre un reproductor dentro del chat si el cliente admite [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview): reproducir, recorrer el tiempo, cambiar entradas y valores de ViewModel, y tocar el dibujo. `riv_create`, `riv_quick_create` y `riv_critique` muestran sus resultados en el mismo reproductor. Los demás clientes reciben texto y una imagen fija, como antes. El reproductor no carga nada de la red.
+
+Las definiciones de herramientas ocupan contexto del modelo en cada petición. `RIVE_MCP_PROFILE` expone solo las necesarias:
+
+| Perfil | Herramientas | Para |
+|---|---|---|
+| `full` (por defecto) | 41 | Todo |
+| `creator` | 29 | Crear, importar recursos, exportar, el Studio |
+| `ci` | 13 | Comprobaciones y comparaciones; nada que reescriba un `.riv` |
+| `core` | 8 | Crear, editar, renderizar, previsualizar, criticar, lint. Menos de 4.000 tokens de definiciones |
+
+Por ejemplo: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` desactiva el reproductor en el chat y `on` lo fuerza.
 
 ## El Studio: colaboración humano ⇄ IA
 

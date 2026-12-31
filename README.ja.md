@@ -132,6 +132,7 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 | `riv_contract` | ViewModelと状態機械inputの定義から型付き契約を生成（TypeScript/Swift/Kotlin/Dartの型、SwiftUI/Kotlin/React Nativeの組み込みコード）。契約JSONを保存して次版と比較し、破壊的変更を検出。CLI `rive-mcp contract <file.riv> [--check baseline.json]` はCI用に終了コード0/1を返す。[docs/contract.md](./docs/contract.md) |
 | `riv_lint` | 静的診断: 壊れた参照、巨大な埋め込みアセット、到達不能な state、条件無しの自己遷移（無限ループの恐れ）、未使用input、トラック最終キーフレームで無効化されるeasing、**モーション品質ルール**（全区間linearの機械的な動き・瞬間移動・同時出現のstagger不足・片側だけのscale）を検出 |
 | `riv_perf` | ファイルをヘッドレスブラウザで再生し、fps・1 フレームあたりの JavaScript の時間・曲線数・描画回数と、毎フレーム作り直されている図形を報告。数値は手元のマシンでの目安 |
+| `riv_preview` | チャットの中で `.riv` を再生。スクラブ、入力、ViewModel の値の変更ができる（MCP Apps 対応クライアント）。それ以外では要約と静止画を返す |
 | `riv_render_frame` | 任意時刻の1フレームを PNG レンダリング（インライン画像 + ファイル保存） |
 | `riv_render_gif` | アニメーションをプレビュー GIF に変換 |
 | `riv_render_apng` | アニメーションPNG（APNG）書き出し — 24bit色+アルファ透過（GitHub上でも再生される） |
@@ -149,13 +150,13 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 | `riv_critique` | **ワンコールのレビューバンドル**: アニメ全域からサンプリングしたフレーム + 客観メトリクス（ベジェ/プリミティブ比・彩度フラグ・イージング分布・リグ/SM統計）+ lint結果 + 7軸採点チェックリスト。「レンダ→批評→修正」ループ用 |
 | `riv_dump` | .riv バイナリの低レベル構造ダンプ（typeKey / プロパティ / 階層）。フォーマット調査・デバッグ用 |
 | `riv_slice_image` | キャラクターPNGをポリゴン領域でパーツ切り出し（カットアウトリグ用）。各パーツPNG + 消去済みbase + 配置情報を出力 |
-| `riv_edit` | 既存.rivの**無損失編集**: 任意プロパティ変更・名前付きテキスト差し替え・オブジェクト削除（サブツリー+参照自動再マップ）・**キーフレーム追加/置換/削除**。roundtripはvehicles.rivでピクセル完全一致を検証済み |
+| `riv_edit` | 既存.rivの**無損失編集**: 任意プロパティ変更・名前付きテキスト差し替え・オブジェクト削除（サブツリー+参照自動再マップ）・**キーフレーム追加/置換/削除**。roundtripはvehicles.rivでピクセル完全一致を検証済み。`scope` で対象のアニメーション・時間・領域を指定すると、範囲外が1画素でも変わる編集は書き込まずに止める |
 | `riv_optimize` | **見た目を変えずに.rivを軽量化**: 過去の編集で残った未参照interpolator/event/空トラックの除去、全区間linearのトラックに限定した冗長キーフレーム間引き（Douglas-Peucker、easing安全 — cubic/holdの区間には一切触れない）。`dryRun` で書き込み前に削減プランだけ確認可能 |
 | `riv_repair` | **lint の指摘を 1 件ずつ安全に修復**: 候補ごとに元と**ピクセル比較**し、見た目が変わるものは理由を付けてスキップ。対象は未使用 input・無効な easing・壊れた参照・未使用 interpolator。`dryRun` は書き込まず計画だけ返す。`out` 指定先へ書き出し、省略時は元ファイルの隣に `<名前>.repaired.riv` を作る（元ファイルは上書きしない） |
 | `riv_export_lottie` | **.riv アニメーションを Lottie JSON に書き出し**: 変換できない要素は `lost`、近似した要素は `approximated` として報告。画素比較は未確認と返す |
 | `riv_preflight` | **.riv の実行互換性を確認**: 使われている機能を検出し、web / iOS / Android / Flutter / Unity / React Native ごとに `ok` / `warn` / `unsupported` / `unknown` を返す。対応表は出典のある組み合わせだけで、それ以外は `unknown`。同梱の公式 WASM ランタイムで実際に読み込めるかも確かめる |
 | `riv_extract_assets` | .riv 埋め込み画像/フォントの抽出 |
-| `riv_visual_diff` | 2つの .riv のピクセル差分（一致率 + 相違箇所を赤表示した差分画像） |
+| `riv_visual_diff` | 2つの .riv のピクセル差分（一致率 + 相違箇所を赤表示した差分画像）。`scope` を付けると、指定した範囲の外が変わったときに不合格にする |
 | `riv_ab_compare` | 2つの .riv を同条件でレンダリングし、ラベル付き横並び/縦並びの GIF/APNG を1本に合成（レビュー用）。riv_visual_diff がピクセル単位の定量差分なのに対し、こちらは別々のファイルを並べて目視比較するためのツール |
 | `riv_rig_character` | **キャラPNG1枚→完成リグをワンコール生成**: パーツ切り出し+2ボーン頭メッシュ+目パチ+idle/happyアニメ+SM |
 | `riv_diff` | 2つの.rivの構造差分（型数変化・オブジェクト単位のプロパティ差分） |
@@ -235,6 +236,21 @@ Twemojiアートワーク © Twitter/X and contributors（[CC-BY 4.0](https://cr
 （typeKey / propertyKey は rive-runtime 公式リポジトリの型定義 `vendor/rive-defs/defs.json` から解決）。
 フォーマット知見は `docs/riv-format.md` を参照。
 生成ファイルは公式ランタイムでの読み込み・レンダリング・State Machine 駆動まで E2E テストで検証済み。
+
+## チャット内プレビューとツールの絞り込み
+
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) に対応したクライアントでは、`riv_preview` がチャットの中にプレイヤーを開きます。再生、スクラブ、入力や ViewModel の値の変更、絵への直接操作ができます。`riv_create`・`riv_quick_create`・`riv_critique` の結果も同じプレイヤーに出ます。対応していないクライアントには、これまでどおり文章と静止画を返します。ランタイムは同梱なので、プレイヤーは外部から何も読み込みません。クライアントが WebAssembly を止めている場合は、手元で描いたコマを表示します。
+
+ツールの定義は、毎回モデルの文脈を使います。環境変数 `RIVE_MCP_PROFILE` で必要な分だけに絞れます。
+
+| プロファイル | ツール数 | 用途 |
+|---|---|---|
+| `full`（既定） | 41 | すべて |
+| `creator` | 29 | 制作、素材の取り込み、書き出し、Studio |
+| `ci` | 13 | 検査と差分。`.riv` を書き換えるツールは含まない |
+| `core` | 8 | 作成・編集・描画・プレビュー・講評・lint。定義は4,000トークン未満 |
+
+例: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`。`RIVE_MCP_UI=off` でチャット内プレイヤーを出さなくなり、`on` で必ず出します。
 
 ## Studio（Web UI）での人間↔AI協働
 

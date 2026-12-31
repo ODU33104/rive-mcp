@@ -61,7 +61,7 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 
 如需把多个内置模板合并为一个 .riv 文件，请向 `riv_quick_create` 传入 `compose` 并指定 2 到 4 个模板。每一项可以单独设置自定义内容和可选的 `name`，每个模板都会成为同一个 .riv 中的独立画板。`compose` 不能与顶层自定义内容同时使用。在 Studio 图库中，收藏和预设可以导出为 `rive-mcp-gallery-settings.json` 并再次导入；无效的值和重复的键会被拒绝，已有的有效预设会保留，冲突会被报告。在 Animate 模式下选中关键帧后，左右方向键每次移动 1 帧，Shift 加左右方向键每次移动 10 帧。
 
-## 工具（38 个）
+## 工具（41 个）
 
 | 工具 | 功能 |
 |---|---|
@@ -69,8 +69,11 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 | `riv_doctor` | 诊断Node、浏览器、WASM、端口及渲染。 |
 | `riv_list` | 递归查找 `.riv` 文件（大小、格式版本） |
 | `riv_inspect` | 完整元数据：画板、动画（时长 / fps / 循环）、状态机与输入；若文件使用了数据绑定，还会输出数据绑定结构（ViewModel 定义、含解析值的实例、枚举、转换器、绑定连线） |
+| `riv_verify` | 验证状态机：在限定范围内用固定种子探索输入组合，保存到达的状态、代表帧和 HTML/JSON 报告。CLI：`rive-mcp verify <file.riv>`（CI 用退出码 0/1） |
+| `riv_contract` | 根据 ViewModel 和输入定义生成带类型的契约代码，并找出版本之间的不兼容变更。CLI：`rive-mcp contract <file.riv> [--check baseline.json]`。见 [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | 静态诊断：失效引用、过大的内嵌素材、无法到达的状态机状态、无条件自转换（有死循环风险）、未使用的输入、轨道最后一个关键帧上被静默丢弃的缓动，以及**动效质量规则**（全程线性的“机械感”运动、瞬移物体、缺少错峰、单边缩放） |
 | `riv_perf` | 在无头浏览器中播放文件，报告 fps、每帧 JavaScript 耗时、曲线与绘制调用次数，以及每帧都会重建的形状。数值是你的机器上的估算值 |
+| `riv_preview` | 在聊天中播放 `.riv`，可拖动时间轴、修改输入和 ViewModel 的值（支持 MCP Apps 的客户端）。其他客户端收到文字摘要和静态图片 |
 | `riv_render_frame` | 将任意时刻渲染为 PNG（内联图片 + 文件） |
 | `riv_render_gif` | 将动画转换为预览用 GIF |
 | `riv_render_apng` | 导出动画 PNG：24 位色彩 + Alpha 透明（可在 GitHub 上播放） |
@@ -86,13 +89,13 @@ rive-mcp 是一个免费的 MCP（Model Context Protocol，模型上下文协议
 | `riv_lottie_import` | **Lottie/bodymovin JSON 转为 Rive 场景片段**：引入 LottieFiles 庞大的免费专业动画素材库，*既有美术，也有动作编排*：带精确贝塞尔缓动曲线的关键帧变换（不是用预设近似）、路径变形（逐顶点关键帧）、形状/空图层/预合成图层、渐变、修剪路径描边绘制、可见性时间段。不支持的部分（文字图层、遮罩、轨道遮罩 matte 等）会被计数并报告，而不会静默丢弃 |
 | `riv_decompile` | **.riv 转为可编辑的场景规格**：用于研究或改编专业文件（贝塞尔路径、渐变、solo、修剪路径、带命名缓动的动画）；不支持的类型会被计数，不会静默丢弃 |
 | `riv_critique` | **一次调用即可获得的评审包，让视觉语言模型（VLM）看到运动过程**：胶片条（帧由左到右）、洋葱皮叠加（运动拖尾）、运动报告（每个动画对象的净位移向量）、客观指标（贝塞尔比例、调色板标记、缓动分布）+ lint 结果 + 固定的 7 项评分清单，其中包括空间与方向一致性（每个运动对象是否朝向其美术素材的正面移动？透视是否一致？） |
-| `riv_edit` | 无损编辑现有 `.riv` 文件：设置属性、替换命名文本、删除子树，**增加 / 替换 / 删除关键帧** |
+| `riv_edit` | 无损编辑现有 `.riv` 文件：设置属性、替换命名文本、删除子树，**增加 / 替换 / 删除关键帧**。指定 `scope`（动画、时间范围或画面区域）后，只要范围外有一个像素变化，就不会写入 |
 | `riv_optimize` | 在不改变视觉输出的前提下缩小 `.riv`：删除之前编辑留下的未被引用的插值器、事件和空轨道，对严格线性段上的冗余关键帧进行抽稀（Douglas-Peucker 算法，保证缓动安全：三次段与 hold 段绝不改动），并可通过 `dryRun` 输出计划报告（`limit` 设定列出的条目数） |
 | `riv_repair` | 逐项修复可以安全修复的 lint 问题，每次只改一处。每个候选项都会与原文件逐像素比较，若会改变渲染结果则跳过并说明原因。涵盖未使用的输入、失效的缓动、断开的引用和未使用的插值器。`dryRun` 只输出计划，不写入任何内容。写入 `out`；未指定 `out` 时在源文件旁生成 `<名称>.repaired.riv` |
 | `riv_export_lottie` | 将 `.riv` 中的一个动画导出为 Lottie JSON。无法转换的功能列在 `lost` 中，近似处理的功能列在 `approximated` 中。像素比对结果标记为未验证 |
 | `riv_preflight` | 检查 `.riv` 能否在各目标运行时中运行。检测文件使用的功能，并为每个目标（web、iOS、Android、Flutter、Unity、React Native）返回 `ok` / `warn` / `unsupported` / `unknown`。兼容性表只覆盖有明确来源依据的组合，其余结果为 `unknown`。同时尝试用随附的官方 WASM 运行时加载该文件 |
 | `riv_extract_assets` | 从 `.riv` 中提取内嵌的图片和字体 |
-| `riv_visual_diff` | 对两个 `.riv` 文件做像素级比对，并生成高亮差异图 |
+| `riv_visual_diff` | 对两个 `.riv` 文件做像素级比对，并生成高亮差异图。指定 `scope` 后，范围外有变化即判为不通过 |
 | `riv_ab_compare` | 在相同条件下渲染两个 `.riv` 文件，合成为一个带标签的左右并排（或上下堆叠）GIF/APNG，供人工评审。riv_visual_diff 衡量的是像素级差异，而这个工具用于并排对比两段不同的动画，靠肉眼判断 |
 | `riv_dump` | 底层二进制结构导出（typeKeys / properties / hierarchy） |
 | `riv_slice_image` | 按多边形从 PNG 中切出角色部件（用于抠图绑定） |
@@ -179,6 +182,21 @@ claude mcp add --scope user rive -- node /absolute/path/to/rive-mcp/dist/index.j
 需要 Node.js 20 及以上版本，以及基于 Chromium 的浏览器（Chrome、Edge 或 Chromium）。若未检测到，请将 `RIVE_MCP_CHROME` 环境变量设置为可执行文件的路径。
 
 工具参数中的相对路径会相对于 MCP 服务器启动时的工作目录解析。不确定时请使用绝对路径。
+
+## 聊天内预览与工具配置
+
+如果客户端支持 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)，`riv_preview` 会在聊天中打开播放器：播放、拖动时间轴、修改输入和 ViewModel 的值、直接操作画面。`riv_create`、`riv_quick_create` 和 `riv_critique` 的结果也显示在同一个播放器中。不支持的客户端仍然收到文字和静态图片。播放器不会从网络加载任何内容。
+
+工具定义在每次请求中都会占用模型上下文。用 `RIVE_MCP_PROFILE` 可以只公开需要的工具：
+
+| 配置 | 工具数 | 用途 |
+|---|---|---|
+| `full`（默认） | 41 | 全部 |
+| `creator` | 29 | 制作、导入素材、导出、Studio |
+| `ci` | 13 | 检查与对比，不含会改写 `.riv` 的工具 |
+| `core` | 8 | 创建、编辑、渲染、预览、点评、lint，定义少于 4,000 token |
+
+例如：`claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`。`RIVE_MCP_UI=off` 关闭聊天内播放器，`on` 强制开启。
 
 ## Studio：人 ⇄ AI 协作
 

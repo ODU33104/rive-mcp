@@ -61,7 +61,7 @@ Eine eigene Szene wird als Vorlage gespeichert, indem sie zusammen mit `register
 
 Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeben Sie `compose` an `riv_quick_create` mit 2 bis 4 Vorlagen. Jeder Eintrag kann eine eigene Anpassung und einen optionalen `name` haben; jede Vorlage wird als eigenes Artboard in derselben .riv geschrieben. Anpassungen auf oberster Ebene sind zusammen mit `compose` nicht erlaubt. In der Studio-Galerie lassen sich Favoriten und Presets nach `rive-mcp-gallery-settings.json` exportieren und wieder importieren; ungültige Werte und doppelte Schlüssel werden abgelehnt, bestehende gültige Presets bleiben erhalten und Konflikte werden gemeldet. Im Animate-Modus verschieben die Pfeiltasten Links und Rechts ausgewählte Keyframes um 1 Frame, mit Umschalt+Links bzw. Umschalt+Rechts um 10 Frames.
 
-## Tools (38)
+## Tools (41)
 
 | Tool | Funktion |
 |---|---|
@@ -69,8 +69,11 @@ Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeb
 | `riv_doctor` | Prüft Node, Browser, WASM, Ports und Rendering. |
 | `riv_list` | Rekursiv `.riv`-Dateien finden (Größe, Formatversion) |
 | `riv_inspect` | Vollständige Metadaten: Artboards, Animationen (Dauer, FPS, Schleife), State Machines und Inputs sowie, wenn die Datei sie nutzt, die Struktur des Data Binding (ViewModel-Definitionen, Instanzen mit aufgelösten Werten, Enums, Converter, Bind-Verdrahtung) |
+| `riv_verify` | Zustandsautomaten prüfen: Eingabekombinationen durchspielen (begrenzt, mit festem Seed), erreichte Zustände, repräsentative Bilder und einen HTML/JSON-Bericht speichern. CLI: `rive-mcp verify <file.riv>` (Exit-Code 0/1 für CI) |
+| `riv_contract` | Typisierten Vertragscode aus ViewModel- und Eingabedefinitionen erzeugen und inkompatible Änderungen zwischen Versionen finden. CLI: `rive-mcp contract <file.riv> [--check baseline.json]`. Siehe [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Statische Diagnose: defekte Referenzen, übergroße eingebettete Assets, nicht erreichbare States einer State Machine, bedingungslose Self-Transitions (Gefahr einer Endlosschleife), ungenutzte Inputs, Easing, das auf dem letzten Keyframe einer Spur stillschweigend verworfen wird, **Regeln zur Bewegungsqualität** (durchgehend lineare, „roboterhafte“ Bewegung, teleportierende Objekte, fehlendes Stagger, einseitige Skalierung) |
 | `riv_perf` | Spielt eine Datei im Headless-Browser ab und meldet fps, JavaScript-Zeit pro Frame, Kurven und Draw-Calls sowie die Formen, die in jedem Frame neu aufgebaut werden. Die Werte sind Schätzungen für den jeweiligen Rechner |
+| `riv_preview` | Eine `.riv` im Chat abspielen, mit Spulen, Eingaben und ViewModel-Werten (Clients mit MCP-Apps-Unterstützung). Andere Clients erhalten eine Textübersicht und ein Standbild |
 | `riv_render_frame` | Einen beliebigen Zeitpunkt als PNG rendern (Bild inline und als Datei) |
 | `riv_render_gif` | Eine Animation in ein Vorschau-GIF umwandeln |
 | `riv_render_apng` | Export als animiertes PNG: 24-Bit-Farbe mit Alpha-Transparenz (wird auf GitHub abgespielt) |
@@ -86,13 +89,13 @@ Um mehrere integrierte Vorlagen in einer einzigen Datei zu kombinieren, übergeb
 | `riv_lottie_import` | **Lottie/Bodymovin-JSON → Rive-Szenenfragment**: übernimmt die große Bibliothek kostenloser, professionell animierter Assets von LottieFiles, Grafik *und* Choreografie: Transformationen mit Keyframes und exakten Bézier-Easing-Kurven (nicht durch Presets angenähert), Pfad-Morphing (Keyframes pro Vertex), Form-, Null- und Precomp-Layer, Verläufe, Trim-Pfad für den Zeichnen-Effekt, Sichtbarkeitsfenster. Nicht unterstützte Teile (Textlayer, Masken, Mattes …) werden gezählt und nicht stillschweigend verworfen |
 | `riv_decompile` | **.riv → bearbeitbare Szenenspezifikation**: professionelle Dateien studieren oder remixen (Bézier-Pfade, Verläufe, Solos, Trim-Pfade, Animationen mit benannten Easings). Nicht unterstützte Typen werden gezählt und nicht stillschweigend verworfen |
 | `riv_critique` | **Ein Aufruf liefert ein Review-Paket, das Bewegung für ein VLM sichtbar macht**: einen Filmstreifen (Frames von links nach rechts), ein Onion-Skin-Overlay (Bewegungsspuren), einen Bewegungsbericht (Nettoverschiebungsvektor je animiertem Objekt), objektive Kennzahlen (Bézier-Anteil, Paletten-Flags, Verteilung der Easings), Lint-Befunde und eine feste Bewertungscheckliste mit sieben Achsen, einschließlich räumlicher und richtungsbezogener Kohärenz (bewegt sich jedes bewegte Objekt auf die Vorderseite seiner Grafik zu? Ist die Perspektive einheitlich?) |
-| `riv_edit` | Verlustfreies Bearbeiten bestehender `.riv`-Dateien: Eigenschaften setzen, benannte Texte austauschen, Teilbäume löschen, **Keyframes hinzufügen, ersetzen und entfernen** |
+| `riv_edit` | Verlustfreies Bearbeiten bestehender `.riv`-Dateien: Eigenschaften setzen, benannte Texte austauschen, Teilbäume löschen, **Keyframes hinzufügen, ersetzen und entfernen**. Mit `scope` wird nur gespeichert, wenn sich außerhalb der angegebenen Animationen, Zeitspanne oder Fläche kein einziges Pixel ändert |
 | `riv_optimize` | Verkleinert eine `.riv`-Datei, ohne ihre visuelle Ausgabe zu ändern: entfernt nicht referenzierte Interpolatoren, Events und leere Spuren aus früheren Bearbeitungen und dünnt redundante Keyframes auf streng linearen Abschnitten aus (Douglas-Peucker; Easing bleibt erhalten, kubische und Hold-Segmente werden nie angefasst). Ein Bericht mit `dryRun` zeigt den Plan vorab (`limit` legt fest, wie viele Einträge aufgelistet werden) |
 | `riv_repair` | Behebt Lint-Befunde, die sich sicher beheben lassen, jeweils eine Änderung nach der anderen. Jeder Kandidat wird pixelweise mit dem Original verglichen; verändert eine Änderung das Rendering, wird sie mit Begründung übersprungen. Erfasst werden ungenutzte Inputs, tote Easings, defekte Referenzen und ungenutzte Interpolatoren. `dryRun` meldet den Plan, ohne etwas zu schreiben. Schreibt nach `out`; ohne `out` entsteht `<name>.repaired.riv` neben der Quelle |
 | `riv_export_lottie` | Exportiert eine Animation einer `.riv`-Datei als Lottie-JSON. Nicht umwandelbare Merkmale werden als `lost` aufgeführt, angenäherte als `approximated`. Der Pixelvergleich wird als nicht überprüft gemeldet |
 | `riv_preflight` | Prüft, welche Laufzeitumgebungen eine `.riv`-Datei ausführen können. Erkennt die verwendeten Merkmale und liefert pro Ziel (Web, iOS, Android, Flutter, Unity, React Native) `ok` / `warn` / `unsupported` / `unknown`. Die Kompatibilitätstabelle deckt nur Kombinationen mit belegter Quelle ab, alle anderen sind `unknown`. Außerdem wird versucht, die Datei in der mitgelieferten offiziellen WASM-Laufzeit zu laden |
 | `riv_extract_assets` | Eingebettete Bilder und Schriften aus einer `.riv`-Datei extrahieren |
-| `riv_visual_diff` | Pixelvergleich zweier `.riv`-Dateien mit hervorgehobenem Differenzbild |
+| `riv_visual_diff` | Pixelvergleich zweier `.riv`-Dateien mit hervorgehobenem Differenzbild. Mit `scope` schlägt der Vergleich fehl, wenn sich außerhalb des angegebenen Bereichs etwas geändert hat |
 | `riv_ab_compare` | Rendert zwei `.riv`-Dateien unter identischen Bedingungen in eine beschriftete Nebeneinander- (oder Untereinander-)Datei als GIF/APNG für die Prüfung durch Menschen. Während `riv_visual_diff` eine Abweichung auf Pixelebene misst, dient dieses Werkzeug dazu, zwei verschiedene Dinge direkt nebeneinander ablaufen zu sehen |
 | `riv_dump` | Strukturdump der Binärdatei auf niedriger Ebene (typeKeys / Eigenschaften / Hierarchie) |
 | `riv_slice_image` | Zerschneidet Charakterteile per Polygon aus einem PNG (für das Cutout-Rigging) |
@@ -199,6 +202,21 @@ Ein Chromium-basierter Browser wird in dieser Reihenfolge automatisch erkannt (i
 Voraussetzung sind Node.js 20+ und ein Chromium-basierter Browser (Chrome, Edge oder Chromium). Wird keiner erkannt, setzen Sie die Umgebungsvariable `RIVE_MCP_CHROME` auf den Pfad der Programmdatei.
 
 Relative Pfade in Werkzeugargumenten werden gegen das Arbeitsverzeichnis aufgelöst, in dem der MCP-Server gestartet wurde. Im Zweifel verwenden Sie absolute Pfade.
+
+## Vorschau im Chat und Werkzeugprofile
+
+`riv_preview` öffnet einen Player direkt im Chat, wenn der Client [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) unterstützt: abspielen, spulen, Eingaben und ViewModel-Werte ändern, die Grafik anfassen. `riv_create`, `riv_quick_create` und `riv_critique` zeigen ihre Ergebnisse im selben Player. Andere Clients erhalten wie bisher Text und ein Standbild. Der Player lädt nichts aus dem Netz.
+
+Tool-Definitionen belegen bei jeder Anfrage Modellkontext. `RIVE_MCP_PROFILE` beschränkt sie auf das Nötige:
+
+| Profil | Tools | Zweck |
+|---|---|---|
+| `full` (Standard) | 41 | Alles |
+| `creator` | 29 | Gestalten, Assets importieren, exportieren, Studio |
+| `ci` | 13 | Prüfungen und Vergleiche; nichts, was eine `.riv` umschreibt |
+| `core` | 8 | Erstellen, bearbeiten, rendern, Vorschau, Kritik, Lint. Definitionen unter 4.000 Token |
+
+Beispiel: `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` schaltet den Player im Chat ab, `on` erzwingt ihn.
 
 ## Das Studio: Zusammenarbeit von Mensch und KI
 

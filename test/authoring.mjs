@@ -39,6 +39,34 @@ test("smooth の不正入力", () => {
   assert.throws(() => createRiv(base([{ id: "e", type: "ellipse", x: 0, y: 0, smooth: true }])), /only applies to type "polygon"/);
 });
 
+// ---- 黙って通すと壊れた絵になる書き方 ----
+const box = (extra = {}) => ({ id: "b", type: "rect", x: 0, y: 0, width: 10, height: 10, fill: { color: "#fff" }, ...extra });
+const warningsOf = (scene) => createRiv(structuredClone(scene)).warnings;
+test("書けない値はエラーで止める", () => {
+  assert.throws(() => createRiv(base([box({ type: "rectangel" })])), /'b': type 'rectangel' is unknown \(use rect/);
+  assert.throws(() => createRiv(base([box({ type: "constructor" })])), /is unknown/);
+  assert.throws(() => createRiv(base([box({ fill: { color: "#57A5GG" } })])), /Invalid color: #57A5GG/);
+  for (const height of ["tall", "", NaN, Infinity, {}, true]) assert.throws(() => createRiv(base([box({ height })])), /shapes\[0\]\.height \('b'\) must be a number/, String(height));
+  assert.throws(() => createRiv(base([box()], { animations: [{ name: "a", duration: 10, tracks: [{ target: "b", property: "x", keyframes: [{ frame: 0, value: "left" }] }] }] })), /must be a number/);
+  assert.equal(sha(base([box({ height: "10" })])), sha(base([box()])), "数字の文字列は今までどおり");
+});
+test("疑わしい書き方は警告する", () => {
+  const animations = [{ name: "a", duration: 10, tracks: [{ target: "b", property: "x", keyframes: [{ frame: 0, value: 0 }, { frame: 90, value: 5 }] }] }];
+  const stateMachine = { name: "SM", states: [{ name: "one", animation: "a" }, { name: "two", animation: "a" }, { name: "three", animation: "a" }], transitions: [{ from: "entry", to: "one" }, { from: "two", to: "three" }] };
+  const w = warningsOf(base([box(), box(), box({ id: "empty", fill: undefined })], { animations, stateMachine }));
+  assert.equal(w.length, 5, w.join("\n"));
+  assert.match(w[0], /id 'b' is used more than once/);
+  assert.match(w[1], /'empty' has no fill and no stroke/);
+  assert.match(w[2], /b\.x has a keyframe at frame 90, after the end \(duration 10\)/);
+  assert.match(w[3], /'two' can never be reached/);
+  assert.match(w[4], /'three' can never be reached/);
+});
+test("意図した書き方には警告しない", () => {
+  const stateMachine = { name: "SM", inputs: [{ name: "go", type: "trigger" }], states: [{ name: "one", animation: "a" }, { name: "two", animation: "a" }], transitions: [{ from: "entry", to: "one" }, { from: "any", to: "two", condition: { input: "go" } }], listeners: [{ target: "hit", type: "click", actions: [{ input: "go" }] }] };
+  assert.deepEqual(warningsOf(base([box({ id: "clip", fill: undefined }), box({ clipBy: "clip" }), box({ id: "hit", fill: undefined })], { animations: [{ name: "a", duration: 10, tracks: [] }], stateMachine })), []);
+  for (const id of templateIds) assert.deepEqual(createRiv(buildTemplate(id).scene).warnings, [], id);
+});
+
 // ---- stroke.gradient / 警告 / 線のトラック / 頂点種 ----
 const line = (stroke) => base([poly({ fill: undefined, closed: false, points: [{ x: -50, y: 0 }, { x: 50, y: 0 }], stroke })]);
 const grad = { type: "linear", start: { x: -50, y: 0 }, end: { x: 50, y: 0 }, stops: [{ color: "#ff0000" }, { color: "#0000ff" }] };

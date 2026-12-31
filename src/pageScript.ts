@@ -1971,6 +1971,117 @@ window.riveApi = {
     );
   },
 
+  // 編集の前後を同じ場面・同じ時刻で描き、範囲外が変わっていないかを数える（riv_edit の scope 用）
+  async scopeCompare(b64, opts) {
+    const MAX_SIDE = 1024;
+    return withFile(b64, (fileA) => withFile(opts.b64B, (fileB) => opts.jobs.map((job) => {
+      const probe = getArtboard(fileA, job.artboard);
+      const bounds = probe.bounds;
+      probe.delete();
+      const abW = bounds.maxX - bounds.minX, abH = bounds.maxY - bounds.minY;
+      const scale = Math.min(1, MAX_SIDE / Math.max(abW, abH));
+      const size = {
+        artboard: job.artboard, animation: job.animation, stateMachine: job.stateMachine,
+        width: Math.max(1, Math.round(abW * scale)), height: Math.max(1, Math.round(abH * scale)),
+      };
+      const a = makeScene(fileA, size), b = makeScene(fileB, size);
+      const w = a.width, h = a.height;
+      const boundsB = b.ab.bounds;
+      // 枠の大きさが変わると画面全体がずれるので、画素を比べるまでもなく変化として扱う
+      const resized = boundsB.maxX - boundsB.minX !== abW || boundsB.maxY - boundsB.minY !== abH;
+      const pixels = (scene) => scene.canvas.getContext("2d").getImageData(0, 0, w, h);
+      const r = opts.region;
+      // 縁のにじみ1画素ぶんは範囲内とみなす
+      const box = r ? [
+        Math.floor(r[0] * scale) - 1, Math.floor(r[1] * scale) - 1,
+        Math.ceil((r[0] + r[2]) * scale) + 1, Math.ceil((r[1] + r[3]) * scale) + 1,
+      ] : null;
+      const inBox = (p) => {
+        const x = p % w, y = (p / w) | 0;
+        return x >= box[0] && x < box[2] && y >= box[1] && y < box[3];
+      };
+      const out = { outsideFrames: 0, outsideChanged: 0, insideFrames: 0, insideChanged: 0, worst: null };
+      let worstPair = null, time = 0;
+      const compare = (inside) => {
+        a.draw();
+        b.draw();
+        const ia = pixels(a), ib = pixels(b);
+        const da = new Uint32Array(ia.data.buffer), db = new Uint32Array(ib.data.buffer);
+        let outside = 0, within = 0;
+        for (let p = 0; p < da.length; p++) {
+          if (da[p] === db[p] && !resized) continue;
+          if (inside && (!box || inBox(p))) within++;
+          else outside++;
+        }
+        // 領域を指定したコマは、内側と外側の両方として数える
+        if (inside) { out.insideFrames++; if (within) out.insideChanged++; }
+        if (!inside || box) { out.outsideFrames++; if (outside) out.outsideChanged++; }
+        if (outside && (!out.worst || outside > out.worst.pixels)) {
+          out.worst = { time, pixels: outside, image: null };
+          worstPair = [ia, ib, inside];
+        }
+      };
+      try {
+        const allowed = (name) => job.allowed === "all" || job.allowed.includes(name);
+        if (job.stateMachine) {
+          let entered = job.allowed === "all";
+          const move = (dt) => {
+            for (const s of [...a.step(dt), ...b.step(dt)]) if (allowed(s)) entered = true;
+          };
+          // 1/60秒ずつ進め、6回に1回比べる
+          const run = (sec) => {
+            for (let i = 0; i < Math.round(sec * 60); i++) {
+              move(1 / 60);
+              time += 1 / 60;
+              if (i % 6 === 5) compare(entered);
+            }
+          };
+          move(0);
+          compare(entered);
+          for (const input of job.inputs) {
+            applyInput(a.sm, input.name, input.value);
+            applyInput(b.sm, input.name, input.value);
+            run(0.3);
+          }
+          run(1);
+        } else {
+          for (const t of job.times) {
+            a.step(t - time);
+            b.step(t - time);
+            time = t;
+            const range = job.allowedTime;
+            compare(job.allowed === "all" && (!range || (t >= range[0] - 1e-6 && t <= range[1] + 1e-6)));
+          }
+        }
+        if (worstPair) {
+          const [ia, ib, inside] = worstPair;
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          const img = ctx.createImageData(w, h);
+          const da = new Uint32Array(ia.data.buffer), db = new Uint32Array(ib.data.buffer);
+          for (let p = 0; p < da.length; p++) {
+            const o = p * 4;
+            const alpha = ia.data[o + 3] / 255;
+            const lum = 255 - (255 - (ia.data[o] + ia.data[o + 1] + ia.data[o + 2]) / 3) * alpha * 0.4;
+            const hit = (da[p] !== db[p] || resized) && !(inside && (!box || inBox(p)));
+            img.data[o] = hit ? 230 : lum;
+            img.data[o + 1] = hit ? 30 : lum;
+            img.data[o + 2] = hit ? 30 : lum;
+            img.data[o + 3] = 255;
+          }
+          ctx.putImageData(img, 0, 0);
+          out.worst.image = canvas.toDataURL("image/png").split(",")[1];
+        }
+        return out;
+      } finally {
+        a.cleanup();
+        b.cleanup();
+      }
+    })));
+  },
+
   // backend-neutral Scenario のうち、raw .riv の official runtime が
   // 直接・明示的に扱える最小 surface を実行する。
   // 現在は pointer + advance と、既定 ViewModel の scalar snapshot のみ。

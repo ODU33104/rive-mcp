@@ -8,6 +8,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Added
 
+- **`riv_preview`: a player inside the chat.** Clients that support MCP Apps
+  show the `.riv` with play, scrub, inputs, ViewModel values and pointer
+  input. Going back in time replays what you did, so the same moment always
+  shows the same picture. `riv_create`, `riv_quick_create` and `riv_critique`
+  open the same player; for `riv_critique`, clicking a filmstrip frame jumps
+  to that moment. Other clients get text and a still image. The runtime is
+  bundled and nothing is loaded from the network. Where WebAssembly is
+  blocked, frames rendered on your machine are shown instead.
+- **`RIVE_MCP_PROFILE=core|creator|ci|full`** limits which tools are exposed.
+  `core` has 8 tools and takes under 4,000 tokens. The default is still
+  `full`.
+- `RIVE_MCP_UI=on|off` forces the in-chat player on or off.
+- Structured output (`structuredContent` with an `outputSchema`) for
+  `riv_inspect`, `riv_dump`, `riv_preflight`, `riv_perf`, `riv_lint`,
+  `riv_verify`, `riv_contract`, `riv_diff` and `riv_doctor`. The text output is
+  unchanged.
+- **`scope` on `riv_edit`: change one thing and nothing else.** Name the
+  animations, the time range or the area of the artboard you mean to change.
+  The file before and after the edit is rendered and compared pixel by pixel.
+  If anything outside the scope moved, nothing is written, and you get a list
+  of where it changed with a diff image. `riv_visual_diff` takes the same
+  `scope`, so files changed by other means can be checked too. Cases that were
+  not compared, such as pointer input, are listed in the result.
+- The translated READMEs list `riv_verify` and `riv_contract`.
 - Seven characters: `shiba-buddy`, `chick-buddy`, `otter-buddy`,
   `koala-buddy`, `seal-buddy`, `redpanda-buddy` and `sheep-buddy`. That makes
   70 templates.
@@ -27,6 +51,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow
 
 ### Fixed
 
+- **`riv_create` accepted some broken scenes without a word.** An unknown
+  shape type was drawn as a triangle, and an invalid colour or a non-numeric
+  size was written into the file. These are errors now, with the path of the
+  value. Repeated ids, states that can never be reached, keyframes after the
+  end of the animation, and shapes with no fill and no stroke give a warning.
+- `riv_edit` with `op: "setKeyframes"`:
+  - `mode: "add"` appended keyframes after the last one. A keyframe in the
+    middle of a track had no effect, or broke the motion around it. Keyframes
+    now go in frame order, and adding to an existing frame replaces it.
+  - Editing a track a second time after adding an eased keyframe could leave
+    the old keyframes in place.
+  - In files where one object has several animated properties, as the Rive
+    editor writes them, only the first was found and a duplicate track was
+    added for the others.
+  - In artboards that contain data binds, the wrong object could be targeted.
 - Studio gallery: choosing "Create editable project" (or downloading again) right after a download no longer fails with HTTP 429. The request now waits for the previous validation to finish.
 - Studio gallery: the result of importing settings no longer disappears when a preview finishes loading a moment later.
 

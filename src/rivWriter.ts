@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { loadDefs, fieldTypeOf, encodeVaruintList, isSignedInt, zigzagEncode, type Defs } from "./rivBinary.js";
 import { expandScene } from "./sceneExpand.js";
+import { checkScene } from "./sceneCheck.js";
 import { unknownKeyWarnings } from "./sceneKeys.js";
 import { subsetTtf } from "./fontSubset.js";
 
@@ -125,6 +126,7 @@ export function writeRiv(objects: WriterObject[], opts?: { major?: number; minor
       w.varuint(p.key);
       switch (fieldTypeOf(p.type)) {
         case "double":
+          if (!Number.isFinite(Number(value))) throw new Error(`${obj.type}.${propName} must be a number, got ${String(value)}`);
           w.float32(value as number);
           break;
         case "string":
@@ -614,7 +616,7 @@ export function parseColor(c: string): number {
   let s = c.replace(/^#/, "");
   if (s.length === 3) s = s.split("").map((ch) => ch + ch).join("");
   if (s.length === 6) s = "ff" + s;
-  if (s.length !== 8) throw new Error(`Invalid color: ${c} (use #RGB/#RRGGBB/#AARRGGBB)`);
+  if (!/^[0-9a-f]{8}$/i.test(s)) throw new Error(`Invalid color: ${c} (use #RGB/#RRGGBB/#AARRGGBB)`);
   return Number.parseInt(s, 16) >>> 0;
 }
 
@@ -664,6 +666,7 @@ function customEasingKey(c: [number, number, number, number]): string {
   return `custom:${c.join(",")}`;
 }
 
+const PARAMETRIC_PATHS = { rect: "Rectangle", ellipse: "Ellipse", triangle: "Triangle" } as const;
 const LOOP_VALUES = { oneShot: 0, loop: 1, pingPong: 2 } as const;
 
 // rive-runtime include/rive/animation/transition_condition_op.hpp
@@ -1516,7 +1519,8 @@ export function buildScene(spec: SceneSpec): { objects: WriterObject[]; warnings
           }
         });
       } else {
-        const typeName = s.type === "rect" ? "Rectangle" : s.type === "ellipse" ? "Ellipse" : "Triangle";
+        if (!Object.hasOwn(PARAMETRIC_PATHS, s.type)) throw new Error(`shape '${s.id}': type '${s.type}' is unknown (use rect, ellipse, triangle, polygon)`);
+        const typeName = PARAMETRIC_PATHS[s.type as keyof typeof PARAMETRIC_PATHS];
         const props: Record<string, unknown> = {
           parentId: shape,
           width: s.width ?? 100,
@@ -2249,7 +2253,8 @@ export function createRiv(spec: SceneSpec): { bytes: Uint8Array; warnings: strin
   // 便利な書き方（presets/bake/particles/smooth など）を先に展開
   const unknown = unknownKeyWarnings(spec); // 展開で書き換わる前の、利用者が書いたままのキーを調べる
   expandScene(spec);
+  const suspicious = checkScene(spec);
   const { objects, warnings } = buildScene(spec);
-  warnings.push(...unknown);
+  warnings.push(...suspicious, ...unknown);
   return { bytes: writeRiv(objects), warnings };
 }

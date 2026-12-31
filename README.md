@@ -74,7 +74,7 @@ To keep your own scene as a template, pass it to `riv_quick_create` with `scene`
 
 To combine built-in templates into one file, pass `compose` to `riv_quick_create` with 2 to 4 templates. Each entry takes its own customization and an optional `name`, and each one is written as a separate artboard of the same .riv. Top-level customization cannot be combined with `compose`. In the Studio gallery, favorites and presets can be exported to `rive-mcp-gallery-settings.json` and imported again; invalid values and duplicate keys are rejected, existing valid presets are kept, and conflicts are reported. In Animate mode, with keyframes selected, Left and Right move them by 1 frame, and Shift+Left and Shift+Right move them by 10 frames.
 
-## Tools (39)
+## Tools (41)
 
 | Tool | What it does |
 |---|---|
@@ -86,6 +86,7 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_contract` | Generate typed contract code (TypeScript/Swift/Kotlin/Dart types, SwiftUI/Kotlin/React Native snippets) from ViewModel and state-machine input definitions; write the contract JSON and diff future versions against it to catch breaking changes. CLI: `rive-mcp contract <file.riv> [--check baseline.json]` (exit 0/1 for CI). See [docs/contract.md](./docs/contract.md) |
 | `riv_lint` | Static diagnostic: broken references, oversized embedded assets, unreachable state-machine states, unconditional self-transitions (infinite-loop risk), unused inputs, easing silently discarded on a track's last keyframe, **motion-quality rules** (all-linear "robotic" movement, teleporting objects, missing stagger, one-sided scale) |
 | `riv_perf` | Play a file in the headless browser and report fps, JavaScript time per frame, curves and draw calls, plus the shapes that are rebuilt on every frame. The numbers are estimates for your machine |
+| `riv_preview` | Play a `.riv` inside the chat, with scrubbing, inputs and ViewModel values (clients with MCP Apps support). Other clients get a text summary and a still image |
 | `riv_render_frame` | Render any moment to PNG (inline image + file) |
 | `riv_render_gif` | Turn an animation into a preview GIF |
 | `riv_render_apng` | Animated PNG export — 24-bit color + alpha transparency (plays on GitHub) |
@@ -101,13 +102,13 @@ To combine built-in templates into one file, pass `compose` to `riv_quick_create
 | `riv_lottie_import` | **Lottie/bodymovin JSON → Rive scene fragment** — pulls in LottieFiles' huge library of free professionally-animated assets art *and* choreography: keyframed transforms with exact bezier easing curves (not preset-approximated), path morphing (per-vertex keyframes), shape/null/precomp layers, gradients, trim-path draw-on, visibility windows. Unsupported bits (text layers, masks, mattes, …) are counted, not silently dropped |
 | `riv_decompile` | **.riv → editable scene spec**: study or remix professional files (bezier paths, gradients, solos, trim paths, animations with named easings); unsupported types are counted, not silently dropped |
 | `riv_critique` | **One-call review bundle that makes motion visible to a VLM**: a filmstrip (frames left→right), an onion-skin overlay (motion trails), a motion report (net displacement vector per animated object), objective metrics (bezier ratio, palette flags, easing distribution) + lint findings + a fixed 7-axis scoring checklist incl. spatial/directional coherence (does each mover travel toward its artwork's front? is the perspective consistent?) |
-| `riv_edit` | Lossless editing of existing `.riv` files: set properties, swap named text, delete subtrees, **add/replace/remove keyframes** |
+| `riv_edit` | Lossless editing of existing `.riv` files: set properties, swap named text, delete subtrees, **add/replace/remove keyframes**. With `scope`, the edit is only written if nothing outside the animations, time range or area you name changes by a single pixel |
 | `riv_optimize` | Shrink a `.riv` without changing its visual output: remove unreferenced interpolators/events/empty tracks left over from prior edits, thin redundant keyframes on strictly-linear runs (Douglas-Peucker, easing-safe — cubic/hold segments are never touched), with a `dryRun` report of the plan (`limit` sets how many entries it lists) |
 | `riv_repair` | Repair lint findings that can be fixed safely, one change at a time. Each candidate is compared pixel by pixel with the original, and a change that alters the rendering is skipped with the reason. Covers unused inputs, dead easing, broken references and unused interpolators. `dryRun` reports the plan without writing anything. Writes to `out`; without `out`, `<name>.repaired.riv` is created next to the source |
 | `riv_export_lottie` | Export one animation of a `.riv` to Lottie JSON. Features that cannot be converted are listed as `lost`, approximated ones as `approximated`. Pixel comparison is reported as unverified |
 | `riv_preflight` | Check which runtimes can run a `.riv`. Detects the features the file uses and returns `ok` / `warn` / `unsupported` / `unknown` for each target (web, iOS, Android, Flutter, Unity, React Native). The compatibility table covers only combinations with a documented source; everything else is `unknown`. Also tries loading the file in the bundled official WASM runtime |
 | `riv_extract_assets` | Extract embedded images/fonts from a `.riv` |
-| `riv_visual_diff` | Pixel diff of two `.riv` files with a highlighted diff image |
+| `riv_visual_diff` | Pixel diff of two `.riv` files with a highlighted diff image. With `scope`, fails if anything outside the part you name changed |
 | `riv_ab_compare` | Render two `.riv` files under identical conditions into one labeled side-by-side (or stacked) GIF/APNG for human review — where riv_visual_diff measures a pixel-level delta, this one is for eyeballing two different things playing next to each other |
 | `riv_dump` | Low-level binary structure dump (typeKeys / properties / hierarchy) |
 | `riv_slice_image` | Cut character parts out of a PNG by polygon (for cutout rigging) |
@@ -213,6 +214,21 @@ A Chromium-based browser is auto-detected in this order (nothing to install if C
 Requires Node.js 20+ and a Chromium-based browser (Chrome, Edge or Chromium). If none is detected, set the `RIVE_MCP_CHROME` env var to the executable's path.
 
 Relative paths in tool arguments resolve against the working directory the MCP server was started in. Use absolute paths when in doubt.
+
+## Preview in chat and tool profiles
+
+`riv_preview` opens a player inside the chat when your client supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview): play, scrub, change inputs and ViewModel values, and touch the artwork. `riv_create`, `riv_quick_create` and `riv_critique` show the same player with their results. Clients without that support get text and a still image, as before. The runtime is bundled, so the player loads nothing from the network. If the client blocks WebAssembly, frames rendered on your machine are shown instead.
+
+Tool definitions take up model context on every request. Set `RIVE_MCP_PROFILE` to expose only what you need:
+
+| Profile | Tools | For |
+|---|---|---|
+| `full` (default) | 41 | Everything |
+| `creator` | 29 | Building artwork, importing assets, exporting, the Studio |
+| `ci` | 13 | Checks and diffs; nothing that rewrites a `.riv` |
+| `core` | 8 | Create, edit, render, preview, critique, lint. Under 4,000 tokens of definitions |
+
+For example `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` turns the in-chat player off, `on` forces it.
 
 ## The Studio: human ⇄ AI collaboration
 
