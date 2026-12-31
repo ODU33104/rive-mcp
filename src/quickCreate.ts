@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import { safePath } from "./pathGuard.js";
 import { z } from "zod";
@@ -18,13 +16,13 @@ import { CUSTOM_ID_RE, CUSTOM_ID_MAX, assertPortableScene, assertRegistrable, lo
 export { assertSceneLimits };
 
 export const quickCreateSchema=customizationSchema.extend({
-  template:z.union([z.enum(templateIds),z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX)]).optional().describe("Built-in template ID, or a registered custom template ID (my-*); mutually exclusive with scene"),
-  scene:z.object({}).passthrough().optional().describe("Local SceneSpec as accepted by riv_create; mutually exclusive with template"),
-  compose:z.array(customizationSchema.extend({template:z.enum(templateIds),name:z.string().min(1).max(64).optional()}).strict()).min(2).max(4).optional().describe("2-4 built-in templates, each with its own customization, written as separate artboards of one .riv; mutually exclusive with template and scene"),
-  register:z.object({id:z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX),label:z.string().min(1).max(80).optional(),overwrite:z.boolean().default(false)}).strict().optional().describe("Only with scene: after validation succeeds, save the scene as a custom template with this my-* id (no text, fonts, images, audio or file imports)"),
+  template:z.union([z.enum(templateIds),z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX)]).optional().describe("Template ID or custom my-* ID (not with scene)"),
+  scene:z.object({}).passthrough().optional().describe("Scene spec as in riv_create (not with template)"),
+  compose:z.array(customizationSchema.extend({template:z.enum(templateIds),name:z.string().min(1).max(64).optional()}).strict()).min(2).max(4).optional().describe("2-4 templates as separate artboards (not with template/scene)"),
+  register:z.object({id:z.string().regex(CUSTOM_ID_RE).max(CUSTOM_ID_MAX),label:z.string().min(1).max(80).optional(),overwrite:z.boolean().default(false)}).strict().optional().describe("With scene: save as custom my-* template after validation"),
   outPath:z.string().min(1).optional(),
-  batch:z.array(z.enum(templateIds)).min(1).max(16).optional().describe("Build several built-in templates in one call, one file each (into outDir), sharing the customization options. Returns a single contact sheet (one mid-animation frame per template, in list order); mutually exclusive with template, scene and compose"),
-  outDir:z.string().min(1).optional().describe("Only with batch: folder for the generated <template> files (required unless previewOnly)"),
+  batch:z.array(z.enum(templateIds)).min(1).max(16).optional().describe("Build several templates into outDir; returns contact sheet"),
+  outDir:z.string().min(1).optional().describe("With batch: output folder"),
   overwrite:z.boolean().default(false),
   previewOnly:z.boolean().default(false),
   quality:z.enum(["standard","strict"]).default("standard"),

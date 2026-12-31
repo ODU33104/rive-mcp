@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // ツール引数で渡されたファイルパスを「許可したルート」の中に閉じ込める（CWE-22 対策）。
 // - 相対パスは作業ディレクトリ（または指定 base）基準で解決する
 // - realpath で正規化するので「..」やシンボリックリンクでルート外へは出られない

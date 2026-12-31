@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // Textos da interface do Studio em português (Brasil). A fonte das chaves é ja.ts; os demais idiomas mantêm o mesmo conjunto de chaves. Verificação: node scripts/check-studio-i18n.mjs
 export const dict: Record<string, string> = {
   guideTitle: 'Primeira vez aqui? 3 passos',

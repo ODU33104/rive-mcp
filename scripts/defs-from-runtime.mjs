@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // 公式ランタイムの生成ヘッダー(MIT)から、定義に無い型と項目を vendor/rive-defs/raw に足す。
 // 既存の定義は消さない・書き換えない。使い方: node scripts/defs-from-runtime.mjs <commit sha> [--write] [--schema=<json>]
 // --schema は公式 CLI の `schema <型> --json` をまとめた配列。ヘッダーに読み取り処理が無い

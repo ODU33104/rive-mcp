@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import { existsSync, accessSync, constants, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -11,8 +9,9 @@ import { RiveHost } from "./riveHost.js";
 import { PAGE_SCRIPT } from "./pageScript.js";
 import { templateIds, buildTemplate } from "./templates.js";
 import { createRiv } from "./rivWriter.js";
+import { detectBrowser, installChromium } from "./browserSetup.js";
 
-export interface DoctorOptions { mode?:"basic"|"full"; checkStudio?:boolean; checkRender?:boolean; checkNetwork?:boolean; studioPort?:number; }
+export interface DoctorOptions { mode?:"basic"|"full"; checkStudio?:boolean; checkRender?:boolean; checkNetwork?:boolean; studioPort?:number; fix?:boolean; }
 type Check={id:string;status:"passed"|"warning"|"failed"|"skipped";message:string;fix?:string};
 const root=join(dirname(fileURLToPath(import.meta.url)),"..");
 export async function doctor(opts:DoctorOptions={}){
@@ -24,9 +23,14 @@ export async function doctor(opts:DoctorOptions={}){
   const paths=["assets/canvas_advanced.mjs","assets/rive.wasm","vendor/rive-defs/defs.json","samples/vehicles.riv"];
   for(const path of paths) add(path,existsSync(join(root,path))?"passed":"failed",existsSync(join(root,path))?"Present":"Missing","Reinstall rive-mcp-server or rebuild from source.");
   try{accessSync(process.cwd(),constants.W_OK);add("workdir","passed","Working directory is writable");}catch{add("workdir","failed","Working directory is not writable","Choose a writable working directory.");}
-  const configured=process.env.RIVE_MCP_CHROME;
-  if(configured) add("chrome-config",existsSync(configured)?"passed":"warning",existsSync(configured)?"Configured executable exists":"Configured executable not found","Correct or unset RIVE_MCP_CHROME.");
-  else add("chrome-config","skipped","No explicit browser path; automatic detection is used");
+  let browser=detectBrowser();
+  if(!browser.found&&opts.fix){
+    const installed=await installChromium();
+    add("browser-install",installed.ok?"passed":"failed",installed.message);
+    browser=detectBrowser();
+  }
+  if(browser.found) add("browser","passed","Browser found ("+browser.source+"): "+browser.executablePath);
+  else add("browser","failed","No Chromium-based browser found",browser.nextStep);
   if(opts.checkStudio!==false){
     const port=opts.studioPort??8787;
     if(!Number.isInteger(port)||port<1||port>65535) throw new Error("Invalid Studio port");
@@ -45,7 +49,7 @@ export async function doctor(opts:DoctorOptions={}){
       const result=await host.renderFrames(sample,{width:128,frameCount:1,format:"png"});
       if(!info.artboardCount||!result.frames[0]) throw new Error("Empty render");
       add("runtime","passed","Bundled runtime and sample rendering succeeded");
-    }catch{add("runtime","failed","Browser, runtime initialization or sample render failed","Install Chrome/Edge or run npx playwright-core install chromium; check bundled assets.");}
+    }catch{add("runtime","failed","Browser, runtime initialization or sample render failed","Run: npx -y rive-mcp-server doctor --fix");}
     finally{await host.close();}
   }else add("runtime","skipped","Use full mode with rendering enabled");
   add("mcp-registration","skipped","Client registration cannot be inferred from the server");

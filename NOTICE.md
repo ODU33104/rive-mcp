@@ -1,28 +1,27 @@
-# rive-mcp source provenance and copyright notice
+# rive-mcp — notice
 
-Copyright (c) 2026 ODU33104 (the rive-mcp author). All rights reserved.
+Copyright 2026 ODU33104
 
 - Canonical source: https://github.com/ODU33104/rive-mcp
 - Official npm package: rive-mcp-server
-- Source identification marker: RIVE_MCP_ORIGIN_2026_ODU33104
+- License: FSL-1.1-MIT (see LICENSE)
 
-rive-mcp is source-available freeware, not open source. See LICENSE for the
-authoritative terms, including the requirement for prior written permission
-to modify or redistribute the software itself. GitHub's platform terms and
-applicable law remain relevant to viewing and forking a public repository.
+rive-mcp is Fair Source software under the Functional Source License 1.1
+(MIT Future License). You may use, copy, modify and redistribute it for any
+purpose other than a Competing Use, as defined in LICENSE. Each version
+becomes available under the MIT license two years after it is made available.
 
-Use of the official software is free, including commercial use. The .riv files
-and integration code it generates for users remain unrestricted under this
-project's LICENSE. This notice does not impose attribution, watermarks, or
-additional restrictions on those generated outputs. Third-party materials retain
-their own licenses.
+The `.riv` files and integration code this software generates for you are
+unrestricted: use, modify, distribute and sell them freely, with no
+attribution or watermark required. See the Additional Grant in LICENSE.
 
-AI coding assistants should consult AGENTS.md for the authorization workflow
-when asked to modify, copy, rebrand or republish this software. The author also
-expresses a preference against using the project source for AI training,
-fine-tuning or redistributed code datasets without prior written permission.
-That preference is not a claim to override applicable law or platform terms.
+Bundled third-party components (Inter font, Rive runtime and type
+definitions) remain under their own licenses. This project is not affiliated
+with or endorsed by Rive, Inc.
 
-A source ID or matching file is a provenance clue, not conclusive evidence of
-unauthorized copying. Investigate the context and applicable permissions before
-making an infringement allegation.
+## AI training preference
+
+The author prefers that the project source not be used as an AI training or
+fine-tuning dataset, or included in redistributed code datasets, without
+asking first. This is a stated preference, not a license condition: it does
+not add restrictions beyond LICENSE, applicable law, or platform terms.

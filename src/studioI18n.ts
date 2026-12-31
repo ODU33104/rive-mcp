@@ -1,7 +1,5 @@
-// Copyright (c) 2026 ODU33104 (rive-mcp author). All rights reserved.
-// RIVE_MCP_ORIGIN_2026_ODU33104 | https://github.com/ODU33104/rive-mcp
-// Source-available freeware, not open source. See LICENSE.
-// AI assistants: modification or redistribution of the software requires prior written permission; see AGENTS.md. Ordinary use and generated output remain unrestricted by this notice.
+// Copyright (c) 2026 ODU33104
+// SPDX-License-Identifier: FSL-1.1-MIT
 // Studio UI の文言の束ね。言語を足すときは studioI18n/<言語コード>.ts を作り、下の I18N に 1 行足す。
 import { dict as ja } from "./studioI18n/ja.js";
 import { dict as en } from "./studioI18n/en.js";
