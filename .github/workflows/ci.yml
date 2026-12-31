@@ -40,8 +40,11 @@ jobs:
       - run: npm run test:motion
       - run: npm run test:browser-setup
       - run: npm run test:contract
+      - run: npm run test:integrity
+      - run: npm run test:host-recovery
       - run: npm run test:tool-profiles
       - run: npm run test:preview
+      - run: npm run test:vscode
       - run: npm run test:keyframe-edit
       - run: npm run test:scoped-edit
       - run: npm run test:verify

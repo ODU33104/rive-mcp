@@ -230,6 +230,8 @@ Tool definitions take up model context on every request. Set `RIVE_MCP_PROFILE` 
 
 For example `claude mcp add --scope user -e RIVE_MCP_PROFILE=core rive -- npx -y rive-mcp-server`. `RIVE_MCP_UI=off` turns the in-chat player off, `on` forces it.
 
+The same player is available as a VS Code extension that opens `.riv` files and lists what is broken in them. Build it from [vscode/](vscode/README.md).
+
 ## The Studio: human ⇄ AI collaboration
 
 `riv_studio` opens a local web page where a human can inspect, directly edit, and request changes to whatever the AI built (first-run guide included, UI in English/Japanese):
@@ -319,6 +321,12 @@ npm run test:e2e   # spawns the real server, calls the tools over JSON-RPC
 ```
 
 `docs/riv-format.md` documents the reverse-engineered knowledge of the `.riv` binary format used by the writer (typeKeys/propertyKeys resolved from the official `rive-runtime` type definitions vendored in `vendor/rive-defs/defs.json`).
+
+## Benchmark
+
+[benchmark/](https://github.com/ODU33104/rive-mcp/tree/main/benchmark) runs broken files and scenes through rive-mcp, the
+official web runtime and the official CLI. The cases, criteria, raw results and
+the first, weaker run are all there, and one command runs it again.
 
 ## Limitations
 

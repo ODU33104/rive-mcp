@@ -1,0 +1,23 @@
+{
+  "name": "rive-mcp-preview",
+  "displayName": "Rive .riv preview and checks",
+  "description": "Open a .riv file in the editor: play it, change its inputs, and see what is broken in it. Works offline, no Rive account.",
+  "version": "0.1.0",
+  "publisher": "ODU33104",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "main": "./extension.js",
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Visualization", "Linters"],
+  "keywords": ["rive", "riv", "animation", "state machine", "preview"],
+  "repository": { "type": "git", "url": "https://github.com/ODU33104/rive-mcp.git", "directory": "vscode" },
+  "homepage": "https://github.com/ODU33104/rive-mcp/tree/main/vscode#readme",
+  "bugs": "https://github.com/ODU33104/rive-mcp/issues",
+  "files": ["extension.js", "editor.js", "rules.js", "build/**", "README.md", "LICENSE", "NOTICE.md", "THIRD_PARTY.txt"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "customEditors": [
+      { "viewType": "rive-mcp.preview", "displayName": "Rive preview", "selector": [{ "filenamePattern": "*.riv" }], "priority": "default" }
+    ]
+  }
+}
