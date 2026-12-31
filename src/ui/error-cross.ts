@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, orb, ripple } from "./kit.js";
 import { keyProbe } from "./sm.js";
 import { SPRING, springFor, simulate, follow, map, evalCurve, bakeTrack, durationFrames } from "../motion.js";
 import type { Curve } from "../motion.js";
@@ -15,7 +16,8 @@ const LAG = springFor({ overshoot: 0.1, settle: 0.3 });
 const KICK = 12, SHAKE_AT = 0.12, KICK_MS = 0.045;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
@@ -27,13 +29,12 @@ export const build: UiBuilder = (ctx) => {
 
   // --- shapes (figures kept from the old template) ---
   scene.groups!.push({ id: "error-badge", parent: "root", x: 0, y: 0 });
-  scene.shapes!.push(
-    { id: "halo", parent: "error-badge", type: "ellipse", x: 0, y: 0, width: 124, height: 124, fill: { color: palette.primarySoft } },
-    { id: "disc", parent: "error-badge", type: "ellipse", x: 0, y: 0, width: 94, height: 94, fill: { color: palette.primaryStrong } },
-  );
+  const shock = ripple(scene, { id: "shock", parent: "root", d: 168, color: k.main, grow: 1.4, at: 0.07, speed });
+  scene.shapes!.push({ id: "halo", parent: "error-badge", type: "ellipse", x: 0, y: 0, width: 172, height: 172, fill: { color: k.tint } });
+  orb(scene, { id: "disc", parent: "error-badge", d: 136, look: k });
   for (const [i, sign] of [-1, 1].entries()) {
-    scene.shapes!.push({ id: "cross" + i, parent: "error-badge", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -18, y: -18 * sign }, { x: 18, y: 18 * sign }],
-      stroke: { color: "#FFFFFF", thickness: 9, cap: "round", trim: { start: 0, end: 1 } } });
+    scene.shapes!.push({ id: "cross" + i, parent: "error-badge", type: "polygon", x: 0, y: 0, closed: false, points: [{ x: -27, y: -27 * sign }, { x: 27, y: 27 * sign }],
+      stroke: { color: k.on, thickness: 16, cap: "round", trim: { start: 0, end: 1 } } });
   }
 
   // --- shake: pop (1 -> 0.92 -> 1.06 -> 1), then a quick kick left released into a damped wobble ---
@@ -55,11 +56,13 @@ export const build: UiBuilder = (ctx) => {
   add("cross0", ["trimEnd"], simulate({ from: 0, steps: [{ at: 0.05, to: 1 }], spring: FAST }));
   add("cross1", ["trimEnd"], simulate({ from: 0, steps: [{ at: 0.13, to: 1 }], spring: FAST }));
 
+  tracks.push(...shock.tracks); curves.push(...shock.curves);
+
   // --- idle: one-frame rest pose; every animated property is keyed ---
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
   const idle: TrackSpec[] = [
     ...both.map((p) => hold("error-badge", p, 1)), hold("error-badge", "x", 0), hold("error-badge", "rotation", 0),
-    hold("halo", "x", 0), hold("cross0", "trimEnd", 1), hold("cross1", "trimEnd", 1),
+    hold("halo", "x", 0), hold("cross0", "trimEnd", 1), hold("cross1", "trimEnd", 1), ...shock.rest,
   ];
   const dur = durationFrames(curves, o);
   scene.animations!.push(

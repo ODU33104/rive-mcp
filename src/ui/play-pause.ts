@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, orb } from "./kit.js";
 import { SPRING, simulate, bakeTrack, durationFrames } from "../motion.js";
 import { pose, toggleSM } from "./sm.js";
 
@@ -13,27 +14,25 @@ const OUT_EASE: Bz = [0.4, 0, 0.6, 1], OUT_MS = 175;
 const FADE_IN: Bz = [0.3, 0, 0.3, 1];
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
   const ms = (n: number) => Math.round(n / speed);
   const white = "#FFFFFF";
   const input = "isPlaying";
 
   scene.groups!.push(
-    { id: "press", parent: "root", x: 0, y: 0 },
+    { id: "stage", parent: "root", x: 0, y: -4, scaleX: 1.65, scaleY: 1.65 },
+    { id: "press", parent: "stage", x: 0, y: 0 },
     { id: "play", parent: "press", x: 0, y: 0 },
     { id: "pause", parent: "press", x: 0, y: 0, opacity: 0, scaleX: 0.6, scaleY: 0.6, rotation: 30 },
   );
+  orb(scene, { id: "button-face", parent: "press", d: 108, look: k });
   scene.shapes!.push(
-    { id: "button-shadow", type: "ellipse", parent: "press", x: 0, y: 7, width: 108, height: 108, fill: { color: palette.outline }, opacity: 0.58 },
-    {
-      id: "button-face", type: "ellipse", parent: "press", x: 0, y: 0, width: 108, height: 108,
-      fill: { gradient: { type: "linear", start: { x: -54, y: -54 }, end: { x: 54, y: 54 }, stops: [{ color: palette.primary, position: 0 }, { color: palette.primaryStrong, position: 1 }] } },
-    },
     { id: "triangle", type: "polygon", parent: "play", x: 3, y: 0, points: [{ x: -18, y: -27, radius: 5 }, { x: 26, y: 0, radius: 5 }, { x: -18, y: 27, radius: 5 }], fill: { color: white } },
     { id: "pause-12", type: "rect", parent: "pause", x: -12, y: 0, width: 12, height: 45, cornerRadius: 5, fill: { color: white } },
     { id: "pause12", type: "rect", parent: "pause", x: 12, y: 0, width: 12, height: 45, cornerRadius: 5, fill: { color: white } },
     // Ripple sits outside the press group so the press scale does not carry it.
-    { id: "ripple", type: "ellipse", parent: "root", x: 0, y: 0, width: 108, height: 108, stroke: { color: palette.primary, thickness: 4 }, opacity: 0, z: -1 },
+    { id: "ripple", type: "ellipse", parent: "stage", x: 0, y: 0, width: 108, height: 108, stroke: { color: k.main, thickness: 4 }, opacity: 0, z: -1 },
   );
 
   // Play (outgoing when playing) and pause (incoming) each get a shape layer and a fade layer so opacity never overshoots.

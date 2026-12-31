@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, vgrad, alpha } from "./kit.js";
 import { type Curve, periodic, map, bakeTrack, durationFrames } from "../motion.js";
 
 // Three rubber balls hop in turn. Each ball's hop is a parabola whose ends are joined to the floor
@@ -36,16 +37,21 @@ const height = (tau: number) => {
 const bump = (x: number) => (x <= 0 || x >= 1 ? 0 : Math.sin(Math.PI * x) ** 2);
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme);
+  scene.groups!.push({ id: "stage", parent: "root", x: 0, y: 14, scaleX: 1.9, scaleY: 1.9 });
   const o = { fps: 60, speed };
   const curves: Curve[] = [];
   const tracks = [] as ReturnType<typeof bakeTrack>[];
-  const BALL = 22;
+  const BALL = 28;
   for (let i = 0; i < 3; i++) {
     const id = "dot" + i;
     // dot group sits at the ball's bottom so squash keeps the ball planted on the floor
-    scene.groups!.push({ id, parent: "root", x: (i - 1) * 36, y: BALL / 2 });
-    scene.shapes!.push({ id: id + "-ball", parent: id, type: "ellipse", x: 0, y: -BALL / 2, width: BALL, height: BALL, fill: { color: i === 1 ? palette.accent : palette.primary } });
+    const tone = k.hue([-28, 12, 52][i]);
+    scene.shapes!.push({ id: id + "-floor", parent: "stage", type: "ellipse", x: (i - 1) * 38, y: BALL / 2 + 4, width: BALL, height: 5, fill: { color: alpha(tone, 0.28) } });
+    scene.groups!.push({ id, parent: "stage", x: (i - 1) * 38, y: BALL / 2 });
+    scene.shapes!.push({ id: id + "-ball", parent: id, type: "ellipse", x: 0, y: -BALL / 2, width: BALL, height: BALL, fill: vgrad(tone, tone, BALL) });
+    scene.shapes!.push({ id: id + "-glint", parent: id, type: "ellipse", x: -5, y: -BALL + 8, width: 9, height: 6.5, fill: { color: alpha("#ffffff", 0.75) } });
     const at = (ph: number) => ((((ph - i * LAG) % 1) + 1) % 1) * T; // seconds since this ball's takeoff
     const y = periodic(T, (ph) => -height(at(ph)));
     const sy = periodic(T, (ph) => {
@@ -57,9 +63,11 @@ export const build: UiBuilder = (ctx) => {
       return 1 + stretch - 0.17 * Math.max(pre, land);
     });
     const sx = map(sy, (s) => 2 - s); // linear mirror of scaleY: close to volume-keeping, and no extra curvature from 1/s
-    const op = map(y, (v) => 0.75 + 0.25 * Math.min(1, -v / H));
-    curves.push(y, sy, sx, op);
-    tracks.push(bakeTrack(id, "y", map(y, (v) => v + BALL / 2 + 0 * v), o), bakeTrack(id, "scaleY", sy, o), bakeTrack(id, "scaleX", sx, o), bakeTrack(id + "-ball", "opacity", op, o));
+    const lift = map(y, (v) => 1 - 0.45 * Math.min(1, -v / H));
+    curves.push(lift);
+    tracks.push(bakeTrack(id + "-floor", "scaleX", lift, o), bakeTrack(id + "-floor", "opacity", lift, o));
+    curves.push(y, sy, sx);
+    tracks.push(bakeTrack(id, "y", map(y, (v) => v + BALL / 2 + 0 * v), o), bakeTrack(id, "scaleY", sy, o), bakeTrack(id, "scaleX", sx, o));
   }
   scene.animations!.push({ name: "bounce", fps: 60, duration: durationFrames(curves, o), loop: "loop", tracks });
 };

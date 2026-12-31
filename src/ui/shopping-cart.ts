@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-MIT
 // rive-mcp by ODU33104. See LICENSE and AGENTS.md.
 import type { UiBuilder } from "./types.js";
+import { look, surface, vgrad, soft } from "./kit.js";
 import { SPRING, springFor, simulate, bakeTrack, durationFrames } from "../motion.js";
 import { evalCurve } from "../motion.js";
 import type { Curve } from "../motion.js";
@@ -15,27 +16,33 @@ const FAST = springFor({ settle: 0.28 });
 const CROSSFADE_MS = 70;
 
 export const build: UiBuilder = (ctx) => {
-  const { scene, palette, speed } = ctx;
+  const { scene, palette, speed, theme } = ctx;
+  const k = look(palette, theme), sf = surface(k, theme);
+  const metal = theme === "dark" ? "#C3C9DA" : "#4B536B";
   const o = { fps: 60, speed };
   const tracks: TrackSpec[] = [];
   const curves: Curve[] = [];
   const add = (target: string, prop: TrackSpec["property"], c: Curve) => { curves.push(c); tracks.push(bakeTrack(target, prop, c, o)); };
-  const grad = (a: string, b: string, w: number, h: number) => ({ gradient: { type: "linear" as const, start: { x: -w / 2, y: -h / 2 }, end: { x: w / 2, y: h / 2 }, stops: [{ color: a, position: 0 }, { color: b, position: 1 }] } });
   const pt = (x: number, y: number, radius = 0) => ({ x, y, ...(radius ? { radius } : {}) });
   const line = (id: string, x: number, y: number, points: ReturnType<typeof pt>[], color: string, thickness: number) =>
     ({ id, parent: "cart", type: "polygon" as const, x, y, points, closed: false, stroke: { color, thickness, cap: "round" as const, join: "round" as const } });
 
-  // --- shapes (figures kept from the old template) ---
-  scene.groups!.push({ id: "cart", parent: "root", x: 0, y: 0 }, { id: "parcel", parent: "root", x: 0, y: Y0, opacity: 0 });
+  // --- shapes ---
+  scene.groups!.push({ id: "stage", parent: "root", x: -4, y: 10, scaleX: 1.5, scaleY: 1.5 });
+  scene.shapes!.push({ id: "floor", parent: "stage", type: "ellipse", x: 8, y: 36, width: 104, height: 12, fill: soft(k.lo, 0.35, 52) });
+  scene.groups!.push({ id: "cart", parent: "stage", x: 0, y: 0 }, { id: "parcel", parent: "stage", x: 0, y: Y0, opacity: 0 }, { id: "badge", parent: "stage", x: 46, y: -36, opacity: 0, scaleX: 0.4, scaleY: 0.4 });
   scene.shapes!.push(
-    line("handle", -39, -27, [pt(-16, -9), pt(0, -9), pt(13, 24), pt(66, 24)], palette.primaryStrong, 6),
-    { id: "basket", parent: "cart", type: "polygon", x: 0, y: 0, points: [pt(-31, -24, 5), pt(51, -24, 5), pt(40, 12, 5), pt(-19, 12, 5)], fill: grad(palette.primarySoft, palette.primaryStrong, 82, 36), },
+    line("handle", -39, -27, [pt(-16, -9), pt(0, -9), pt(13, 41, 4), pt(70, 41)], metal, 7),
+    { id: "basket", parent: "cart", type: "polygon", x: 0, y: 0, points: [pt(-33, -24, 6), pt(53, -24, 6), pt(41, 12, 8), pt(-21, 12, 8)], fill: vgrad(k.hi, k.lo, 36) },
   );
-  for (const x of [-16, 8, 31]) scene.shapes!.push(line("slot" + x, x, -7, [pt(0, -8), pt(0, 8)], palette.bg, 3));
-  for (const x of [-17, 35]) scene.shapes!.push({ id: "wheel" + x, parent: "cart", type: "ellipse", x, y: 26, width: 15, height: 15, fill: { color: palette.primaryStrong } });
+  for (const x of [-14, 10, 33]) scene.shapes!.push(line("slot" + x, x, -6, [pt(0, -9), pt(0, 9)], "#ffffff", 5));
+  for (const x of [-17, 35]) scene.shapes!.push({ id: "wheel" + x, parent: "cart", type: "ellipse", x, y: 27, width: 15, height: 15, fill: { color: sf.top }, stroke: { color: metal, thickness: 5 } });
   scene.shapes!.push(
-    { id: "box", parent: "parcel", type: "rect", x: 0, y: 0, width: 29, height: 26, cornerRadius: 5, fill: { color: palette.accent } },
-    { id: "tape", parent: "parcel", type: "rect", x: 0, y: 0, width: 6, height: 26, cornerRadius: 1, fill: { color: palette.primarySoft } },
+    { id: "box", parent: "parcel", type: "rect", x: 0, y: 0, width: 31, height: 26, cornerRadius: 6, fill: vgrad("#FFD666", "#F0A020", 26) },
+    { id: "tape", parent: "parcel", type: "rect", x: 0, y: 0, width: 7, height: 26, cornerRadius: 1, fill: { color: "#FFF1C2" } },
+    { id: "badge-dot", parent: "badge", type: "ellipse", x: 0, y: 0, width: 28, height: 28, fill: { color: k.pink }, stroke: { color: "#ffffff", thickness: 3 } },
+    { id: "badge-h", parent: "badge", type: "rect", x: 0, y: 0, width: 13, height: 4, cornerRadius: 2, fill: { color: "#ffffff" } },
+    { id: "badge-v", parent: "badge", type: "rect", x: 0, y: 0, width: 4, height: 13, cornerRadius: 2, fill: { color: "#ffffff" } },
   );
 
   // --- parcel fall: parabola (gravity) into a quintic that brakes to rest, so velocity and acceleration stay continuous ---
@@ -72,11 +79,20 @@ export const build: UiBuilder = (ctx) => {
   add("cart", "y", simulate({ from: 0, steps: [{ at: tc, to: 3.5 }, { at: tc + 0.06, to: 0 }], spring: SPRING.pop }));
   add("cart", "rotation", simulate({ from: 0, steps: [{ at: tc, to: 1.6 }, { at: tc + 0.07, to: 0 }], spring: SPRING.soft }));
 
+  // --- the count badge pops once the parcel is in, and stays as the aftertaste ---
+  const badge = simulate({ from: 0.4, steps: [{ at: tLand + 0.08, to: 1 }], spring: SPRING.pop });
+  add("badge", "scaleX", badge);
+  add("badge", "scaleY", badge);
+  add("badge", "opacity", simulate({ from: 0, steps: [{ at: tLand + 0.08, to: 1 }], spring: FAST }));
+
   // --- idle: one-frame rest pose ---
   const hold = (target: string, property: TrackSpec["property"], value: number): TrackSpec => ({ target, property, keyframes: [{ frame: 0, value } as KeyframeSpec] });
-  const idle: TrackSpec[] = [hold("parcel", "y", Y0), hold("parcel", "opacity", 0), hold("parcel", "scaleX", 1), hold("parcel", "scaleY", 1), hold("cart", "y", 0), hold("cart", "rotation", 0)];
+  const idle: TrackSpec[] = [hold("parcel", "y", Y0), hold("parcel", "opacity", 0), hold("parcel", "scaleX", 1), hold("parcel", "scaleY", 1), hold("cart", "y", 0), hold("cart", "rotation", 0), hold("badge", "scaleX", 0.4), hold("badge", "scaleY", 0.4), hold("badge", "opacity", 0)];
   const dur = durationFrames(curves, o);
+  // First in the list so galleries show the finished "added" picture; the state machine never uses it.
+  const preview: TrackSpec[] = [hold("parcel", "y", Y1 - 6), hold("parcel", "opacity", 1), hold("parcel", "scaleX", 1), hold("parcel", "scaleY", 1), hold("cart", "y", 0), hold("cart", "rotation", 0), hold("badge", "scaleX", 1), hold("badge", "scaleY", 1), hold("badge", "opacity", 1)];
   scene.animations!.push(
+    { name: "preview", fps: 60, duration: 1, loop: "oneShot", tracks: preview },
     { name: "add", fps: 60, duration: dur, loop: "oneShot", tracks },
     { name: "add2", fps: 60, duration: dur, loop: "oneShot", tracks },
     { name: "idle", fps: 60, duration: 1, loop: "oneShot", tracks: idle },

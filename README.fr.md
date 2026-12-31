@@ -14,7 +14,7 @@ Tout ce qui bouge sur la page est un fichier `.riv` créé avec rive-mcp. Vous p
 
 ## Créer avec v0.15
 
-Choisissez parmi 61 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
+Choisissez parmi 70 modèles vectoriels modifiables, ajustez couleur, thème, vitesse et taille, testez les entrées d’état et téléchargez un .riv validé. Le Studio local ne nécessite pas de client MCP. Ces commandes utilisent le paquet publié sur npm.
 
 ```bash
 npx playwright-core install chromium
